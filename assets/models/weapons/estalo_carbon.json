@@ -1,0 +1,141 @@
+{
+ "id": "estalo",
+ "finish": "carbon",
+ "source": "estalo-carbon.blend",
+ "triangles": {
+  "body": 13204,
+  "part_barrel": 19612,
+  "part_ejector": 206,
+  "part_latch": 1666,
+  "part_shells": 2920,
+  "part_trigger": 340
+ },
+ "triangles_total": 37948,
+ "triangles_source": 63080,
+ "checks": {
+  "culling_shows_px": 327
+ },
+ "bounds": [
+  [
+   -0.037,
+   -0.0884,
+   -0.1993
+  ],
+  [
+   0.037,
+   0.0741,
+   0.0406
+  ]
+ ],
+ "length_m": 0.2399,
+ "anchors": {
+  "grip": [
+   0.0,
+   -0.033,
+   -0.0
+  ],
+  "support": [
+   0.0,
+   -0.06547,
+   0.01002
+  ],
+  "muzzle": [
+   0.0,
+   0.04369,
+   -0.19932
+  ],
+  "eject": [
+   0.0,
+   0.04369,
+   -0.06563
+  ],
+  "eye": [
+   0.0,
+   0.07305,
+   0.16374
+  ],
+  "mag": [
+   0.0,
+   0.04369,
+   -0.07047
+  ],
+  "trigger": [
+   0.0,
+   -0.00851,
+   -0.05683
+  ]
+ },
+ "parts": {
+  "part_barrel": {
+   "pivot": [
+    0.0,
+    0.00845,
+    -0.11607
+   ],
+   "note": "Rotate Y 0 to -46 deg to break down"
+  },
+  "part_ejector": {
+   "pivot": [
+    0.0,
+    0.04334,
+    -0.06702
+   ],
+   "note": "Slide X 0 to +0.014 m after opening"
+  },
+  "part_latch": {
+   "pivot": [
+    0.0,
+    0.043,
+    -0.03834
+   ],
+   "note": "Rotate Y 0 to +17 deg to lift catch"
+  },
+  "part_shells": {
+   "pivot": [
+    0.0,
+    0.04369,
+    -0.06598
+   ],
+   "note": "Slide X 0 to +0.014 m with extractor, then to +0.060 m for ejection"
+  },
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.00362,
+    -0.05458
+   ],
+   "note": "Rotate Y 0 to -14 deg"
+  }
+ },
+ "wear": {
+  "lo": [
+   -0.144740741699934,
+   -0.037003885954618454,
+   -0.09226694703102112
+  ],
+  "hi": [
+   0.09525924175977707,
+   0.037003885954618454,
+   0.07047043461352587
+  ],
+  "spots": [
+   [
+    -0.011054185219109058,
+    0.0,
+    0.04007142037153244
+   ],
+   [
+    -0.015890391543507576,
+    0.0,
+    0.04007142037153244
+   ]
+  ]
+ },
+ "atlas": {
+  "fill": 0.5524048924580084,
+  "texels_per_unit": 6979.305271638925
+ },
+ "bake_size": 4096,
+ "emission_peak": 0.0,
+ "triangles_lod": 13993
+}

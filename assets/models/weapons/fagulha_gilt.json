@@ -1,0 +1,154 @@
+{
+ "id": "fagulha",
+ "finish": "gilt",
+ "source": "fagulha-gilt.blend",
+ "triangles": {
+  "body": 19387,
+  "part_cell": 4839,
+  "part_core": 856,
+  "part_fins": 16848,
+  "part_rail_l": 10810,
+  "part_rail_r": 10810,
+  "part_shroud": 3706,
+  "part_trigger": 340
+ },
+ "triangles_total": 67596,
+ "triangles_source": 105668,
+ "checks": {},
+ "bounds": [
+  [
+   -0.0311,
+   -0.0925,
+   -0.2477
+  ],
+  [
+   0.0343,
+   0.1146,
+   0.0422
+  ]
+ ],
+ "length_m": 0.2899,
+ "anchors": {
+  "grip": [
+   0.0,
+   -0.033,
+   -0.0
+  ],
+  "support": [
+   0.0,
+   -0.0751,
+   0.00777
+  ],
+  "muzzle": [
+   0.0,
+   0.07409,
+   -0.24769
+  ],
+  "eject": [
+   0.0282,
+   0.06796,
+   -0.05395
+  ],
+  "eye": [
+   0.0,
+   0.10965,
+   0.19374
+  ],
+  "mag": [
+   0.02166,
+   0.06755,
+   -0.05641
+  ],
+  "trigger": [
+   0.0,
+   0.01248,
+   -0.06164
+  ]
+ },
+ "parts": {
+  "part_cell": {
+   "pivot": [
+    0.02698,
+    0.06755,
+    -0.10668
+   ],
+   "note": "Rotate Z 0 to +86 deg out to shooter right"
+  },
+  "part_core": {
+   "pivot": [
+    0.0114,
+    0.06719,
+    -0.06029
+   ],
+   "note": "Slide Y 0 to +0.060 m out of the well, once the cell is open"
+  },
+  "part_fins": {
+   "pivot": [
+    0.0,
+    0.06837,
+    -0.18229
+   ],
+   "note": "Slide Z 0 to +0.003 m during vent. Pulse Amber coil emission during charge"
+  },
+  "part_rail_l": {
+   "pivot": [
+    -0.0233,
+    0.06755,
+    -0.18107
+   ],
+   "note": "Slide Y 0 to -0.010 m on transverse guide pins"
+  },
+  "part_rail_r": {
+   "pivot": [
+    0.0233,
+    0.06755,
+    -0.18107
+   ],
+   "note": "Slide Y 0 to +0.010 m on transverse guide pins"
+  },
+  "part_shroud": {
+   "pivot": [
+    0.0,
+    0.09534,
+    -0.06826
+   ],
+   "note": "Slide X 0 to +0.014 m to unlock before cell swing"
+  },
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.02749,
+    -0.05886
+   ],
+   "note": "Rotate Y 0 to -14 deg"
+  }
+ },
+ "wear": {
+  "lo": [
+   -0.1888345628976822,
+   -0.031091898679733276,
+   -0.12057618051767349
+  ],
+  "hi": [
+   0.10116308182477951,
+   0.03433355502784252,
+   0.08706008642911911
+  ],
+  "spots": [
+   [
+    0.0049047935754060745,
+    0.028202563524246216,
+    0.04046454653143883
+   ],
+   [
+    0.0024523967877030373,
+    0.021662838757038116,
+    0.04005581513047218
+   ]
+  ]
+ },
+ "atlas": {},
+ "bake_size": 4096,
+ "emission_peak": 1.0,
+ "triangles_lod": 13995
+}

@@ -1,0 +1,172 @@
+{
+ "id": "shrike",
+ "finish": "ember",
+ "source": "shrike-03-ember.blend",
+ "scale": 0.035,
+ "unit_mm": 35.0,
+ "triangles": {
+  "body": 107048,
+  "part_hammer": 3252,
+  "part_crane": 1580,
+  "part_cylinder": 46188,
+  "part_rounds": 7032,
+  "part_trigger": 888,
+  "part_latch": 1272
+ },
+ "triangles_total": 167260,
+ "triangles_source": 167260,
+ "hidden_dropped": 0,
+ "bounds": [
+  [
+   -0.0237,
+   -0.0662,
+   -0.3002
+  ],
+  [
+   0.0238,
+   0.072,
+   0.029
+  ]
+ ],
+ "length_m": 0.3292,
+ "anchors": {
+  "muzzle": [
+   0.0,
+   0.03238,
+   -0.29785
+  ],
+  "eye": [
+   0.0,
+   0.07175,
+   0.20814
+  ],
+  "grip": [
+   0.0,
+   -0.03325,
+   0.00087
+  ],
+  "trigger": [
+   0.0,
+   -0.0105,
+   -0.07191
+  ],
+  "support": [
+   0.0,
+   -0.03605,
+   -0.02643
+  ],
+  "mag": [
+   0.0,
+   0.02625,
+   -0.07163
+  ],
+  "eject": [
+   0.0217,
+   0.03325,
+   -0.04295
+  ]
+ },
+ "parts": {
+  "part_hammer": {
+   "pivot": [
+    0.0,
+    0.03206,
+    -0.01383
+   ],
+   "parent": null,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "restDeg": 0.0,
+   "cockedDeg": 39.25,
+   "overshootDeg": 40.57,
+   "fallSeconds": 0.05,
+   "cockSeconds": 0.35,
+   "settleSeconds": 0.083,
+   "note": "rotation.x = cockedDeg cocks it; exported at rest (down)"
+  },
+  "part_crane": {
+   "pivot": [
+    -0.0105,
+    -0.00175,
+    -0.10203
+   ],
+   "parent": null,
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "openDeg": 100.0,
+   "note": "rotation.z = openDeg swings the cylinder out to the left"
+  },
+  "part_cylinder": {
+   "pivot": [
+    0.0,
+    0.02625,
+    -0.07163
+   ],
+   "parent": "part_crane",
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "stepDeg": 60.0,
+   "chambers": 6,
+   "note": "turns about its local Z, one chamber per shot"
+  },
+  "part_rounds": {
+   "pivot": [
+    0.0,
+    0.02625,
+    -0.07163
+   ],
+   "parent": "part_cylinder",
+   "count": 6,
+   "note": "the six cartridge heads; hide while the chambers are empty"
+  },
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.00315,
+    -0.06038
+   ],
+   "parent": null,
+   "axis": [
+    1,
+    0,
+    0
+   ],
+   "pullDeg": -14.0
+  },
+  "part_latch": {
+   "pivot": [
+    -0.01715,
+    0.0259,
+    -0.02713
+   ],
+   "parent": null,
+   "slide": [
+    0.0,
+    0.0,
+    0.00315
+   ],
+   "note": "slides back to free the cylinder"
+  }
+ },
+ "atlas": {
+  "fill": 0.5286869506835418,
+  "texels_per_unit": 179.39797930490587
+ },
+ "bake_size": 4096,
+ "texels_per_mm": 5.13,
+ "emission_peak": 1.399999976158142,
+ "checks": {
+  "mechanism_shows_px": 232,
+  "culling_shows_px": 0
+ },
+ "triangles_lod": 13997
+}

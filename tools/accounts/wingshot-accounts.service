@@ -1,0 +1,67 @@
+# WINGSHOT accounts (tools/accounts/server.py). Not installed anywhere yet. When it is:
+#   install -Dm644 server.py /opt/wingshot-accounts/server.py
+#   install -Dm644 wingshot-accounts.service /etc/systemd/system/wingshot-accounts.service
+#   systemctl daemon-reload && systemctl enable --now wingshot-accounts
+# It listens on this machine only: a proxy with TLS goes in front and puts the player's address last in X-Forwarded-For.
+# The accounts are in /var/lib/wingshot-accounts/accounts.db. That file is the backup to make.
+
+[Unit]
+Description=WINGSHOT accounts
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/wingshot-accounts/server.py
+Environment=HOST=127.0.0.1 PORT=8787 DB_PATH=/var/lib/wingshot-accounts/accounts.db
+EnvironmentFile=-/etc/wingshot-accounts.env
+# Optional: set Environment=SERVER_KEY=<secret> (or EnvironmentFile=/etc/wingshot-accounts.env)
+# to enable dedicated server heartbeats at /api/servers/heartbeat and /api/servers/unregister.
+Restart=on-failure
+RestartSec=2
+
+# A user of its own, that owns one folder and can see nothing else worth having
+DynamicUser=yes
+StateDirectory=wingshot-accounts
+StateDirectoryMode=0700
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateUsers=yes
+ProtectProc=invisible
+ProcSubset=pid
+
+# No other machine, no other kind of socket
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.4.0/24
+RestrictAddressFamilies=AF_INET AF_INET6
+SocketBindDeny=any
+SocketBindAllow=tcp:8787
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RemoveIPC=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+
+# One thread a connection: a flood runs into this, not into the game beside it
+TasksMax=64
+MemoryMax=256M
+CPUQuota=100%
+
+[Install]
+WantedBy=multi-user.target

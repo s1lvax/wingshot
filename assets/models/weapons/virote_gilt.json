@@ -1,0 +1,177 @@
+{
+ "id": "virote",
+ "finish": "gilt",
+ "source": "virote-gilt.blend",
+ "triangles": {
+  "body": 45475,
+  "part_bolt_arrow": 2086,
+  "part_cam_l": 4326,
+  "part_cam_r": 4326,
+  "part_carriage": 1386,
+  "part_limb_l": 3886,
+  "part_limb_r": 3874,
+  "part_string_l": 60,
+  "part_string_r": 60,
+  "part_trigger": 340
+ },
+ "triangles_total": 65819,
+ "triangles_source": 99480,
+ "checks": {
+  "culling_shows_px": 65
+ },
+ "bounds": [
+  [
+   -0.2901,
+   -0.0933,
+   -0.5017
+  ],
+  [
+   0.2899,
+   0.1656,
+   0.2783
+  ]
+ ],
+ "length_m": 0.78,
+ "anchors": {
+  "grip": [
+   0.0,
+   -0.033,
+   -0.0
+  ],
+  "support": [
+   0.0,
+   -0.00818,
+   -0.19402
+  ],
+  "muzzle": [
+   0.0,
+   0.08263,
+   -0.50171
+  ],
+  "eject": [
+   0.0,
+   0.08263,
+   -0.05095
+  ],
+  "eye": [
+   0.0,
+   0.15057,
+   0.10126
+  ],
+  "mag": [
+   0.0,
+   0.08263,
+   -0.16397
+  ],
+  "trigger": [
+   0.0,
+   0.00224,
+   -0.06657
+  ]
+ },
+ "parts": {
+  "part_bolt_arrow": {
+   "pivot": [
+    0.0,
+    0.08263,
+    -0.03658
+   ],
+   "note": "Slide X 0 to -0.460 m then hide for projectile handoff"
+  },
+  "part_cam_l": {
+   "pivot": [
+    -0.25281,
+    0.06107,
+    -0.27503
+   ],
+   "note": "Rotate Z 0 to -138 deg with string release"
+  },
+  "part_cam_r": {
+   "pivot": [
+    0.25281,
+    0.06107,
+    -0.27503
+   ],
+   "note": "Rotate Z 0 to +138 deg with string release"
+  },
+  "part_carriage": {
+   "pivot": [
+    0.0,
+    0.08263,
+    -0.03593
+   ],
+   "note": "Slide X 0 to -0.245 m on release, return to cock"
+  },
+  "part_limb_l": {
+   "pivot": [
+    -0.05618,
+    0.06107,
+    -0.4207
+   ],
+   "note": "Rotate Z 0 to +45 deg to fold, -5 deg release flex"
+  },
+  "part_limb_r": {
+   "pivot": [
+    0.05618,
+    0.06107,
+    -0.4207
+   ],
+   "note": "Rotate Z 0 to -45 deg to fold, +5 deg release flex"
+  },
+  "part_string_l": {
+   "pivot": [
+    -0.25281,
+    0.06107,
+    -0.27503
+   ],
+   "note": ""
+  },
+  "part_string_r": {
+   "pivot": [
+    0.25281,
+    0.06107,
+    -0.27503
+   ],
+   "note": ""
+  },
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.01599,
+    -0.06402
+   ],
+   "note": "Rotate Y 0 to -14 deg"
+  }
+ },
+ "wear": {
+  "lo": [
+   -0.43768846429884434,
+   -0.29005027562379837,
+   -0.10932836681604385
+  ],
+  "hi": [
+   0.3423115611076355,
+   0.29005027562379837,
+   0.14959800243377686
+  ],
+  "spots": [
+   [
+    0.01306532695889473,
+    0.0,
+    0.06663316488265991
+   ],
+   [
+    -0.09994974732398987,
+    0.0,
+    0.06663316488265991
+   ]
+  ]
+ },
+ "atlas": {
+  "fill": 0.45309871408879476,
+  "texels_per_unit": 1755.3385021932547
+ },
+ "bake_size": 2048,
+ "emission_peak": 0.0,
+ "triangles_lod": 13991
+}

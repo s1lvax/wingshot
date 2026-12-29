@@ -1,0 +1,1634 @@
+{
+ "note": "Manifest entries for the MAJOR announcer set, same shape as manifest.json \"events\". announcer_major = loudspeaker (default), announcer_major_dry = no effect.",
+ "voice": "Jacob L. - Military & Tactical Commander",
+ "model": "eleven_v4",
+ "settings": {
+  "stability": 0.25,
+  "similarity": 0.8,
+  "style": 0.7
+ },
+ "loudspeaker": "highpass=f=450,lowpass=f=4200,acompressor=threshold=0.06:ratio=8:attack=3:release=120:makeup=3,asoftclip=type=tanh,equalizer=f=2200:t=q:w=1.2:g=7,aecho=0.9:0.8:140|310|520:0.22|0.13|0.07",
+ "lufs": -14,
+ "events": {
+  "announcer_major/en/match_start": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_start_01.mp3",
+    "announcer_major/en/match_start_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_start_01.mp3",
+     "dur": 2.7,
+     "text": "WINGSHOT. Eyes open. Move!"
+    },
+    {
+     "file": "announcer_major/en/match_start_02.mp3",
+     "dur": 3.02,
+     "text": "Town's dead. You're not. Move!"
+    }
+   ]
+  },
+  "announcer_major/en/you_attack": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/you_attack_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/you_attack_01.mp3",
+     "dur": 2.69,
+     "text": "Strikers! Get that bomb planted!"
+    }
+   ]
+  },
+  "announcer_major/en/you_defend": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/you_defend_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/you_defend_01.mp3",
+     "dur": 3.4,
+     "text": "Sentinels! Nobody plants. Nobody!"
+    }
+   ]
+  },
+  "announcer_major/en/round_start": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_start_01.mp3",
+    "announcer_major/en/round_start_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_start_01.mp3",
+     "dur": 1.92,
+     "text": "Gear up. Fast."
+    },
+    {
+     "file": "announcer_major/en/round_start_02.mp3",
+     "dur": 2.23,
+     "text": "Pick a rifle. Move it."
+    }
+   ]
+  },
+  "announcer_major/en/round_first": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_first_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_first_01.mp3",
+     "dur": 2.7,
+     "text": "First round. Don't waste it."
+    }
+   ]
+  },
+  "announcer_major/en/round_final": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_final_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_final_01.mp3",
+     "dur": 3.03,
+     "text": "Last round. No second chances!"
+    }
+   ]
+  },
+  "announcer_major/en/round_live": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_live_01.mp3",
+    "announcer_major/en/round_live_02.mp3",
+    "announcer_major/en/round_live_03.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_live_01.mp3",
+     "dur": 2.1,
+     "text": "Move out. Now."
+    },
+    {
+     "file": "announcer_major/en/round_live_02.mp3",
+     "dur": 2.54,
+     "text": "Weapons free. Go!"
+    },
+    {
+     "file": "announcer_major/en/round_live_03.mp3",
+     "dur": 2.24,
+     "text": "On your feet. Hunt!"
+    }
+   ]
+  },
+  "announcer_major/en/bomb_planted_a": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/bomb_planted_a_01.mp3",
+    "announcer_major/en/bomb_planted_a_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/bomb_planted_a_01.mp3",
+     "dur": 2.58,
+     "text": "Bomb's live on A! Move, move!"
+    },
+    {
+     "file": "announcer_major/en/bomb_planted_a_02.mp3",
+     "dur": 2.53,
+     "text": "A site! Bomb's ticking! Go!"
+    }
+   ]
+  },
+  "announcer_major/en/bomb_planted_b": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/bomb_planted_b_01.mp3",
+    "announcer_major/en/bomb_planted_b_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/bomb_planted_b_01.mp3",
+     "dur": 2.68,
+     "text": "Bomb's live on B! Move, move!"
+    },
+    {
+     "file": "announcer_major/en/bomb_planted_b_02.mp3",
+     "dur": 2.51,
+     "text": "B site! Bomb's ticking! Go!"
+    }
+   ]
+  },
+  "announcer_major/en/bomb_defused": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/bomb_defused_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/bomb_defused_01.mp3",
+     "dur": 2.87,
+     "text": "Defused! That's how it's done."
+    }
+   ]
+  },
+  "announcer_major/en/bomb_exploded": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/bomb_exploded_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/bomb_exploded_01.mp3",
+     "dur": 2.49,
+     "text": "Detonation! Site's gone!"
+    }
+   ]
+  },
+  "announcer_major/en/bomb_dropped": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/bomb_dropped_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/bomb_dropped_01.mp3",
+     "dur": 1.93,
+     "text": "Bomb's down! Grab it!"
+    }
+   ]
+  },
+  "announcer_major/en/round_win_strikers": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_win_strikers_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_win_strikers_01.mp3",
+     "dur": 2.17,
+     "text": "Strikers take it. Next."
+    }
+   ]
+  },
+  "announcer_major/en/round_win_sentinels": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_win_sentinels_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_win_sentinels_01.mp3",
+     "dur": 2.45,
+     "text": "Sentinels held. Again."
+    }
+   ]
+  },
+  "announcer_major/en/round_win": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_win_01.mp3",
+    "announcer_major/en/round_win_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_win_01.mp3",
+     "dur": 2.52,
+     "text": "Round's yours. Do it again."
+    },
+    {
+     "file": "announcer_major/en/round_win_02.mp3",
+     "dur": 2.45,
+     "text": "Good. Don't get comfortable."
+    }
+   ]
+  },
+  "announcer_major/en/round_lose": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/round_lose_01.mp3",
+    "announcer_major/en/round_lose_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/round_lose_01.mp3",
+     "dur": 2.94,
+     "text": "Round lost. Pathetic."
+    },
+    {
+     "file": "announcer_major/en/round_lose_02.mp3",
+     "dur": 2.15,
+     "text": "Lost it. Wake up!"
+    }
+   ]
+  },
+  "announcer_major/en/halftime": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/halftime_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/halftime_01.mp3",
+     "dur": 2.69,
+     "text": "Halftime. Switch sides. Move."
+    }
+   ]
+  },
+  "announcer_major/en/match_point": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_point_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_point_01.mp3",
+     "dur": 2.34,
+     "text": "Match point. Finish it!"
+    }
+   ]
+  },
+  "announcer_major/en/match_win_strikers": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_win_strikers_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_win_strikers_01.mp3",
+     "dur": 3.13,
+     "text": "Strikers win. Town's theirs."
+    }
+   ]
+  },
+  "announcer_major/en/match_win_sentinels": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_win_sentinels_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_win_sentinels_01.mp3",
+     "dur": 3.37,
+     "text": "Sentinels win. The line held."
+    }
+   ]
+  },
+  "announcer_major/en/match_win": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_win_01.mp3",
+    "announcer_major/en/match_win_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_win_01.mp3",
+     "dur": 2.76,
+     "text": "Victory. Stand easy."
+    },
+    {
+     "file": "announcer_major/en/match_win_02.mp3",
+     "dur": 3.35,
+     "text": "Victory! Now that is soldiering!"
+    }
+   ]
+  },
+  "announcer_major/en/match_lose": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/match_lose_01.mp3",
+    "announcer_major/en/match_lose_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/match_lose_01.mp3",
+     "dur": 2.88,
+     "text": "Defeat. Get out of my sight."
+    },
+    {
+     "file": "announcer_major/en/match_lose_02.mp3",
+     "dur": 2.71,
+     "text": "Beaten. I've seen enough."
+    }
+   ]
+  },
+  "announcer_major/en/first_blood": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/first_blood_01.mp3",
+    "announcer_major/en/first_blood_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/first_blood_01.mp3",
+     "dur": 2.26,
+     "text": "First blood! Keep going!"
+    },
+    {
+     "file": "announcer_major/en/first_blood_02.mp3",
+     "dur": 2.35,
+     "text": "First one down! Push!"
+    }
+   ]
+  },
+  "announcer_major/en/wingshot": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/wingshot_01.mp3",
+    "announcer_major/en/wingshot_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/wingshot_01.mp3",
+     "dur": 1.62,
+     "text": "WINGSHOT!"
+    },
+    {
+     "file": "announcer_major/en/wingshot_02.mp3",
+     "dur": 2.58,
+     "text": "WINGSHOT! Out of the air!"
+    }
+   ]
+  },
+  "announcer_major/en/kill_double": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/kill_double_01.mp3",
+    "announcer_major/en/kill_double_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/kill_double_01.mp3",
+     "dur": 2.01,
+     "text": "Two down! More!"
+    },
+    {
+     "file": "announcer_major/en/kill_double_02.mp3",
+     "dur": 2.18,
+     "text": "Two in a row! Next!"
+    }
+   ]
+  },
+  "announcer_major/en/kill_triple": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/kill_triple_01.mp3",
+    "announcer_major/en/kill_triple_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/kill_triple_01.mp3",
+     "dur": 2.28,
+     "text": "Three down! Keep firing!"
+    },
+    {
+     "file": "announcer_major/en/kill_triple_02.mp3",
+     "dur": 2.04,
+     "text": "Triple! Who's next?"
+    }
+   ]
+  },
+  "announcer_major/en/kill_quad": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/kill_quad_01.mp3",
+    "announcer_major/en/kill_quad_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/kill_quad_01.mp3",
+     "dur": 2.62,
+     "text": "Four down! Don't you stop!"
+    },
+    {
+     "file": "announcer_major/en/kill_quad_02.mp3",
+     "dur": 2.66,
+     "text": "Four! I don't believe it!"
+    }
+   ]
+  },
+  "announcer_major/en/kill_ace": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/kill_ace_01.mp3",
+    "announcer_major/en/kill_ace_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/kill_ace_01.mp3",
+     "dur": 3.15,
+     "text": "ACE! All of them! ALL OF THEM!"
+    },
+    {
+     "file": "announcer_major/en/kill_ace_02.mp3",
+     "dur": 2.74,
+     "text": "ACE! Nobody left standing!"
+    }
+   ]
+  },
+  "announcer_major/en/style_quickscope": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/style_quickscope_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/style_quickscope_01.mp3",
+     "dur": 2.1,
+     "text": "Quickscope! Fast hands!"
+    }
+   ]
+  },
+  "announcer_major/en/style_noscope": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/style_noscope_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/style_noscope_01.mp3",
+     "dur": 3.42,
+     "text": "NO SCOPE! Are you mad?!"
+    }
+   ]
+  },
+  "announcer_major/en/style_wallbang": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/style_wallbang_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/style_wallbang_01.mp3",
+     "dur": 1.98,
+     "text": "Through the wall! Ha!"
+    }
+   ]
+  },
+  "announcer_major/en/style_wallrun": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/style_wallrun_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/style_wallrun_01.mp3",
+     "dur": 2.71,
+     "text": "Off the wall! Beautiful!"
+    }
+   ]
+  },
+  "announcer_major/en/style_knife": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/style_knife_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/style_knife_01.mp3",
+     "dur": 2.57,
+     "text": "Knife! No mercy!"
+    }
+   ]
+  },
+  "announcer_major/en/last_alive": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/last_alive_01.mp3",
+    "announcer_major/en/last_alive_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/last_alive_01.mp3",
+     "dur": 2.7,
+     "text": "You're alone. Make it count!"
+    },
+    {
+     "file": "announcer_major/en/last_alive_02.mp3",
+     "dur": 2.9,
+     "text": "Last one standing. Don't die!"
+    }
+   ]
+  },
+  "announcer_major/en/one_v_one": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/one_v_one_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/one_v_one_01.mp3",
+     "dur": 2.42,
+     "text": "One on one. End it!"
+    }
+   ]
+  },
+  "announcer_major/en/streak_ready_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_ready_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_ready_kite_01.mp3",
+     "dur": 1.94,
+     "text": "Kite's ready. Use it."
+    }
+   ]
+  },
+  "announcer_major/en/streak_ready_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_ready_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_ready_stoop_01.mp3",
+     "dur": 1.92,
+     "text": "Stoop's ready. Call it."
+    }
+   ]
+  },
+  "announcer_major/en/streak_ready_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_ready_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_ready_eyrie_01.mp3",
+     "dur": 2.12,
+     "text": "Eyrie's ready. Light them up."
+    }
+   ]
+  },
+  "announcer_major/en/streak_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_kite_01.mp3",
+     "dur": 2.02,
+     "text": "Kite's up. Eyes on."
+    }
+   ]
+  },
+  "announcer_major/en/streak_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_stoop_01.mp3",
+     "dur": 1.97,
+     "text": "Stoop's in. Hit them!"
+    }
+   ]
+  },
+  "announcer_major/en/streak_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/streak_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/streak_eyrie_01.mp3",
+     "dur": 2.78,
+     "text": "Eyrie's live. Nowhere to hide."
+    }
+   ]
+  },
+  "announcer_major/en/enemy_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/enemy_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/enemy_kite_01.mp3",
+     "dur": 2.13,
+     "text": "Enemy Kite! Heads down!"
+    }
+   ]
+  },
+  "announcer_major/en/enemy_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/enemy_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/enemy_stoop_01.mp3",
+     "dur": 2.34,
+     "text": "Enemy Stoop! Watch the sky!"
+    }
+   ]
+  },
+  "announcer_major/en/enemy_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/enemy_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/enemy_eyrie_01.mp3",
+     "dur": 2.54,
+     "text": "Enemy Eyrie! They see you. Move!"
+    }
+   ]
+  },
+  "announcer_major/en/kite_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/kite_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/kite_end_01.mp3",
+     "dur": 1.26,
+     "text": "Kite's down."
+    }
+   ]
+  },
+  "announcer_major/en/stoop_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/stoop_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/stoop_end_01.mp3",
+     "dur": 1.28,
+     "text": "Stoop's done."
+    }
+   ]
+  },
+  "announcer_major/en/eyrie_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/eyrie_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/eyrie_end_01.mp3",
+     "dur": 1.6,
+     "text": "Eyrie's dark."
+    }
+   ]
+  },
+  "announcer_major/en/time_30": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/time_30_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/time_30_01.mp3",
+     "dur": 2.14,
+     "text": "Thirty seconds! Hurry up!"
+    }
+   ]
+  },
+  "announcer_major/en/time_10": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/time_10_01.mp3",
+    "announcer_major/en/time_10_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/time_10_01.mp3",
+     "dur": 2.94,
+     "text": "TEN SECONDS! MOVE! MOVE!"
+    },
+    {
+     "file": "announcer_major/en/time_10_02.mp3",
+     "dur": 2.55,
+     "text": "TEN SECONDS! NOW, NOW!"
+    }
+   ]
+  },
+  "announcer_major/en/count_5": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/count_5_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/count_5_01.mp3",
+     "dur": 1.21,
+     "text": "Five!"
+    }
+   ]
+  },
+  "announcer_major/en/count_4": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/count_4_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/count_4_01.mp3",
+     "dur": 1.2,
+     "text": "Four!"
+    }
+   ]
+  },
+  "announcer_major/en/count_3": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/count_3_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/count_3_01.mp3",
+     "dur": 1.18,
+     "text": "Three!"
+    }
+   ]
+  },
+  "announcer_major/en/count_2": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/count_2_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/count_2_01.mp3",
+     "dur": 1.18,
+     "text": "Two!"
+    }
+   ]
+  },
+  "announcer_major/en/count_1": {
+   "volume": 1,
+   "files": [
+    "announcer_major/en/count_1_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major/en/count_1_01.mp3",
+     "dur": 1.16,
+     "text": "ONE!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_start": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_start_01.mp3",
+    "announcer_major_dry/en/match_start_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_start_01.mp3",
+     "dur": 2.39,
+     "text": "WINGSHOT. Eyes open. Move!"
+    },
+    {
+     "file": "announcer_major_dry/en/match_start_02.mp3",
+     "dur": 2.71,
+     "text": "Town's dead. You're not. Move!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/you_attack": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/you_attack_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/you_attack_01.mp3",
+     "dur": 2.29,
+     "text": "Strikers! Get that bomb planted!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/you_defend": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/you_defend_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/you_defend_01.mp3",
+     "dur": 2.94,
+     "text": "Sentinels! Nobody plants. Nobody!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_start": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_start_01.mp3",
+    "announcer_major_dry/en/round_start_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_start_01.mp3",
+     "dur": 1.47,
+     "text": "Gear up. Fast."
+    },
+    {
+     "file": "announcer_major_dry/en/round_start_02.mp3",
+     "dur": 1.72,
+     "text": "Pick a rifle. Move it."
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_first": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_first_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_first_01.mp3",
+     "dur": 2.21,
+     "text": "First round. Don't waste it."
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_final": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_final_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_final_01.mp3",
+     "dur": 2.6,
+     "text": "Last round. No second chances!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_live": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_live_01.mp3",
+    "announcer_major_dry/en/round_live_02.mp3",
+    "announcer_major_dry/en/round_live_03.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_live_01.mp3",
+     "dur": 1.73,
+     "text": "Move out. Now."
+    },
+    {
+     "file": "announcer_major_dry/en/round_live_02.mp3",
+     "dur": 2.1,
+     "text": "Weapons free. Go!"
+    },
+    {
+     "file": "announcer_major_dry/en/round_live_03.mp3",
+     "dur": 1.77,
+     "text": "On your feet. Hunt!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/bomb_planted_a": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/bomb_planted_a_01.mp3",
+    "announcer_major_dry/en/bomb_planted_a_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/bomb_planted_a_01.mp3",
+     "dur": 2.26,
+     "text": "Bomb's live on A! Move, move!"
+    },
+    {
+     "file": "announcer_major_dry/en/bomb_planted_a_02.mp3",
+     "dur": 2.11,
+     "text": "A site! Bomb's ticking! Go!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/bomb_planted_b": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/bomb_planted_b_01.mp3",
+    "announcer_major_dry/en/bomb_planted_b_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/bomb_planted_b_01.mp3",
+     "dur": 2.38,
+     "text": "Bomb's live on B! Move, move!"
+    },
+    {
+     "file": "announcer_major_dry/en/bomb_planted_b_02.mp3",
+     "dur": 2.11,
+     "text": "B site! Bomb's ticking! Go!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/bomb_defused": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/bomb_defused_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/bomb_defused_01.mp3",
+     "dur": 2.35,
+     "text": "Defused! That's how it's done."
+    }
+   ]
+  },
+  "announcer_major_dry/en/bomb_exploded": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/bomb_exploded_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/bomb_exploded_01.mp3",
+     "dur": 2.03,
+     "text": "Detonation! Site's gone!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/bomb_dropped": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/bomb_dropped_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/bomb_dropped_01.mp3",
+     "dur": 1.45,
+     "text": "Bomb's down! Grab it!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_win_strikers": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_win_strikers_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_win_strikers_01.mp3",
+     "dur": 1.68,
+     "text": "Strikers take it. Next."
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_win_sentinels": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_win_sentinels_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_win_sentinels_01.mp3",
+     "dur": 2,
+     "text": "Sentinels held. Again."
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_win": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_win_01.mp3",
+    "announcer_major_dry/en/round_win_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_win_01.mp3",
+     "dur": 2.04,
+     "text": "Round's yours. Do it again."
+    },
+    {
+     "file": "announcer_major_dry/en/round_win_02.mp3",
+     "dur": 2.09,
+     "text": "Good. Don't get comfortable."
+    }
+   ]
+  },
+  "announcer_major_dry/en/round_lose": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/round_lose_01.mp3",
+    "announcer_major_dry/en/round_lose_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/round_lose_01.mp3",
+     "dur": 2.45,
+     "text": "Round lost. Pathetic."
+    },
+    {
+     "file": "announcer_major_dry/en/round_lose_02.mp3",
+     "dur": 1.8,
+     "text": "Lost it. Wake up!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/halftime": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/halftime_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/halftime_01.mp3",
+     "dur": 2.36,
+     "text": "Halftime. Switch sides. Move."
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_point": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_point_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_point_01.mp3",
+     "dur": 1.85,
+     "text": "Match point. Finish it!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_win_strikers": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_win_strikers_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_win_strikers_01.mp3",
+     "dur": 2.62,
+     "text": "Strikers win. Town's theirs."
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_win_sentinels": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_win_sentinels_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_win_sentinels_01.mp3",
+     "dur": 2.88,
+     "text": "Sentinels win. The line held."
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_win": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_win_01.mp3",
+    "announcer_major_dry/en/match_win_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_win_01.mp3",
+     "dur": 2.27,
+     "text": "Victory. Stand easy."
+    },
+    {
+     "file": "announcer_major_dry/en/match_win_02.mp3",
+     "dur": 3.02,
+     "text": "Victory! Now that is soldiering!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/match_lose": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/match_lose_01.mp3",
+    "announcer_major_dry/en/match_lose_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/match_lose_01.mp3",
+     "dur": 2.39,
+     "text": "Defeat. Get out of my sight."
+    },
+    {
+     "file": "announcer_major_dry/en/match_lose_02.mp3",
+     "dur": 2.41,
+     "text": "Beaten. I've seen enough."
+    }
+   ]
+  },
+  "announcer_major_dry/en/first_blood": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/first_blood_01.mp3",
+    "announcer_major_dry/en/first_blood_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/first_blood_01.mp3",
+     "dur": 1.87,
+     "text": "First blood! Keep going!"
+    },
+    {
+     "file": "announcer_major_dry/en/first_blood_02.mp3",
+     "dur": 1.84,
+     "text": "First one down! Push!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/wingshot": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/wingshot_01.mp3",
+    "announcer_major_dry/en/wingshot_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/wingshot_01.mp3",
+     "dur": 1.14,
+     "text": "WINGSHOT!"
+    },
+    {
+     "file": "announcer_major_dry/en/wingshot_02.mp3",
+     "dur": 2.1,
+     "text": "WINGSHOT! Out of the air!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/kill_double": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/kill_double_01.mp3",
+    "announcer_major_dry/en/kill_double_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/kill_double_01.mp3",
+     "dur": 1.54,
+     "text": "Two down! More!"
+    },
+    {
+     "file": "announcer_major_dry/en/kill_double_02.mp3",
+     "dur": 1.87,
+     "text": "Two in a row! Next!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/kill_triple": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/kill_triple_01.mp3",
+    "announcer_major_dry/en/kill_triple_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/kill_triple_01.mp3",
+     "dur": 1.9,
+     "text": "Three down! Keep firing!"
+    },
+    {
+     "file": "announcer_major_dry/en/kill_triple_02.mp3",
+     "dur": 1.73,
+     "text": "Triple! Who's next?"
+    }
+   ]
+  },
+  "announcer_major_dry/en/kill_quad": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/kill_quad_01.mp3",
+    "announcer_major_dry/en/kill_quad_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/kill_quad_01.mp3",
+     "dur": 2.22,
+     "text": "Four down! Don't you stop!"
+    },
+    {
+     "file": "announcer_major_dry/en/kill_quad_02.mp3",
+     "dur": 2.12,
+     "text": "Four! I don't believe it!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/kill_ace": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/kill_ace_01.mp3",
+    "announcer_major_dry/en/kill_ace_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/kill_ace_01.mp3",
+     "dur": 2.8,
+     "text": "ACE! All of them! ALL OF THEM!"
+    },
+    {
+     "file": "announcer_major_dry/en/kill_ace_02.mp3",
+     "dur": 2.38,
+     "text": "ACE! Nobody left standing!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/style_quickscope": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/style_quickscope_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/style_quickscope_01.mp3",
+     "dur": 1.81,
+     "text": "Quickscope! Fast hands!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/style_noscope": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/style_noscope_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/style_noscope_01.mp3",
+     "dur": 2.93,
+     "text": "NO SCOPE! Are you mad?!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/style_wallbang": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/style_wallbang_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/style_wallbang_01.mp3",
+     "dur": 1.49,
+     "text": "Through the wall! Ha!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/style_wallrun": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/style_wallrun_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/style_wallrun_01.mp3",
+     "dur": 2.31,
+     "text": "Off the wall! Beautiful!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/style_knife": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/style_knife_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/style_knife_01.mp3",
+     "dur": 2.09,
+     "text": "Knife! No mercy!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/last_alive": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/last_alive_01.mp3",
+    "announcer_major_dry/en/last_alive_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/last_alive_01.mp3",
+     "dur": 2.23,
+     "text": "You're alone. Make it count!"
+    },
+    {
+     "file": "announcer_major_dry/en/last_alive_02.mp3",
+     "dur": 2.41,
+     "text": "Last one standing. Don't die!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/one_v_one": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/one_v_one_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/one_v_one_01.mp3",
+     "dur": 1.94,
+     "text": "One on one. End it!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_ready_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_ready_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_ready_kite_01.mp3",
+     "dur": 1.45,
+     "text": "Kite's ready. Use it."
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_ready_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_ready_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_ready_stoop_01.mp3",
+     "dur": 1.54,
+     "text": "Stoop's ready. Call it."
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_ready_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_ready_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_ready_eyrie_01.mp3",
+     "dur": 1.75,
+     "text": "Eyrie's ready. Light them up."
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_kite_01.mp3",
+     "dur": 1.65,
+     "text": "Kite's up. Eyes on."
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_stoop_01.mp3",
+     "dur": 1.6,
+     "text": "Stoop's in. Hit them!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/streak_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/streak_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/streak_eyrie_01.mp3",
+     "dur": 2.3,
+     "text": "Eyrie's live. Nowhere to hide."
+    }
+   ]
+  },
+  "announcer_major_dry/en/enemy_kite": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/enemy_kite_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/enemy_kite_01.mp3",
+     "dur": 1.63,
+     "text": "Enemy Kite! Heads down!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/enemy_stoop": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/enemy_stoop_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/enemy_stoop_01.mp3",
+     "dur": 1.84,
+     "text": "Enemy Stoop! Watch the sky!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/enemy_eyrie": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/enemy_eyrie_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/enemy_eyrie_01.mp3",
+     "dur": 2.2,
+     "text": "Enemy Eyrie! They see you. Move!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/kite_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/kite_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/kite_end_01.mp3",
+     "dur": 0.86,
+     "text": "Kite's down."
+    }
+   ]
+  },
+  "announcer_major_dry/en/stoop_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/stoop_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/stoop_end_01.mp3",
+     "dur": 0.86,
+     "text": "Stoop's done."
+    }
+   ]
+  },
+  "announcer_major_dry/en/eyrie_end": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/eyrie_end_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/eyrie_end_01.mp3",
+     "dur": 1.15,
+     "text": "Eyrie's dark."
+    }
+   ]
+  },
+  "announcer_major_dry/en/time_30": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/time_30_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/time_30_01.mp3",
+     "dur": 1.75,
+     "text": "Thirty seconds! Hurry up!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/time_10": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/time_10_01.mp3",
+    "announcer_major_dry/en/time_10_02.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/time_10_01.mp3",
+     "dur": 2.51,
+     "text": "TEN SECONDS! MOVE! MOVE!"
+    },
+    {
+     "file": "announcer_major_dry/en/time_10_02.mp3",
+     "dur": 2.12,
+     "text": "TEN SECONDS! NOW, NOW!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/count_5": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/count_5_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/count_5_01.mp3",
+     "dur": 0.69,
+     "text": "Five!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/count_4": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/count_4_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/count_4_01.mp3",
+     "dur": 0.69,
+     "text": "Four!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/count_3": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/count_3_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/count_3_01.mp3",
+     "dur": 0.66,
+     "text": "Three!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/count_2": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/count_2_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/count_2_01.mp3",
+     "dur": 0.76,
+     "text": "Two!"
+    }
+   ]
+  },
+  "announcer_major_dry/en/count_1": {
+   "volume": 1,
+   "files": [
+    "announcer_major_dry/en/count_1_01.mp3"
+   ],
+   "lines": [
+    {
+     "file": "announcer_major_dry/en/count_1_01.mp3",
+     "dur": 0.72,
+     "text": "ONE!"
+    }
+   ]
+  }
+ }
+}

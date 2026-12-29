@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.8-stable"
+
+jobs:
+  export:
+    name: Export Windows and Linux
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot and export templates
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo mv "/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/$(echo "$GODOT_VERSION" | sed 's/-/./')"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -fsSL -o /tmp/templates.tpz "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q -j /tmp/templates.tpz "templates/*" -d "$TEMPLATE_DIR"
+          rm -f /tmp/godot.zip /tmp/templates.tpz
+
+      - name: Import resources
+        run: |
+          XDG_DATA_HOME=/tmp/wingshot-xdg godot --headless --audio-driver Dummy --path . --import
+
+      - name: Export Linux build
+        run: |
+          mkdir -p dist/linux
+          XDG_DATA_HOME=/tmp/wingshot-xdg godot --headless --audio-driver Dummy --path . --export-release "Linux" dist/linux/WINGSHOT.x86_64
+          (cd dist/linux && zip -r ../WINGSHOT-linux.zip .)
+
+      - name: Export Windows build
+        run: |
+          mkdir -p dist/windows
+          XDG_DATA_HOME=/tmp/wingshot-xdg godot --headless --audio-driver Dummy --path . --export-release "Windows" dist/windows/WINGSHOT.exe
+          (cd dist/windows && zip -r ../WINGSHOT-windows.zip .)
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wingshot-builds
+          path: |
+            dist/WINGSHOT-linux.zip
+            dist/WINGSHOT-windows.zip
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/WINGSHOT-linux.zip
+            dist/WINGSHOT-windows.zip
+          generate_release_notes: true
