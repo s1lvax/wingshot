@@ -23,7 +23,7 @@ func _ready() -> void:
 	folder = a[i + 3]
 	GameConfig.player_name = me
 	var mm := MatchManager
-	GameConfig.operator_attack = "nitro"
+	GameConfig.operator_attack = "vertigo"
 	GameConfig.operator_defense = "tundra"
 	GameConfig.finishes = {"acor": "gilt", "merlin": "ember"}
 	mm.profile["mastery"] = {"acor": 100.0, "merlin": 30.0} # (on the Pilum the Fast Mag is earned, the Ember is not)
@@ -177,7 +177,7 @@ func _report(step: String) -> void:
 		"id": mm.local_id, "heard": heard, "rows": log_rows, "punched": punched, "corrections": mm.corrections,
 		"worst": mm.worst_correction, "teleports": mm.teleports, "hp": c.get("hp", -1), "money": c.get("money", -1), "ammo": c.get("ammo", -1),
 		"flashes": c.get("flashes", -1), "smokes": c.get("smokes", -1), "weapon": c.get("primary_weapon", ""),
-		"other_nade": _other().get("nade", ""), "other_look": [_other().get("skin"), _other().get("finishes")], "sees_through_walls": mm.combatants.keys().filter(func(id: String) -> bool: return mm.reveals(id)), "profile": mm.profile, "yaw": pc.yaw, "body": pc.avatar != null, "team": c.get("team", "")}
+		"other_nade": _other().get("nade", ""), "other_look": [_other().get("skin"), _other().get("finishes")], "sees_through_walls": mm.combatants.keys().filter(func(id: String) -> bool: return mm.reveals(id)), "emp_jammed": mm.is_emp_jammed(c), "emp_attack": float(mm.intel["attack"].get("emp", 0.0)), "profile": mm.profile, "yaw": pc.yaw, "body": pc.avatar != null, "team": c.get("team", "")}
 	var path := "%s/%s-%s.json" % [folder, me, step]
 	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
 	f.store_string(JSON.stringify(out))

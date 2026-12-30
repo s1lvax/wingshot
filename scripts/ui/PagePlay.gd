@@ -155,9 +155,13 @@ func refresh() -> void:
 	_level.visible = (not on_mm and not net_client) and (not free or bots == "fighting")
 	_level.set_value(GameConfig.bot_difficulty)
 	_map_row.visible = not on_mm and not net_client
+	var allowed := MatchManager.maps_for_mode(mode)
+	if not map_id in allowed:
+		map_id = allowed[0]
 	for m: String in _modes:
 		(_modes[m] as ModeTile).chosen = m == mode
 	for m: String in _maps:
+		(_maps[m] as MapTile).visible = m in allowed
 		(_maps[m] as MapTile).chosen = m == map_id
 	if on_mm or net_client:
 		_hero.show_online(mode)
@@ -292,7 +296,9 @@ class MapView extends Control:
 		var w := size.x
 		var h := size.y
 		if _online:
-			var count := UI.MAPS.size()
+			var allowed := MatchManager.maps_for_mode(_mode)
+			var shown_maps: Array = UI.MAPS.filter(func(m: Dictionary) -> bool: return m["id"] in allowed)
+			var count := shown_maps.size()
 			var gap := 3.0
 			var pw := (w - gap * float(count - 1)) / float(count)
 			var deep := Color(0.018, 0.021, 0.026, 1.0)
@@ -301,17 +307,18 @@ class MapView extends Control:
 			var top_dark := Color(0.018, 0.021, 0.026, 0.72)
 			var top_clear := Color(0.018, 0.021, 0.026, 0.0)
 			for i in count:
-				var m: Dictionary = UI.MAPS[i]
+				var m: Dictionary = shown_maps[i]
 				var px := float(i) * (pw + gap)
 				PagePlay.draw_cover(self, UI.map_pic(m["id"]), Rect2(px, 0, pw, h), Color(0.86, 0.86, 0.86, a), Vector2(0.5, 0.45))
 			draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, 72), Vector2(0, 72)]), PackedColorArray([top_dark, top_dark, top_clear, top_clear]))
 			for i in count:
-				var m: Dictionary = UI.MAPS[i]
+				var m: Dictionary = shown_maps[i]
 				var px := float(i) * (pw + gap)
 				UIData.draw_fit(self, "cond", Vector2(px + 14, 28), "%02d   %s" % [i + 1, str(m["name"]).to_upper()], 14, Color(UI.TEXT, 0.82 * a), pw - 28)
 			UI.draw_fade_up(self, Rect2(0, maxf(0.0, h - 270.0), w, minf(270.0, h)), Color(0.018, 0.021, 0.026, 0.96))
 			UIData.draw_fit(self, "stencil", Vector2(24, h - 58), Motion.scramble(UI.mode_name(_mode).to_upper(), _t * 1.8), 116, UI.TEXT, w - 48)
-			UIData.draw_fit(self, "cond", Vector2(28, h - 24), "ONLINE LOBBY   ·   MAP VOTED IN LOBBY   ·   AUTO-ROTATION", 17, UI.ACCENT, w - 56)
+			var online_sub := "ONLINE LOBBY   ·   MAP VOTED IN LOBBY   ·   AUTO-ROTATION"
+			UIData.draw_fit(self, "cond", Vector2(28, h - 24), online_sub, 17, UI.ACCENT, w - 56)
 			return
 		if _map == null:
 			return
@@ -323,6 +330,8 @@ class MapView extends Control:
 		UI.draw_fade_up(self, Rect2(0, h - 260, w, 260), deep)
 		UI.draw_fade(self, Rect2(w * 0.52, 0, w * 0.48, h), Color(deep, 0.86), true)
 		var name := _map.title.to_upper()
+		if _map.sector != "":
+			UI.draw_text(self, "cond", Vector2(28, h - 190), Motion.scramble(_map.sector, _t * 1.8), 15, UI.ACCENT)
 		UI.draw_text(self, "stencil", Vector2(24, h - 58), Motion.scramble(name, _t * 1.8), 150, UI.TEXT)
 		var m := _map.bounds_max - _map.bounds_min
 		UI.draw_text(self, "cond", Vector2(30, h - 24), UI.mode_name(_mode).to_upper(), 19, UI.TEXT)

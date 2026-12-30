@@ -569,10 +569,9 @@ func test_wall_runs_in_a_row_get_shorter_60_percent_then_35_then_none() -> void:
 	eq(_catch_wall(fourth, {"forward": 1.0, "sprint": true}), 1, "a wall-run after landing")
 	eq(fourth.body.wall_chain, 1, "chain count after landing")
 
-func test_a_jump_off_a_wall_is_a_modest_push_weaker_on_each_wall_of_a_chain() -> void:
+func test_a_jump_off_a_wall_is_a_launch_a_little_weaker_upwards_on_each_wall_of_a_chain() -> void:
 	var sim := _corridor()
 	var keys := {"forward": 1.0}
-	var kicks: Array[float] = []
 	for wall in 3:
 		sim.run(2, keys, func(b: MoveBody) -> bool: return _on_wall(b))
 		ok(_on_wall(sim.body), "wall %d was caught" % (wall + 1))
@@ -581,15 +580,17 @@ func test_a_jump_off_a_wall_is_a_modest_push_weaker_on_each_wall_of_a_chain() ->
 		var side := signf(sim.body.wnx)
 		sim.step({"forward": 1.0, "jump": true})
 		eq(sim.body.state, MoveBody.AIRBORNE, "off the wall")
-		kicks.append(sim.body.vy)
-		between(sim.body.vx * side, 3.5, 4.1, "push off wall %d, m/s away from it" % (wall + 1))
-		ok(sim.speed() <= 9.5, "speed off wall %d was %.2f m/s" % [wall + 1, sim.speed()])
+		var up: float = [6.2, 5.58, 4.96][wall] # 100, 90 and 80 percent
+		between(sim.body.vy + MoveSim.GRAVITY * DT, up - 0.001, up + 0.001, "upwards off wall %d, m/s" % (wall + 1))
+		between(sim.body.vx * side, 3.5, 3.8, "out from wall %d, m/s" % (wall + 1))
+		between(-sim.body.vz, 9.7, 10.0, "and on along it")
+		between(sim.speed(), 10.4, 10.5 + 1e-6, "together never more than the cap")
 		var top := y
-		for i in 12:
+		for i in 14:
 			sim.step(keys)
 			top = maxf(top, sim.body.py)
-		ok(top - y <= 0.42, "the jump off wall %d gained %.2f m" % [wall + 1, top - y])
-	ok(kicks[0] <= 4.0 and kicks[0] > kicks[1] and kicks[1] > kicks[2] and kicks[2] > 1.5, "upward kicks: %s" % str(kicks))
+		var gain: float = [0.82, 0.68, 0.55][wall]
+		between(top - y, gain - 0.02, gain + 0.04, "metres gained off wall %d" % (wall + 1))
 
 func test_table_a_slide_carries_about_6_m_at_up_to_10_m_per_s_and_costs_15_percent() -> void:
 	for mult in MULTS:
@@ -662,40 +663,63 @@ func test_slide_jumps_keep_the_speed_they_have_and_add_none() -> void:
 			ok(peak <= maxf(MoveSim.SLIDE_SPEED, peaks[0]) + 1e-9, "peaks grew: %s" % str(peaks))
 		ok(peaks[0] <= MoveSim.MAX_EXO_HORIZ_SPEED, "first peak under the cap")
 
-func _chimney() -> MapData:
-	var m := flat()
-	box(m, "wall_east", [0.5, 0.0, -110.0], [1.5, 30.0, 110.0], "wall")
-	box(m, "wall_west", [-2.1, 0.0, -110.0], [-1.1, 30.0, 110.0], "wall")
-	box(m, "roof", [-1.1, 0.0, 30.0], [0.5, 6.0, 45.0])
-	return m
-
-func test_table_a_top_6_m_above_the_floor_is_out_of_reach() -> void:
-	var best := Sim.new(_chimney()).place(0.03, 0.0, 100.0)
+## One airtime from a running jump: thrust for boosts[n] seconds in flight n, `stay` seconds on every wall, a kick off each
+## while there are any left. Returns the highest the feet got and how many walls were caught.
+func _climb(m: MapData, boosts: Array, stay: float, kicks: int) -> Array:
+	var sim := Sim.new(m, Vector3(0.03, 0, 100))
+	var keys := {"forward": 1.0, "sprint": true}
+	sim.run(0.5, keys)
+	sim.step({"forward": 1.0, "sprint": true, "jump": true, "jump_pressed": true})
 	var top := 0.0
 	var walls := 0
-	best.run(1, {"sprint": true, "forward": 1.0})
-	best.step({"sprint": true, "forward": 1.0, "jump": true})
-	for i in 400:
-		if best.grounded():
+	var flight := 0
+	var air := 0.0
+	var on := 0.0
+	var was := false
+	for i in 900:
+		if sim.grounded():
 			break
-		var b := best.body
-		var burning := b.boost > 0.0 and b.air_burn < 100.0 - 1e-6
-		var was := _on_wall(b)
-		var keys := {"sprint": true, "forward": 0.0 if (burning or b.vy > 0.35) else 1.0, "jump": burning or was}
-		if was:
-			keys["jump_pressed"] = true # the kick; the boost after it is another press
-		best.step(keys)
-		if _on_wall(b) and not was:
+		var k := keys.duplicate()
+		if _on_wall(sim.body):
+			on += DT
+			if on >= stay and flight < kicks:
+				k["jump"] = true
+				k["jump_pressed"] = true
+				flight += 1
+				air = 0.0
+				on = 0.0
+		else:
+			air += DT
+			on = 0.0
+			k["jump"] = air > 0.02 and air <= 0.02 + float(boosts[mini(flight, boosts.size() - 1)])
+		sim.step(k)
+		if _on_wall(sim.body) and not was:
 			walls += 1
-		top = maxf(top, b.py)
-	eq(walls, 3, "the chain used all three walls")
-	between(top, 4.2, 4.75, "highest the feet got")
-	ok(top + MoveSim.MANTLE_HEIGHT < 6.0, "a climb from %.2f m reaches a 6 m top" % top)
+		was = _on_wall(sim.body)
+		top = maxf(top, sim.body.py)
+	return [top, walls]
 
+func _best_climb(m: MapData, kicks: int) -> float:
+	var best := 0.0
+	for a: float in [0.3, 0.7]:
+		for b: float in ([0.3, 0.7] if kicks > 0 else [0.0]):
+			for c: float in ([0.4, 0.8] if kicks > 1 else [0.0]):
+				for stay: float in [0.02, 0.3, 1.1]:
+					best = maxf(best, _climb(m, [a, b, c, 0.8], stay, kicks)[0])
+	return best
+
+func test_table_how_high_a_chain_of_walls_goes_and_that_a_top_12_m_up_is_out_of_reach() -> void:
+	var one := _best_climb(wall_map(), 1)
+	between(one, 6.9, 7.2, "one wall: boost, kick, boost again")
+	var three := _best_climb(_corridor_map(), 3)
+	between(three, 8.8, 10.5, "an alley 1.6 m wide, all three walls and the whole tank")
+	var after := _climb(_corridor_map(), [0.3, 0.3, 0.4, 0.8], 0.3, 9) # kicks for as long as there are walls
+	eq(after[1], 3, "no fourth wall")
+	# Whatever is mashed, for any weapon
 	var rng := seeded(9)
-	var m := _chimney()
+	var m := _corridor_map(30.0)
 	var highest := 0.0
-	for n in (250 if full else 30):
+	for n in (250 if full else 40):
 		var sim := Sim.new(m, Vector3.ZERO, MULTS[n % MULTS.size()]).place(0.03 - rng.call() * 0.6, 0.0, 50.0 + rng.call() * 50.0)
 		var keys := _masher(rng, [0.0, 0.0, PI, 0.5, -0.5])
 		for i in 900:
@@ -703,8 +727,8 @@ func test_table_a_top_6_m_above_the_floor_is_out_of_reach() -> void:
 				sim.body.boost = 100.0
 			sim.step(keys.call())
 			highest = maxf(highest, sim.body.py)
-	note("highest feet: %.3f m with the best chain, %.3f m over the mashers" % [top, highest])
-	ok(highest < 4.75, "mashing got the feet to %.2f m" % highest)
+	note("highest feet: %.2f m off one wall, %.2f m off three, %.2f m over the mashers" % [one, three, highest])
+	ok(maxf(three, highest) + MoveSim.MANTLE_HEIGHT < 12.0, "a climb from %.2f m reaches a 12 m top" % maxf(three, highest))
 	ok(highest > 3.6, "the mashing never even boosted, so this proved nothing")
 
 func test_the_flight_ceiling_feet_never_rise_above_the_top_of_the_map_bounds() -> void:
@@ -1064,3 +1088,398 @@ func test_player_to_player_and_prop_collision() -> void:
 	var rib := MapData.load_map("ribeira")
 	ok(rib.box_id.has("posto_cancela_poste"), "Ribeira loads checkpoint boom-gate collider from dress.json")
 	ok(rib.raycast(Vector3(-39.88, 0.5, 44.5), Vector3(0, 0, -1), 3.0), "ray hits solid boom-gate post")
+
+# ---- Off a wall (0.3.6): the launch, the lip, a second boost, and back on to the same wall across a gap
+
+const RUN := {"forward": 1.0, "sprint": true}
+const KICK := {"forward": 1.0, "sprint": true, "jump": true, "jump_pressed": true}
+
+## A runner on the last metres of a wall on the right: its face is at x = 0.5, it ends at z = 0, the way goes to -Z.
+func _late_wall(m: MapData = null) -> Sim:
+	if m == null:
+		m = flat(120.0, 60.0)
+		box(m, "near", [0.5, 0.0, 0.0], [1.5, 40.0, 60.0], "wall")
+	var sim := Sim.new(m).place(0.07, 20.0, 14.0)
+	sim.body.state = MoveBody.AIRBORNE
+	sim.body.vz = -8.0
+	return sim
+
+## Runs on, and jumps `lead` metres before the end of the wall (below zero: that far past it).
+func _jump_at(sim: Sim, lead: float) -> Sim:
+	sim.run(3, RUN, func(b: MoveBody) -> bool: return b.last_wall_box >= 0 and b.pz - 8.5 * DT < lead)
+	sim.step(KICK)
+	return sim
+
+func test_the_launch_off_a_wall_goes_on_where_the_runner_looks() -> void:
+	var on_wall := func(yaw: float) -> Vector2: # how fast along the wall, and out from it
+		var sim := _late_wall()
+		sim.run(0.8, RUN)
+		ok(_on_wall(sim.body), "on the wall")
+		sim.step({"forward": 1.0, "sprint": true, "yaw": yaw})
+		var k := KICK.duplicate()
+		k["yaw"] = yaw
+		MoveSim.step(sim.body, sim.make_input(k), sim.map, 1.0, false)
+		return Vector2(-sim.body.vz, -sim.body.vx)
+	var ahead: Vector2 = on_wall.call(0.0)
+	between(ahead.x, 9.8, 9.9, "looking along the wall: m/s along it")
+	between(ahead.y, 3.55, 3.7, "and out from it")
+	var into: Vector2 = on_wall.call(-0.6)
+	between(into.distance_to(ahead), 0.0, 0.15, "looking into the wall is looking along it")
+	var back: Vector2 = on_wall.call(PI)
+	between(back.x, 9.6, 9.9, "and so is looking back over the shoulder")
+	var slant: Vector2 = on_wall.call(PI / 4)
+	ok(slant.x > 9.0 and slant.y > ahead.y + 1.0, "looking 45 degrees off the wall turns the launch that way (%.1f along, %.1f out)" % [slant.x, slant.y])
+	var off: Vector2 = on_wall.call(PI / 2)
+	ok(off.y > 5.3 and off.x > 8.0, "looking straight off it throws the runner across (%.1f along, %.1f out)" % [off.x, off.y])
+	for v: Vector2 in [ahead, into, back, slant, off]:
+		ok(v.length() <= MoveSim.WALL_SPEED_CAP + 1e-6, "never more than the cap (%.2f m/s)" % v.length())
+
+func test_a_quick_kick_a_full_run_and_a_jump_at_the_lip_all_keep_the_speed() -> void:
+	var quick := _late_wall()
+	_catch_wall(quick, RUN)
+	quick.run(0.1, RUN)
+	quick.step(KICK)
+	eq(quick.body.chain, 2, "a kick 0.1 s after taking the wall is a chain")
+	var long := _late_wall()
+	_catch_wall(long, RUN)
+	long.run(1.0, RUN)
+	long.step(KICK)
+	eq(long.body.chain, 0, "a jump after a second on it is not called one")
+	var lip := _jump_at(_late_wall(), 0.05)
+	var got: Array[float] = []
+	for sim: Sim in [quick, long, lip]:
+		between(sim.speed(), 10.4, 10.5 + 1e-6, "launched at the cap")
+		sim.run(0.4, RUN)
+		got.append(sim.speed())
+		between(sim.speed(), 10.3, 10.5 + 1e-6, "and as fast 0.4 s later")
+	# The first thrust ends it: the thrusters lift, they do not carry
+	lip.step(KICK)
+	eq(lip.body.carry, 0.0, "thrust ends the carrying")
+	# Once down it is worth no more than any other chain, however well the hops are timed
+	var hop := _jump_at(_late_wall(), 0.05)
+	hop.body.py = 1.0
+	hop.run(2, RUN, func(b: MoveBody) -> bool: return b.on_ground())
+	ok(hop.body.carry <= MoveSim.CHAIN_SPEED_CAP, "the ground takes the rest (%.1f m/s)" % hop.body.carry)
+	note("0.4 s after the launch: quick kick %.2f m/s, after a full run %.2f, at the lip %.2f" % [got[0], got[1], got[2]])
+
+func test_the_launch_still_counts_for_0_12_s_past_the_end_of_a_wall() -> void:
+	# `after`: seconds from the step that found no wall under the hand to the press
+	var press := func(after: float, let_go: bool) -> Sim:
+		var sim := _late_wall()
+		_catch_wall(sim, RUN)
+		if let_go:
+			sim.run(0.3, RUN)
+			sim.step({"sprint": true}) # off the key in the middle of the wall
+		else:
+			sim.run(3, RUN, func(b: MoveBody) -> bool: return not _on_wall(b))
+		sim.run(after - DT, {} if let_go else RUN)
+		sim.step(KICK)
+		return sim
+	for after: float in [DT, 0.05, 0.1, 0.115]:
+		var sim: Sim = press.call(after, false)
+		between(sim.body.vy + MoveSim.GRAVITY * DT, 6.199, 6.201, "%.3f s past the lip: the whole launch" % after)
+		between(sim.speed(), 10.05, 10.5 + 1e-6, "%.3f s past the lip: with the speed of the run (the air has had a little of it)" % after)
+		eq(sim.body.boost, 100.0, "%.3f s past the lip: and no fuel" % after)
+	var late: Sim = press.call(0.15, false)
+	ok(late.body.vy < 3.0 and late.body.boost < 100.0, "0.15 s past it the press is the thruster (%.2f m/s up)" % late.body.vy)
+	var dropped: Sim = press.call(0.05, true)
+	ok(dropped.body.boost < 100.0, "whoever let go of the wall has let go: the press is the thruster")
+	# It is one launch: a second press right after it is thrust, not another
+	var twice: Sim = press.call(0.03, false)
+	twice.step(RUN)
+	twice.step(KICK)
+	ok(twice.body.boost < 100.0, "the second press burns fuel")
+	# The end of the grip counts like the end of the wall
+	var long := Sim.new(wall_map()).place(0.03, 9.0, 100.0)
+	long.body.state = MoveBody.AIRBORNE
+	long.body.vz = -8.0
+	_catch_wall(long, RUN)
+	_run_out(long, RUN)
+	long.step(KICK)
+	ok(long.body.vy > 5.8, "a jump just as the grip runs out is still a launch (%.2f m/s up)" % long.body.vy)
+
+func test_a_wall_gives_the_jump_off_it_a_boost_of_its_own_out_of_the_same_tank() -> void:
+	var sim := Sim.new(wall_map(), Vector3(0.03, 0, 100))
+	sim.run(1, RUN)
+	sim.step(KICK)
+	sim.step(RUN)
+	var burnt := 0.0
+	while sim.body.air_burn < 99.9 and sim.time < 4.0: # the whole allowance of this jump
+		sim.step({"forward": 0.0, "sprint": true, "jump": true, "plain_hold": true})
+	burnt = 100.0 - sim.body.boost
+	between(burnt, 49.0, 51.0, "one jump burns half the tank")
+	eq(_catch_wall(sim, RUN), 1, "up there the wall is caught")
+	eq(sim.body.air_burn, 0.0, "and the allowance is whole again")
+	between(sim.body.boost, 49.0, 51.0, "the tank is not")
+	sim.run(0.2, RUN)
+	sim.step(KICK)
+	sim.step(RUN)
+	var tank := sim.body.boost
+	for i in 60:
+		sim.step({"forward": 1.0, "sprint": true, "jump": true, "plain_hold": true})
+	ok(sim.body.boost < 6.0, "the jump off the wall burns what was left (%.0f of %.0f)" % [tank - sim.body.boost, tank])
+	# Three walls and every drop: a tank and what the walls gave back, and then it is over
+	var spent := 0.0
+	var all := _corridor()
+	all.place(0.03, 30.0, 105.0)
+	var last := all.body.boost
+	var on := 0
+	for i in 1200:
+		var k := RUN.duplicate()
+		if _on_wall(all.body):
+			on += 1
+			k["jump"] = on % 20 == 0
+		elif all.body.wall_chain > 0:
+			k["jump"] = not all._held_jump or all.body.was_thrusting
+		all.step(k)
+		spent += maxf(0.0, last - all.body.boost)
+		last = all.body.boost
+		if all.grounded():
+			break
+	ok(all.grounded(), "nobody stays up")
+	ok(spent > 100.0 and spent < 100.0 + 3.0 * MoveSim.WALLRUN_REFUEL, "a whole airtime burns a tank and what the walls gave (%.0f %%)" % spent)
+
+## Two stretches of one wall with a gap between them, for a runner going along +X, -X, +Z or -Z. `parts`: the far one in so many
+## boxes; `sill`: a low wall below the gap.
+func _broken_wall(way: Vector2, gap: float, parts: int = 1, sill: float = 0.0) -> MapData:
+	var m := flat(120.0, 60.0)
+	# along the way from a to b metres, 0.5 to 1.5 m to the right of it
+	var put := func(id: String, a: float, b: float, top: float) -> void:
+		var r := Vector2(-way.y, way.x) # the right hand of somebody going `way` (x, z)
+		var p := way * a + r * 0.5
+		var q := way * b + r * 1.5
+		box(m, id, [minf(p.x, q.x), 0.0, minf(p.y, q.y)], [maxf(p.x, q.x), top, maxf(p.y, q.y)], "wall")
+	put.call("near", -60.0, 0.0, 40.0)
+	for i in parts:
+		put.call("far_%d" % i, gap + 30.0 * i / parts, gap + 30.0 * (i + 1) / parts, 40.0)
+	if sill > 0.0:
+		put.call("sill", 0.0, gap, sill)
+	return m
+
+## Runs the near stretch, jumps `lead` metres before its end, feathers, steers back at the wall. The step of the second run, or -1.
+func _back_on(m: MapData, way: Vector2, lead: float, wait: float = 0.2, hold: float = 0.25) -> Dictionary:
+	var yaw := atan2(-way.x, -way.y)
+	var sim := Sim.new(m).place(-way.x * 14.0 + way.y * 0.07, 20.0, -way.y * 14.0 - way.x * 0.07)
+	sim.body.state = MoveBody.AIRBORNE
+	sim.body.vx = way.x * 8.0
+	sim.body.vz = way.y * 8.0
+	var at := func() -> float: return sim.body.px * way.x + sim.body.pz * way.y
+	var keys := {"forward": 1.0, "sprint": true, "yaw": yaw}
+	sim.run(3, keys, func(b: MoveBody) -> bool: return b.last_wall_box >= 0 and at.call() + 8.5 * DT > -lead)
+	var left: float = at.call()
+	var kick := keys.duplicate()
+	kick["jump"] = true
+	kick["jump_pressed"] = true
+	sim.step(kick)
+	keys["right"] = 0.8
+	var t := 0.0
+	while t < 2.5 and sim.body.py > 8.0:
+		t += DT
+		keys["jump"] = t > wait and t < wait + hold
+		sim.step(keys)
+		if t > 0.1 and _on_wall(sim.body):
+			return {"on": m.box_id[sim.body.last_wall_box], "from_leave": at.call() - left, "at": at.call(), "chain": sim.body.wall_chain, "t": t, "sim": sim}
+	return {"on": "", "sim": sim}
+
+func test_the_same_wall_can_be_caught_again_only_across_a_gap_of_3_m() -> void:
+	for way: Vector2 in [Vector2(0, -1), Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0)]:
+		var name := "going %s" % str(way)
+		for gap: float in [3.0, 4.5, 5.6, 6.0]:
+			var got := _back_on(_broken_wall(way, gap), way, 0.0)
+			ok(got["on"] == "far_0", "%s: a %.1f m gap, and the far stretch is caught" % [name, gap])
+			eq(got.get("chain", 0), 2, "%s: as the second wall of the chain" % name)
+		for gap: float in [0.5, 1.4, 2.5, 2.8]:
+			eq(_back_on(_broken_wall(way, gap), way, 0.0)["on"], "", "%s: past a gap of %.1f m it is still the same wall" % [name, gap])
+		# However far along: 5 m and more past the place the run left, on a wall without a gap, in one box or in twelve
+		eq(_back_on(_broken_wall(way, 0.0), way, 0.0)["on"], "", "%s: no second run on an unbroken wall" % name)
+		eq(_back_on(_broken_wall(way, 0.0, 12), way, 0.0)["on"], "", "%s: nor on one built from many boxes" % name)
+		ok(_back_on(_broken_wall(way, 5.6, 12), way, 0.0)["on"] != "", "%s: a far stretch built from many boxes is caught" % name)
+		# It is measured from where the run left it
+		ok(_back_on(_broken_wall(way, 2.5), way, 1.0)["on"] != "", "%s: 2.5 m of gap and 1 m of the wall before it" % name)
+		# What is left standing at the foot of the gap does not make it one wall
+		eq(_back_on(_broken_wall(way, 5.6, 1, 15.0), way, 0.0)["on"], "far_0", "%s: a stump below the gap" % name)
+		eq(_back_on(_broken_wall(way, 5.6, 1, 39.0), way, 0.0)["on"], "", "%s: a wall as high as the runner is no gap" % name)
+
+func test_nobody_climbs_on_the_spot_and_three_walls_are_all_there_are() -> void:
+	# Kick off, boost, steer straight back at the wall: again and again, from every speed, on one wall
+	var rng := seeded(21)
+	var m := wall_map()
+	for n in (120 if full else 30):
+		var sim := Sim.new(m, Vector3(0.03, 0, 100))
+		sim.run(0.5 + rng.call() * 0.5, RUN)
+		sim.step(KICK)
+		var runs := 0
+		var was := false
+		var keys := _masher(rng, [0.0, -0.4, -0.9, -PI / 2, PI])
+		for i in 400:
+			if sim.grounded() and i > 3:
+				break
+			sim.step(keys.call())
+			runs += 1 if _on_wall(sim.body) and not was else 0
+			was = _on_wall(sim.body)
+		ok(runs <= 1, "%d runs on one wall in one airtime" % runs)
+	# A wall with a gap every few metres: the chain ends at three all the same
+	var broken := flat(120.0, 60.0)
+	for i in 12:
+		box(broken, "part_%d" % i, [0.5, 0.0, 60.0 - i * 9.0], [1.5, 40.0, 64.0 - i * 9.0], "wall")
+	var sim := Sim.new(broken).place(0.07, 30.0, 63.9)
+	sim.body.state = MoveBody.AIRBORNE
+	sim.body.vz = -8.0
+	var seen := {}
+	var air := 0.0
+	for i in 900:
+		var b := sim.body
+		var k := {"forward": 1.0, "sprint": true, "right": 0.8}
+		if _on_wall(b):
+			seen[broken.box_id[b.last_wall_box]] = true
+			air = 0.0
+			k["jump"] = b.pz - broken.z0[b.last_wall_box] < 0.2
+			k["jump_pressed"] = k["jump"]
+		else:
+			air += DT
+			k["jump"] = air > 0.2 and air < 0.45
+		sim.body.boost = 100.0 # (fuel is not what ends it)
+		sim.step(k)
+		if sim.grounded():
+			break
+	eq(seen.size(), 3, "stretches of one broken wall run in a row: %s" % str(seen.keys()))
+
+func test_a_body_in_the_middle_of_a_chain_is_carried_over_the_wire_to_the_last_bit() -> void:
+	# What prediction rests on: the packed body stepped on with the same keys is the body that was never packed
+	var way := Vector2(0, -1)
+	var m := _broken_wall(way, 5.6)
+	for cut: float in [0.0, 0.3, 1.0, 1.5, 1.6, 1.7, 1.8, 2.0, 2.3, 2.6]:
+		var one := Sim.new(m).place(0.07, 20.0, 14.0)
+		one.body.state = MoveBody.AIRBORNE
+		one.body.vz = -8.0
+		var other: Sim = null
+		var runs := 0
+		var t := 0.0
+		var jumped := -1.0
+		for i in 240:
+			var k := RUN.duplicate()
+			if jumped < 0.0 and one.body.last_wall_box >= 0 and one.body.pz < 0.1:
+				k = KICK.duplicate()
+				jumped = t
+			elif jumped >= 0.0:
+				k["right"] = 0.8
+				k["jump"] = t - jumped > 0.2 and t - jumped < 0.45
+				k["jump_pressed"] = k["jump"] and not one._held_jump
+			else:
+				k["jump_pressed"] = false
+			if t >= cut and other == null:
+				other = Sim.new(m)
+				other.body.from_packed(bytes_to_var(var_to_bytes(one.body.to_packed())))
+				eq(other.body.to_array(), one.body.to_array(), "packed at %.1f s: every number the same" % cut)
+			var was := _on_wall(one.body)
+			var inp := one.make_input(k)
+			MoveSim.step(one.body, inp, m, 1.0, false)
+			if other != null:
+				MoveSim.step(other.body, inp, m, 1.0, false)
+			runs += 1 if _on_wall(one.body) and not was else 0
+			t += DT
+		eq(other.body.diff(one.body), 0.0, "packed at %.1f s: the same body two walls later" % cut)
+		eq(runs, 2, "and the chain across the gap happened")
+	var b := MoveBody.new()
+	var spare := MoveBody.new()
+	b.last_wall_at = 12.25
+	spare.copy_from(b)
+	eq(spare.last_wall_at, 12.25, "a copy has it too")
+	eq(b.to_packed().size(), b.to_array().size(), "every number is packed")
+	b.reset(Vector3.ZERO)
+	eq(b.to_array(), MoveBody.new().to_array(), "and a reset clears every one")
+
+# ---- The distances maps are built to: docs/MOVEMENT-036.md
+
+## Two floors of one height with `gap` between them. With `wall` there is a wall on the right that starts over the near floor,
+## runs on 8 m past its edge and ends where the gap starts.
+func _course(gap: float, wall: bool) -> MapData:
+	var m := flat(120.0, 60.0)
+	box(m, "near", [-12.0, 0.0, 8.0 if wall else 0.0], [12.0, 20.0, 60.0])
+	box(m, "far", [-12.0, 0.0, -gap - 30.0], [12.0, 20.0, -gap])
+	if wall:
+		box(m, "wall", [0.5, 20.0, 0.0], [1.5, 45.0, 14.0], "wall")
+	return m
+
+## Does the move get over? The take-off is 0.2 m before the edge or, `late`, on the last step that still counts.
+func _across(gap: float, wall: bool, keys: Dictionary, late: bool, thrust: Callable) -> bool:
+	var sim := Sim.new(_course(gap, wall), Vector3(0.07, 20.0, 24.0))
+	var b := sim.body
+	var jump := keys.duplicate()
+	jump["jump"] = true
+	if wall: # a plain jump on to it from the last metre of the floor
+		sim.run(5, keys, func(_b: MoveBody) -> bool: return b.pz < 9.2)
+		sim.step(jump)
+		sim.run(2, keys, func(_b: MoveBody) -> bool: return _on_wall(b))
+	if late:
+		sim.run(5, keys, func(_b: MoveBody) -> bool: return b.coyote > 0.0 and b.state == MoveBody.AIRBORNE)
+		while b.coyote > 2.0 * DT - 1e-9:
+			sim.step(keys)
+	else:
+		sim.run(5, keys, func(_b: MoveBody) -> bool: return b.pz + b.vz * DT <= 0.2)
+	sim.step(jump)
+	var t := 0.0
+	while b.py > 1.0 and not sim.grounded():
+		t += DT
+		jump["jump"] = thrust.call(t)
+		sim.step(jump)
+	return b.py > 19.99 and b.pz < 1.0 - gap
+
+## A jump off the right wall of an alley `w` wide, looking 45 degrees off it: is the left wall caught no lower than the jump?
+func _over_the_alley(w: float, thrust: Callable) -> bool:
+	var m := flat(120.0, 60.0)
+	box(m, "right", [0.5, 0.0, -100.0], [1.5, 45.0, 100.0], "wall")
+	box(m, "left", [-0.5 - w, 0.0, -100.0], [0.5 - w, 45.0, 100.0], "wall")
+	var sim := _late_wall(m)
+	_catch_wall(sim, RUN)
+	sim.run(0.5, RUN)
+	var from := sim.body.py
+	var keys := {"forward": 1.0, "sprint": true, "yaw": PI / 4, "jump": true}
+	sim.step(keys)
+	var t := 0.0
+	while sim.body.wall_chain < 2 and sim.body.py >= from:
+		t += DT
+		keys["jump"] = thrust.call(t)
+		sim.step(keys)
+	return sim.body.wall_chain == 2
+
+func _widest(crosses: Callable) -> float:
+	var lo := 1.5
+	var hi := 20.0
+	while hi - lo > 0.01:
+		var mid := (lo + hi) / 2.0
+		if crosses.call(mid):
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+func test_the_tables_in_the_movement_doc_are_what_the_moves_measure() -> void:
+	var none := func(_t: float) -> bool: return false
+	var feather := func(t: float) -> bool: return t > 0.2 and t < 0.45
+	var full_boost := func(_t: float) -> bool: return true
+	var walk := {"forward": 1.0}
+	var got := {}
+	for row: Array in [["Plain jump (walking)", false, walk, none], ["Sprint jump", false, RUN, none],
+			["Sprint jump + feather boost", false, RUN, feather], ["Sprint jump + full boost", false, RUN, full_boost],
+			["Wall-jump", true, RUN, none], ["Wall-jump + feather boost", true, RUN, feather], ["Wall-jump + full boost", true, RUN, full_boost]]:
+		var cells: Array[float] = []
+		for late: bool in [false, true]:
+			cells.append(_widest(func(gap: float) -> bool: return _across(gap, row[1], row[2], late, row[3])))
+		got[row[0]] = cells
+	got["Wall to wall"] = [_widest(_over_the_alley.bind(none))]
+	got["Wall to wall + feather boost"] = [_widest(_over_the_alley.bind(feather))]
+	got["Wall to wall + full boost"] = [_widest(_over_the_alley.bind(full_boost))]
+	got["Jump"] = [_jump_apex(false)["apex"], _jump_apex(false)["apex"] + 1.25]
+	got["Jump + full boost (boost-up)"] = [_jump_apex(true)["apex"], _jump_apex(true)["apex"] + 1.25]
+	var doc := {} # the first cell of a row -> the numbers in the others
+	for line: String in FileAccess.get_file_as_string("res://docs/MOVEMENT-036.md").split("\n"):
+		if line.begins_with("|"):
+			var cells := line.split("|", false)
+			doc[cells[0].strip_edges()] = Array(cells.slice(1)).map(func(c: String) -> float: return c.to_float())
+	for name: String in got:
+		note("| %s | %s |" % [name, " | ".join((got[name] as Array).map(func(v: float) -> String: return "%.2f" % v))])
+		if not ok(doc.has(name), "the doc has no row '%s'" % name):
+			continue
+		for i in (got[name] as Array).size():
+			between(got[name][i], doc[name][i] - 0.05, doc[name][i] + 0.05, "%s, column %d, against the doc" % [name, i + 1])

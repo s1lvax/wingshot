@@ -21,6 +21,7 @@ var build_ms: int = 0
 ## The architecture standing now is the lighter one of the Low level.
 var built_low: bool = false
 
+const AftermathTune := preload("res://scripts/world/AftermathTune.gd")
 var _water_shader: Shader = preload("res://shaders/river_water.gdshader")
 var _world_env: WorldEnvironment
 var _sun_light: DirectionalLight3D
@@ -99,6 +100,26 @@ func build_map(p_map_id: String) -> void:
 		atmosphere.call("setup", self, data)
 	if dressing != null:
 		dressing.call("build", self, data)
+
+## Draws the map once from each place that needs something the graphics card has not prepared yet, for behind the loading
+## picture. On Low with an empty shader cache, the map on its own, the first look at Aftermath's square took 1.7 s and at
+## its overpass 0.5 s; the menu and the loading prepare a good part of that, not all. High and Ultra prepare in the
+## background, and would have to begin their bounce light anew.
+func draw_ahead() -> void:
+	if map_id != "aftermath" or GameConfig.graphics_quality in ["high", "ultra"]: # (no other map has been measured)
+		return
+	var view := get_viewport()
+	var before := view.get_camera_3d()
+	var eye := Camera3D.new()
+	eye.fov = 90.0
+	view.add_child(eye)
+	eye.current = true
+	for place: Array in AftermathTune.WARM_VIEWS:
+		eye.look_at_from_position(place[0], place[1])
+		await get_tree().process_frame
+	eye.queue_free()
+	if is_instance_valid(before):
+		before.current = true
 
 ## Older maps mark a house as a model squeezed into its box, which drew a cottage inside a block ten times its
 ## size and left the rest of the collision unseen. Each becomes a building of its own, drawn as the box it is.
@@ -237,6 +258,17 @@ func _build_architecture(data: Dictionary, claimed: Array, water_level: float, s
 				continue
 			if solid_of[i] < 0:
 				continue
+			if map_id == "aftermath":
+				# The train and fountain have fitted meshes. Keep the boxes for collision and shadow.
+				if b.get("shape", "") in ["train", "fountain"]:
+					continue
+				if b["kind"] == "wallrun":
+					# Concrete behind the painted run markers, including the two exposed broken ends.
+					var facade := b.duplicate()
+					facade["kind"] = "wall"
+					facade.erase("wallrun")
+					_ground.box(facade, solid_of[i])
+					continue
 			var owner_id := buildings.of(b)
 			if owner_id != "":
 				buildings.box(b, solid_of[i], owner_id)
@@ -334,6 +366,7 @@ func _cache_key(data: Dictionary) -> String:
 			parts.append(f)
 			parts.append(FileAccess.get_modified_time("res://scripts/world/arch/" + f))
 	parts.append(FileAccess.get_modified_time("res://scripts/world/MapBuilder.gd"))
+	parts.append(FileAccess.get_modified_time("res://scripts/world/AftermathTune.gd"))
 	parts.append(built_low)
 	return "%x" % str(parts).hash()
 

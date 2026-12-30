@@ -1,24 +1,21 @@
 class_name LobbyRoom
 extends Control
-## Before a match with other people: who is in and who is ready at the left; what is played, the vote for the map and the
-## bar that counts the last five seconds down at the right. Everybody votes; the host, or whoever came first to a server,
-## sets the mode and starts.
+## Before a match with other people: who is in at the left; what is played, the vote for the map and the bar that runs up
+## to the next match at the right. It starts by itself. Everybody votes; the host, or whoever came first to a server, sets
+## the mode and may cut the wait short.
 
 signal loadout
-signal launch # the match code has no lobby yet: the menu deploys what was chosen
 
 const LEFT := 480.0
-const COUNT := 5.0
+const SOON := 5.0 # the last seconds: they are heard
 const PLACES := 16
 
 var chosen: PagePlay # the match the host has picked on the play page
 var state: Dictionary = {} # as read() leaves it
 var modes: Dictionary = {}
 var maps: Dictionary = {}
-var ready_btn := Tile.new("Ready")
-var start_btn := Tile.new("Start", true)
+var start_btn := Tile.new("Start now", true)
 
-var _own := {"status": "idle", "votes": {}, "countdown": 0.0, "ready": false} # a lobby of this machine alone
 var _roster := Roster.new()
 var _bar := LaunchBar.new()
 var _class := Tile.new("Loadout")
@@ -51,7 +48,7 @@ func _ready() -> void:
 	right.add_child(_bar)
 	row = UI.hbox(12)
 	right.add_child(row)
-	for b: Array in [[ready_btn, toggle_ready, 1.0], [_class, func() -> void: loadout.emit(), 1.0], [start_btn, start, 1.4]]:
+	for b: Array in [[_class, func() -> void: loadout.emit(), 1.0], [start_btn, start, 1.0]]:
 		var t: Tile = b[0]
 		t.custom_minimum_size.y = 72
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -61,19 +58,16 @@ func _ready() -> void:
 		row.add_child(t)
 	NetManager.peer_list_changed.connect(refresh)
 	MatchManager.state_changed.connect(refresh)
-	if MatchManager.has_signal("lobby_changed"):
-		MatchManager.connect("lobby_changed", func(_s: Dictionary) -> void: refresh())
+	MatchManager.lobby_changed.connect(func(_s: Dictionary) -> void: refresh())
 	refresh()
 	UI.only_when_shown(self)
 
 func open() -> void:
-	_own = {"status": "idle", "votes": {}, "countdown": 0.0, "ready": false}
-	_said = 0
-	if _live() and chosen != null:
+	if chosen != null:
 		if host():
-			MatchManager.call("enter_lobby", chosen.mode, chosen.map_id) # (one that is open keeps its people and votes)
-		chosen.mode = MatchManager.get("lobby_state")["mode"]
-		chosen.map_id = MatchManager.get("lobby_state")["map_id"]
+			MatchManager.enter_lobby(chosen.mode, chosen.map_id) # (one that is open keeps its people and votes)
+		chosen.mode = MatchManager.lobby_state["mode"]
+		chosen.map_id = MatchManager.lobby_state["map_id"]
 	refresh()
 	Motion.enter(_roster, 0.03, Vector2(-26, 0))
 	var i := 0
@@ -81,7 +75,7 @@ func open() -> void:
 		Motion.enter(t, 0.04 + 0.02 * i, Vector2(0, 18))
 		i += 1
 	Motion.enter(_bar, 0.16, Vector2(0, 18))
-	ready_btn.grab_focus.call_deferred()
+	(maps.values()[0] as Control).grab_focus.call_deferred()
 
 static func host() -> bool:
 	return not NetManager.is_connected_client
@@ -90,14 +84,10 @@ static func host() -> bool:
 func leads() -> bool:
 	return _me().get("host", host())
 
-## The match code keeps the lobby.
-static func _live() -> bool:
-	return MatchManager.get("lobby_state") is Dictionary and NetManager.has_method("send_lobby_ready")
-
 # ---------- what stands ----------
 
 ## A lobby as the match code tells it, made even: {status, mode, map_id, countdown, votes: map -> count, mine: the map
-## `me` voted for, players: [{id, name, level, operator, ready, host, me}]}.
+## `me` voted for, players: [{id, name, level, operator, host, me}]}.
 static func read(s: Dictionary, me: String) -> Dictionary:
 	var out := {"status": str(s.get("status", "idle")), "mode": str(s.get("mode", "ffa")), "map_id": str(s.get("map_id", "ribeira")), "countdown": float(s.get("countdown", 0.0)), "votes": {}, "mine": "", "players": []}
 	var votes: Dictionary = s.get("votes", {})
@@ -113,7 +103,7 @@ static func read(s: Dictionary, me: String) -> Dictionary:
 		var p: Dictionary = people[k] if people is Dictionary else k
 		var id := str(p.get("id", k if people is Dictionary else ""))
 		out["players"].append({"id": id, "name": str(p.get("name", p.get("callsign", "Player"))), "level": int(p.get("level", 0)), "operator": str(p.get("operator", p.get("skin", ""))),
-			"ready": bool(p.get("ready", false)), "host": bool(p.get("host", p.get("is_host", id == "p1"))), "me": id == me})
+			"host": bool(p.get("host", p.get("is_host", id == "p1"))), "me": id == me})
 		if id == me and p.has("vote") and out["mine"] == "":
 			out["mine"] = str(p["vote"])
 	return out
@@ -126,48 +116,41 @@ static func ahead(s: Dictionary) -> String:
 			best = m
 	return best
 
+## While there is no lobby (the host has none, or has not told of it yet): who is there.
 func _alone() -> Dictionary:
-	var s := {"status": _own["status"], "mode": chosen.mode if chosen != null else "ffa", "map_id": chosen.map_id if chosen != null else "ribeira",
-		"countdown": _own["countdown"], "votes": _own["votes"], "players": []}
+	var s := {"mode": chosen.mode if chosen != null else "ffa", "map_id": chosen.map_id if chosen != null else "ribeira", "players": []}
 	var people := PageMulti.people() if NetManager.is_hosting or NetManager.is_connected_client else []
 	if people.is_empty():
 		people = [[GameConfig.player_name, true]]
 	for i in people.size():
 		var me: bool = people[i][1]
 		s["players"].append({"id": MatchManager.local_id if me else "other%d" % i, "name": people[i][0], "level": int(UIData.level()["level"]) if me else 0,
-			"operator": UIPrefs.operators["attack"] if me else "", "ready": _own["ready"] and me, "host": me and host()})
+			"operator": UIPrefs.operators["attack"] if me else "", "host": me and host()})
 	return s
 
 func refresh() -> void:
 	if not is_inside_tree():
 		return
-	var kept: Variant = MatchManager.get("lobby_state") if _live() else null
-	state = read(kept if kept is Dictionary and kept["status"] != "idle" else _alone(), MatchManager.local_id)
-	var me := _me()
-	var counting := is_counting()
+	state = read(MatchManager.lobby_state if MatchManager.lobby_state["status"] != "idle" else _alone(), MatchManager.local_id)
+	var late := is_counting() and float(state["countdown"]) <= MatchManager.LOBBY_FAST_SEC
 	for m: String in modes:
 		var t: ModeChip = modes[m]
 		t.chosen = m == state["mode"]
-		t.fixed = not leads() or counting
+		t.fixed = not leads() or late
+	var allowed: Array = MatchManager.maps_for_mode(str(state["mode"]))
 	var next := ahead(state)
 	for m: String in maps:
 		var t: MapVote = maps[m]
+		t.visible = m in allowed
 		t.votes = int(state["votes"].get(m, 0))
 		t.leads = m == next
 		t.chosen = m == state["mine"]
-	ready_btn.chosen = me.get("ready", false)
-	ready_btn.text = "READY" if not me.get("ready", false) else "NOT READY"
+		if t.leads:
+			_bar.next = t.title
 	start_btn.visible = leads()
-	start_btn.text = "CANCEL" if counting else "START"
-	start_btn.disabled = counting and not host() # (a server does not take it back)
+	start_btn.disabled = late
 	_class.text = "LOADOUT  /  %s" % str(UIData.class_now()["name"]).to_upper()
 	_roster.state = state
-	_bar.state = state
-	if counting and _bar.left <= 0.0:
-		_bar.left = float(state["countdown"])
-	elif not counting:
-		_bar.left = 0.0
-		_said = 0
 
 func _me() -> Dictionary:
 	for p: Dictionary in state["players"]:
@@ -181,57 +164,26 @@ func is_counting() -> bool:
 # ---------- what can be done ----------
 
 func set_match(mode: String) -> void:
-	if not leads() or is_counting():
+	if (modes[mode] as ModeChip).fixed:
 		return
 	if chosen != null:
 		chosen.mode = mode
-	if _live():
-		NetManager.call("send_lobby_config", mode, state["map_id"])
-	refresh()
+	NetManager.send_lobby_config(mode, state["map_id"])
 
 func vote(map_id: String) -> void:
-	if _live():
-		NetManager.call("send_lobby_vote", map_id)
-	else:
-		_own["votes"] = {MatchManager.local_id: map_id}
-		if chosen != null and host():
-			chosen.map_id = map_id
-	refresh()
-
-func toggle_ready() -> void:
-	var on: bool = not _me().get("ready", false)
-	AudioManager.play_2d("ui_ready" if on else "ui_back", -8.0)
-	if _live():
-		NetManager.call("send_lobby_ready", on)
-	else:
-		_own["ready"] = on
-	refresh()
+	NetManager.send_lobby_vote(map_id)
 
 func start() -> void:
-	if not leads():
-		return
-	if not _live():
-		_own["countdown"] = 0.0 if is_counting() else COUNT
-	elif is_counting():
-		MatchManager.call("cancel_lobby_countdown")
-	else:
-		NetManager.call("send_lobby_start")
-	refresh()
+	if leads():
+		NetManager.send_lobby_start()
 
-## The seconds run here between two words from the host, so that the bar moves evenly.
+## The seconds run in the match code, on a guest's machine too.
 func _process(delta: float) -> void:
-	if not is_counting():
-		return
-	_bar.left = maxf(0.0, minf(_bar.left, float(state["countdown"]) + 0.25) - delta)
-	if ceili(_bar.left) != _said and _bar.left > 0.0:
-		_said = ceili(_bar.left)
+	var left := float(MatchManager.lobby_state["countdown"])
+	_bar.follow(left, delta)
+	if ceili(left) != _said and left > 0.0 and left <= SOON:
 		AudioManager.play_2d("ui_countdown", -8.0)
-	if not _live():
-		_own["countdown"] = _bar.left
-		state["countdown"] = _bar.left
-		if _bar.left <= 0.0:
-			refresh()
-			launch.emit()
+	_said = ceili(left)
 
 # ------------------------------------------------------------------ who is in
 class Roster extends Control:
@@ -264,7 +216,6 @@ class Roster extends Control:
 		draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
 		if p["me"]:
 			UI.draw_fade(self, Rect2(1, y + 1, w - 2, h - 1), Color(UI.ACCENT, 0.16), false)
-		draw_rect(Rect2(1, y + 1, 4, h - 1), UIData.GOOD if p["ready"] else Color(1, 1, 1, 0.14))
 		var face := UI.icon("res://assets/icons/op-%s.jpg" % p["operator"]) if p["operator"] != "" else null
 		var box := Rect2(18, y + 5, h - 9, h - 9)
 		if face != null:
@@ -279,18 +230,14 @@ class Roster extends Control:
 			draw_rect(lv, Color(tint, 0.15))
 			UI.draw_text(self, "num", Vector2(x, mid + 7), str(int(p["level"])), 18, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 36)
 			x += 48
-		var end := w - 58.0
-		var role := str(p["operator"]).to_upper()
+		var end := w - 22.0
+		var role := UIMap.operator_callsign(str(p["operator"]))
 		UI.draw_text(self, "cond", Vector2(0, mid + 5), role, 14, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, end)
 		end -= UI.text_w("cond", role, 14) + 12
 		if p["host"]:
 			UI.draw_text(self, "cond", Vector2(0, mid + 5), "HOST", 14, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, end)
 			end -= UI.text_w("cond", "HOST", 14) + 12
 		UIData.draw_fit(self, "head", Vector2(x, mid + 8), str(p["name"]).to_upper(), 23, UI.ACCENT if p["me"] else UI.TEXT, end - x)
-		if p["ready"]:
-			Icons.draw(self, "check", Vector2(w - 42, mid), 22, UIData.GOOD)
-		else:
-			Icons.draw(self, "diamond_o", Vector2(w - 38, mid), 14, Color(UI.TEXT, 0.35))
 
 # ------------------------------------------------------------------ what is played: the host's to say
 class ModeChip extends Tile:
@@ -351,16 +298,15 @@ class MapVote extends Tile:
 		if chosen:
 			draw_chosen(26)
 
-# ------------------------------------------------------------------ how many are ready; then the last seconds
+# ------------------------------------------------------------------ how long to the next match, and where it is
 class LaunchBar extends Control:
-	var state: Dictionary = {}:
+	const SIZE := 46
+	var next := "": # the map that would be played now
 		set(v):
-			state = v
+			next = v
 			queue_redraw()
-	var left := 0.0:
-		set(v):
-			left = v
-			queue_redraw()
+	var _left := 0.0
+	var _full := 0.0 # 0 to 1
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size.y = 84
@@ -368,23 +314,21 @@ class LaunchBar extends Control:
 		g.show_behind_parent = true
 		add_child(g)
 		UI.full(g)
+	func follow(left: float, delta: float) -> void:
+		_left = left
+		var want := clampf(1.0 - left / MatchManager.LOBBY_AUTO_SEC, 0.0, 1.0) if left > 0.0 else 0.0
+		_full = lerpf(_full, want, 1.0 - exp(-10.0 * delta)) # (it runs up, and does not jump, when the wait is cut short)
+		queue_redraw()
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		var people: Array = state.get("players", [])
-		var ready := people.filter(func(p: Dictionary) -> bool: return p["ready"]).size()
-		if left > 0.0:
-			var k := clampf(1.0 - left / COUNT, 0.0, 1.0)
-			draw_rect(Rect2(2, 2, (w - 4) * k, h - 4), Color(UI.ACCENT, 0.22))
-			draw_rect(Rect2(2, h - 8, (w - 4) * k, 6), UI.ACCENT)
-			draw_rect(Rect2(2 + (w - 4) * k, 2, 2, h - 4), UI.ACCENT)
-			UI.draw_text(self, "stencil", Vector2(24, h * 0.5 + 18), "LAUNCH", 50, UI.TEXT)
-			UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 24), str(ceili(left)), 72, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w - 26)
-			return
-		var all := ready == people.size() and ready > 0
-		UI.draw_text(self, "stencil", Vector2(24, h * 0.5 + 18), "READY", 50, UIData.GOOD if all else UI.TEXT)
-		UI.draw_text(self, "num", Vector2(0, h * 0.5 + 14), "%d / %d" % [ready, people.size()], 40, UIData.GOOD if all else UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 26)
-		var x := 190.0
-		var cell := minf(26.0, (w - x - 150.0) / maxi(people.size(), 1))
-		for i in people.size():
-			Icons.put(self, "slant", Rect2(x + i * cell, h * 0.5 - 18, cell - 6.0, 36), UIData.GOOD if i < ready else Color(1, 1, 1, 0.13))
+		var soon := _left > 0.0 and _left <= SOON
+		draw_rect(Rect2(2, 2, (w - 4) * _full, h - 4), Color(UI.ACCENT, 0.16))
+		draw_rect(Rect2(2, h - 7, w - 4, 5), Color(1, 1, 1, 0.10))
+		draw_rect(Rect2(2, h - 7, (w - 4) * _full, 5), UI.ACCENT)
+		UI.draw_text(self, "stencil", Vector2(24, h * 0.5 + 15), "STARTING" if soon else "INTERMISSION", SIZE, UI.ACCENT if soon else UI.TEXT)
+		var x := 24.0 + UI.text_w("stencil", "INTERMISSION", SIZE) + 34.0
+		UI.draw_text(self, "head", Vector2(x, h * 0.5 + 11), "NEXT:", 24, UI.MUTED)
+		UI.draw_text(self, "head", Vector2(x + UI.text_w("head", "NEXT: ", 24), h * 0.5 + 11), next, 24, UI.TEXT)
+		if _left > 0.0:
+			UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 23), str(ceili(_left)), 72, UI.ACCENT if soon else UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 26)

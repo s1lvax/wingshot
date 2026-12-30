@@ -126,7 +126,7 @@ func test_the_killers_hands_do_what_was_recorded_and_nothing_else() -> void:
 	_press("att", {"yaw": 0.0, "pitch": 1.2, "throw_grenade": "smoke"})
 	for i in 30:
 		_both()
-	_press("att", {"yaw": 0.0, "pitch": 1.2, "ads": true})
+	_press("att", {"yaw": 0.0, "pitch": 1.2, "fire": true, "fire_pressed": true})
 	for i in 60:
 		_both()
 	_press("att", {"yaw": 0.0, "pitch": -0.2})

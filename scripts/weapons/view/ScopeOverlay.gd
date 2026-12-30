@@ -28,7 +28,7 @@ func kick(amount: float) -> void:
 	_aim.kick(Vector3(randf_range(-0.4, 0.4), -2.2 - amount * 22.0, 0.0))
 	_lens.kick(Vector3(randf_range(-0.6, 0.6), 1.6 + amount * 14.0, 0.0))
 
-const KINDS := {"mildot": 0, "cross": 1, "chevron": 2, "post": 3}
+const KINDS := {"mildot": 0, "cross": 1, "chevron": 2, "post": 3} # and the Mythic ones from 4: see MythicCatalog.RETICLES
 const DROP_AT := [100.0, 200.0, 300.0, 400.0]
 var debug_state: Dictionary = {}                    # screenshots: stands in for the match's scope state
 var debug_kind := ""
@@ -68,7 +68,8 @@ func update(delta: float, optic: Dictionary, ads: float, scoped: bool, mouse: Ve
 	var ring := float(optic.get("ring", 0.88)) + (0.06 if holding else 0.0) - 0.04 * hard * (0.0 if holding else 1.0) \
 		- (0.10 + 0.04 * sin(_time * 2.6 * TAU / 2.0)) * (1.0 if spent else 0.0)
 	_ring = lerpf(_ring, ring, 1.0 - exp(-9.0 * delta))
-	var kind: String = debug_kind if debug_kind != "" else str(GameConfig.reticles.get(weapon_id, "mildot"))
+	var kind: String = debug_kind if debug_kind != "" else MythicCatalog.reticle(MatchManager.profile, str(GameConfig.reticles.get(weapon_id, "mildot")))
+	var mythic := MythicCatalog.about("reticle", kind)
 	var drops := PackedFloat32Array()
 	for d: float in WeaponDB.SCOPE.get("chevron_ranges", DROP_AT):   # GAME's four ranges when it lists them
 		drops.append(WeaponDB.bullet_drop(weapon_id, d) / d * to_lens if weapon_id != "" else 0.0)
@@ -76,7 +77,12 @@ func update(delta: float, optic: Dictionary, ads: float, scoped: bool, mouse: Ve
 	_mat.set_shader_parameter("pre", pre)
 	_mat.set_shader_parameter("lens", Vector2(l.x, l.y).limit_length(0.5))
 	_mat.set_shader_parameter("aim", Vector2(a.x, a.y).limit_length(0.3))
-	_mat.set_shader_parameter("kind", int(KINDS.get(kind, 0)))
+	_mat.set_shader_parameter("kind", int(KINDS.get(kind, 0)) if mythic.is_empty() else 3 + int(mythic["style"]))
+	if not mythic.is_empty():
+		for k: Array in [["burn", "color"], ["hot", "hot"]]:
+			var ink: Color = mythic[k[1]]
+			_mat.set_shader_parameter(k[0], Vector3(ink.r, ink.g, ink.b))
+		_mat.set_shader_parameter("moving", 0.0 if GameConfig.static_cosmetics else 1.0)
 	_mat.set_shader_parameter("drops", drops)
 	_mat.set_shader_parameter("breath", float(c.get("breath", 1.0)))
 	_mat.set_shader_parameter("strain", 1.0 if spent else 0.0)
@@ -84,4 +90,8 @@ func update(delta: float, optic: Dictionary, ads: float, scoped: bool, mouse: Ve
 	_mat.set_shader_parameter("posts", float(optic.get("posts", 0.009)))
 	_mat.set_shader_parameter("dots", int(optic.get("dots", 4)))
 	_mat.set_shader_parameter("tint", optic.get("tint", Color(0.9, 0.95, 1.0)))
+	var has_thermal := bool(WeaponDB.WEAPONS.get(weapon_id, {}).get("thermal_scope", false))
+	var thermal_amt := clampf(float(c.get("thermal", 0.0)), 0.0, 1.0) if has_thermal else 0.0
 	_mat.set_shader_parameter("edge", _ring)
+	_mat.set_shader_parameter("thermal_capable", 1.0 if has_thermal else 0.0)
+	_mat.set_shader_parameter("thermal", thermal_amt)

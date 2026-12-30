@@ -12,7 +12,7 @@ func _all_steps() -> void:
 	await _wall_run()
 	await _throwables()
 	await _quick_switch()
-	await _eyrie()
+	await _emp()
 	await _rifles_and_punch()
 	await _medals()
 
@@ -85,11 +85,15 @@ func _throwables() -> void:
 	var on_shot := func(id: String, _w: String, _f: Vector3, _t: Vector3, _i: Dictionary) -> void: shots.append(id)
 	mm.shot_fired.connect(on_shot)
 	var ammo: int = c["ammo"]
-	# In the hand, a left click (nothing), a right click (the throw), and only then a held right button aims
+	# In the hand, a right click (nothing), a left click (the throw) held on well after the weapon is back (no shot)
 	var got: Dictionary = await _play("throw", {"who": "alfa", "do": "keys", "plan": [[20, {"throw_grenade": "flash", "yaw": 0.0, "pitch": 0.2}],
-		[10, {"fire": true, "fire_pressed": true}], [10, {}], [30, {"ads": true}], [20, {}]]})
-	eq(thrown, [["flash", a]], "one right click, one flash in the air")
-	eq([c["flashes"], c["ammo"], shots.size()], [1, ammo, 0], "one left, and the left click fired nothing")
+		[20, {"ads": true}], [10, {}], [60, {"fire": true, "fire_pressed": true}], [20, {}]]})
+	eq(thrown, [["flash", a]], "one left click, one flash in the air")
+	var held_at: Array = got["alfa"]["rows"].slice(25, 48).map(func(r: Array) -> String: return r[4])
+	ok(held_at.all(func(n: String) -> bool: return n == "flash"), "the right click before it left the flash in alfa's hand")
+	eq([c["flashes"], c["ammo"], shots.size()], [1, ammo, 0], "one left, and the click that threw fired nothing on the host")
+	eq([int(got["alfa"]["ammo"]), _count(got["alfa"]["heard"], ["shot_fired", a]), _count(got["bravo"]["heard"], ["shot_fired", a])], [ammo, 0, 0], "nor on either screen")
+	between(float(got["alfa"]["worst"]), 0.0, 0.01, "nothing had to be corrected (metres)")
 	eq(int(got["alfa"]["flashes"]), 1, "alfa counts one too")
 	ok(got["alfa"]["rows"].any(func(r: Array) -> bool: return r[4] == "flash"), "alfa had it in the hand")
 	eq(str(got["alfa"]["rows"][-1][4]), "", "and goes back to the weapon")
@@ -98,7 +102,7 @@ func _throwables() -> void:
 	# Held for a while: bravo has to be told what is in alfa's hand (for spectating)
 	got = await _play("hold", {"who": "alfa", "do": "keys", "plan": [[120, {"throw_grenade": "flash", "yaw": 0.0, "pitch": -0.5}]]})
 	eq(str(got["bravo"]["other_nade"]), "flash", "bravo's machine knows what alfa is holding")
-	got = await _play("down", {"who": "alfa", "do": "keys", "plan": [[10, {"ads": true, "yaw": 0.0, "pitch": -0.5}], [20, {}]]})
+	got = await _play("down", {"who": "alfa", "do": "keys", "plan": [[10, {"fire": true, "fire_pressed": true, "yaw": 0.0, "pitch": -0.5}], [20, {}]]})
 	eq(_count(got["bravo"]["heard"], ["throw_started", a, "flash"]), 1, "thrown looking down, bravo sees that one too")
 	eq(c["flashes"], 0, "and that was the second one")
 	mm.grenade_thrown.disconnect(on_throw)
@@ -129,20 +133,16 @@ func _quick_switch() -> void:
 	eq([_count(got["alfa"]["heard"], ["shot_fired", a]), _count(got["bravo"]["heard"], ["shot_fired", a])], [1, 1], "one shot, on both screens")
 	eq(int(got["alfa"]["ammo"]), 7, "one round gone on alfa's screen")
 
-func _eyrie() -> void:
+func _emp() -> void:
 	# Bravo asks for one it has not earned; then alfa uses one it has
-	var got: Dictionary = await _play("no_eyrie", {"who": "bravo", "do": "keys", "plan": [[10, {"use_streak": "eyrie"}]]})
-	eq([got["alfa"]["sees_through_walls"], got["bravo"]["sees_through_walls"]], [[], []], "an Eyrie nobody earned does nothing")
-	mm.combatants[a]["streaks"] = ["eyrie"]
+	var got: Dictionary = await _play("no_emp", {"who": "bravo", "do": "keys", "plan": [[10, {"use_streak": "emp"}]]})
+	eq([got["alfa"]["emp_jammed"], got["bravo"]["emp_jammed"]], [false, false], "an EMP nobody earned does nothing")
+	mm.combatants[a]["streaks"] = ["emp"]
 	mm._roster_dirty = true
-	got = await _play("eyrie", {"who": "alfa", "do": "keys", "plan": [[10, {"use_streak": "eyrie"}]]})
-	var seen: Array = got["alfa"]["sees_through_walls"]
-	seen.sort()
-	var foes: Array = [b, "d9"]
-	foes.sort()
-	eq(seen, foes, "alfa's Eyrie: alfa's screen outlines both enemies, not the team-mate")
-	eq(got["bravo"]["sees_through_walls"], [], "bravo's outlines nobody")
-	mm.intel["attack"]["eyrie"] = 0.0
+	got = await _play("emp", {"who": "alfa", "do": "keys", "plan": [[10, {"use_streak": "emp"}]]})
+	ok(float(got["alfa"]["emp_attack"]) > 20.0, "alfa's EMP syncs 30s active duration to clients")
+	eq([got["alfa"]["emp_jammed"], got["bravo"]["emp_jammed"]], [false, true], "alfa's EMP jams enemy jetpack only")
+	mm.intel["attack"]["emp"] = 0.0
 
 func _rifles_and_punch() -> void:
 	for w: String in ["merlin", "kestrel", "peregrine", "harrier"]:

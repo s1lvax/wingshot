@@ -104,6 +104,7 @@ func _video(page: Control) -> void:
 		DisplayServer.window_set_vsync_mode(x)
 		UIPrefs.set_video("vsync", x))
 	_choice(page, "Reduce motion", [[false, "Off"], [true, "On"]], UIPrefs.reduce_motion, func(x: bool) -> void: UIPrefs.set_reduce_motion(x))
+	_choice(page, "Static cosmetics", [[false, "Off"], [true, "On"]], UIPrefs.static_cosmetics, func(x: bool) -> void: UIPrefs.set_static_cosmetics(x))
 
 func _controls(page: Control) -> void:
 	var pct := func(x: float) -> String: return "%d%%" % int(round(x * 100.0))

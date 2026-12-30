@@ -82,7 +82,7 @@ func _ready() -> void:
 	box.custom_minimum_size.y = 72
 	box.mouse_filter = Control.MOUSE_FILTER_PASS
 	_row.add_child(box)
-	_addr.placeholder_text = "DIRECT CONNECT   /   EU.WINGSHOT.CESARIO.SH"
+	_addr.placeholder_text = "DIRECT CONNECT   /   EU.WINGSHOT.ONLINE"
 	_addr.add_theme_font_override("font", UI.font("num"))
 	_addr.add_theme_font_size_override("font_size", 26)
 	for st: String in ["normal", "focus", "read_only"]:
@@ -148,6 +148,12 @@ func refresh_directory() -> void:
 
 func set_public_servers(list: Array) -> void:
 	_public_servers = list.duplicate(true)
+	for s: Variant in _public_servers:
+		if s is Dictionary:
+			var ver := str(s.get("version", ""))
+			if ver != "" and Boot.newer(ver, Boot.version()):
+				Boot.flag_update(ver)
+				break
 	fill()
 	if _quick_pending:
 		_quick_pending = false

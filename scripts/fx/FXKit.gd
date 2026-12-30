@@ -93,6 +93,8 @@ static func build(id: String, color: Color) -> Node3D:
 			_kite(root, color)
 		"eyrie":
 			_eyrie(root, color)
+		"emp":
+			_emp(root, color)
 		_:
 			_stoop(root, color)
 	return root
@@ -158,3 +160,14 @@ static func _stoop(r: Node3D, color: Color) -> void:
 		_box(r, Vector3(0.015, 0.07, 0.015), Vector3(x, 0.245, 0), "steel")
 	_box(r, Vector3(0.135, 0.015, 0.015), Vector3(0, 0.28, 0), "steel")
 	_lamp(r, Vector3(0, 0.03, 0.105), color)
+
+## EMP emitter: an octagonal pulse drum with two crossed coil rings and a hot emitter core.
+static func _emp(r: Node3D, color: Color) -> void:
+	_cyl(r, 0.30, 0.26, Vector3.ZERO, "panel", 8)
+	_cyl(r, 0.38, 0.05, Vector3(0, 0.08, 0), "steel", 12)
+	_cyl(r, 0.38, 0.05, Vector3(0, -0.08, 0), "steel", 12)
+	_cyl(r, 0.42, 0.025, Vector3.ZERO, "amber", 16)
+	_cyl(r, 0.03, 0.62, Vector3(0, 0.38, 0), "steel", 6)
+	_box(r, Vector3(0.76, 0.025, 0.04), Vector3(0, 0.56, 0), "amber")
+	_box(r, Vector3(0.04, 0.025, 0.76), Vector3(0, 0.56, 0), "amber")
+	_lamp(r, Vector3(0, 0.68, 0), color)

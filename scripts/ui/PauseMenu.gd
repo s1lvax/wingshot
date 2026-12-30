@@ -11,6 +11,7 @@ const EDGE := 64.0
 
 var _front := Control.new()
 var _title := UI.label("Paused", "title")
+var _update_note := UI.label("", "cap", UI.ACCENT)
 var _slab := Slab.new()
 var _items: Dictionary = {}
 var _card := MatchCard.new()
@@ -24,6 +25,13 @@ func _ready() -> void:
 	add_child(UI.full(UI.backdrop()))
 	add_child(_title)
 	_title.position = Vector2(EDGE, 34)
+	add_child(_update_note)
+	_update_note.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_update_note.offset_left = -EDGE - 520
+	_update_note.offset_right = -EDGE
+	_update_note.offset_top = 48
+	_update_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_update_note.visible = false
 	add_child(_front)
 	_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.full(_front)
@@ -31,7 +39,7 @@ func _ready() -> void:
 	var list := UI.vbox(2)
 	_front.add_child(list)
 	list.position = Vector2(EDGE, 190)
-	for n: Array in [["resume", "Resume", func() -> void: resume.emit()], ["settings", "Settings", _open_settings], ["sniper", "Change Loadout", func() -> void: change_sniper.emit()], ["respawn", "Respawn", _respawn], ["leave", "Leave", _twice.bind("leave")], ["quit", "Quit", _twice.bind("quit")]]:
+	for n: Array in [["resume", "Resume", func() -> void: resume.emit()], ["update", "Update & Restart", func() -> void: Boot.update_and_restart()], ["settings", "Settings", _open_settings], ["sniper", "Change Loadout", func() -> void: change_sniper.emit()], ["respawn", "Respawn", _respawn], ["leave", "Leave", _twice.bind("leave")], ["quit", "Quit", _twice.bind("quit")]]:
 		var b := NavItem.new(n[1], n[0] != "quit")
 		b.pressed.connect(n[2])
 		b.focus_entered.connect(func() -> void: _slab.go(b))
@@ -60,6 +68,11 @@ func _ready() -> void:
 
 func open() -> void:
 	_ask("")
+	var has_upd := Boot.update_required()
+	(_items["update"] as NavItem).visible = has_upd
+	_update_note.visible = has_upd
+	if has_upd:
+		_update_note.text = "UPDATE %s READY · RESTART AFTER MATCH" % Boot.latest_version
 	(_items["sniper"] as NavItem).visible = UI.ffa_loadout() and MatchManager.phase in ["buy", "live"]
 	(_items["respawn"] as NavItem).visible = UI.freeplay()
 	Motion.enter(self, 0.0, Vector2.ZERO)

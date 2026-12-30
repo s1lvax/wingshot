@@ -25,11 +25,13 @@ var multi := PageMulti.new()
 var lobby := LobbyRoom.new()
 var settings := SettingsPanel.new()
 var account := AccountModal.new()
+var update_modal := UpdateModal.new()
 
 var _view := ""
 var _back_to := "" # the page Esc leads to instead of home
 var _pending_lobby_mode := ""
 var _pending_lobby_map := ""
+var _barred := false # the account window came by itself: after it the list has the focus
 var _career: Dictionary # the one that is on the screen
 var _backdrop: TextureRect
 var _shade: ColorRect
@@ -88,7 +90,10 @@ func _ready() -> void:
 	_build_home()
 	_build_frame()
 	_build_foot()
+	account.required = _accounts_required()
 	add_child(account)
+	add_child(update_modal)
+	Boot.update_available.connect(_on_update_available)
 	# Repeated tiles keep the glass highlight for focus. Other screens share the original material.
 	for tile: Tile in find_children("*", "Tile", true, false):
 		if tile.glass != null:
@@ -96,11 +101,14 @@ func _ready() -> void:
 	account.closed.connect(_account_closed)
 	if UIData.account() != null:
 		UIData.account().connect("sync_finished", func(_ok: bool, _msg: String) -> void:
-			if not account.visible:
+			if not account.is_open:
 				_look_again())
+		UIData.account().connect("auth_changed", _on_auth)
 	visibility_changed.connect(func() -> void:
 		get_viewport().disable_3d = is_visible_in_tree() # the room is a world of its own: the town is not drawn behind it
-		if not is_visible_in_tree():
+		if is_visible_in_tree():
+			_bar()
+		else:
 			view.put(null))
 	for i in 2: # drawn once all the same: its first picture takes a second, and here nobody waits for it
 		await get_tree().process_frame
@@ -260,8 +268,8 @@ class OperatorTag extends Control:
 	func _draw() -> void:
 		var at := Vector2(size.x * 0.72, size.y * 0.24)
 		draw_rect(Rect2(at.x - 16, at.y - 8, 6, 6), UI.ATK)
-		UI.draw_text_sh(self, "head", at + Vector2(0, 5), str(UIPrefs.operators["attack"]).to_upper(), 26, UI.TEXT)
-		UI.draw_text_sh(self, "cond", at + Vector2(0, 25), "ATTACK", 14, UI.ATK)
+		UI.draw_text_sh(self, "head", at + Vector2(0, 5), UIMap.operator_callsign(str(UIPrefs.operators["attack"])), 26, UI.TEXT)
+		UI.draw_text_sh(self, "cond", at + Vector2(0, 25), UI.team_name("attack"), 14, UI.ATK)
 
 ## What the focused menu item holds, at a glance.
 class HomeCard extends Control:
@@ -447,7 +455,6 @@ func _build_frame() -> void:
 	lobby.loadout.connect(func() -> void:
 		open_view("loadout")
 		_back_to = "lobby")
-	lobby.launch.connect(_deploy)
 	NetManager.joined_host.connect(func() -> void: # in: where the others wait
 		play.set_busy(false)
 		var want_m := _pending_lobby_mode
@@ -461,9 +468,10 @@ func _build_frame() -> void:
 	NetManager.connection_lost.connect(func(_r: String) -> void:
 		_pending_lobby_mode = ""
 		_pending_lobby_map = "")
-	NetManager.version_mismatch.connect(func(_v: String) -> void:
+	NetManager.version_mismatch.connect(func(v: String) -> void:
 		_pending_lobby_mode = ""
-		_pending_lobby_map = "")
+		_pending_lobby_map = ""
+		Boot.flag_update(v))
 	_pages = {"play": play, "operators": operators, "loadout": loadout, "packs": packs, "career": career, "multiplayer": multi, "lobby": lobby, "settings": settings, "credits": Credits.new()}
 	for page: Control in _pages.values():
 		page.visible = false
@@ -534,7 +542,13 @@ class Foot extends Control:
 
 # ---------- moving about ----------
 
+## A lobby of this machine alone ends as its page is left: it would start a match by itself, over whatever is open by then.
+func _leave_lobby() -> void:
+	if _view != "lobby" and _back_to != "lobby" and not NetManager.is_hosting and not NetManager.is_connected_client and MatchManager.lobby_state["status"] == "countdown":
+		MatchManager.stop_match()
+
 func open_home() -> void:
+	_leave_lobby.call_deferred() # (whoever opens the menu may go on to the lobby at once)
 	var from: String = UNDER.get(_view, _view)
 	_career = MatchManager.profile
 	_view = ""
@@ -557,6 +571,7 @@ func open_home() -> void:
 	_plate.queue_redraw()
 	_tell(["↑↓", "Move", "ENTER", "Choose", "F", "Deploy"])
 	_settle.call_deferred(from if from != "" else "play")
+	_bar()
 
 ## The list has its places only after a layout pass: then the slab goes under the item.
 func _settle(id: String) -> void:
@@ -565,12 +580,15 @@ func _settle(id: String) -> void:
 		var item: NavItem = _nav[id]
 		_card.show_for(id)
 		_slab.go(item, true)
+		if account.is_open or update_modal.is_open: # the keys are its own
+			return
 		item.grab_focus()
 		_slab.land()
 
 func open_view(id: String) -> void:
-	if id == _view:
+	if _bar() or id == _view:
 		return
+	_leave_lobby.call_deferred()
 	var from := _view
 	var step := Vector2(0, 16)
 	if from == "":
@@ -655,6 +673,37 @@ func back() -> bool:
 		open_home()
 	return true
 
+## Nobody plays without an account. Tests and servers have no screen, and none to sign in with.
+func _accounts_required() -> bool:
+	return DisplayServer.get_name() != "headless" and UIData.account() != null
+
+## True while an update is required or an account is required and nobody is signed in.
+func _bar() -> bool:
+	if update_modal.holds():
+		if not update_modal.is_open:
+			_flat.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+			update_modal.open_for(Boot.latest_version)
+		return true
+	if not account.holds():
+		return false
+	if not account.is_open:
+		_barred = true
+		open_account()
+	return true
+
+func _on_update_available(_latest: String) -> void:
+	if is_visible_in_tree():
+		if "lobby" in [_view, _back_to]:
+			open_home()
+		_bar()
+
+func _on_auth(inside: bool, _who: String) -> void:
+	if inside or not account.required or not is_visible_in_tree():
+		return
+	if "lobby" in [_view, _back_to]:
+		open_home() # a lobby of this machine alone would start its match behind the window
+	_bar()
+
 ## Over the page that is open; until it closes, the keys are its own.
 func open_account() -> void:
 	_flat.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
@@ -665,7 +714,11 @@ func _account_closed() -> void:
 	_look_again()
 	var pill := _plate if _view == "" else _chip
 	pill.queue_redraw()
-	pill.grab_focus.call_deferred()
+	if _barred and _view == "":
+		_settle.call_deferred("play")
+	else:
+		pill.grab_focus.call_deferred()
+	_barred = false
 
 ## The account may have brought another career: what is open shows that one.
 func _look_again() -> void:
@@ -681,7 +734,7 @@ func _look_again() -> void:
 		_pages[_view].call("open")
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_visible_in_tree():
+	if not is_visible_in_tree() or update_modal.is_open:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		if back():
@@ -707,6 +760,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_quick_start()
 
 func _find_lobby(want_mode: String, want_map: String) -> void:
+	if _bar():
+		return
 	if NetManager.is_connected_client:
 		open_view("lobby")
 		return
@@ -726,6 +781,8 @@ func _find_lobby(want_mode: String, want_map: String) -> void:
 	play.set_busy(true)
 	acc.call("fetch_servers", func(servers: Array) -> void:
 		play.set_busy(false)
+		if _bar(): # signed out while it was looking
+			return
 		var best: Dictionary = {}
 		var best_score := -1
 		var best_empty := false
@@ -735,6 +792,9 @@ func _find_lobby(want_mode: String, want_map: String) -> void:
 			var humans := int(s.get("humans", 0))
 			var cap := int(s.get("max_players", 15))
 			var ver := str(s.get("version", ""))
+			if ver != "" and Boot.newer(ver, Boot.version()):
+				Boot.flag_update(ver)
+				return
 			if humans >= cap or (ver != "" and ver != NetManager.version):
 				continue
 			var same_mode := str(s.get("mode", "")) == want_mode
@@ -769,6 +829,8 @@ func _quick_start() -> void:
 
 ## Free Play's choices ride along in the match settings, for the match code to read.
 func _deploy() -> void:
+	if _bar():
+		return
 	if NetManager.is_connected_client: # the host starts the match
 		open_view("lobby")
 		return

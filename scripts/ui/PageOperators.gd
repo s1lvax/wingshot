@@ -1,7 +1,7 @@
 class_name PageOperators
 extends Control
 ## Who you play as, on each side. The operator stands before the wall with the callsign on it (PostStage, behind this
-## page); the file at the left says who that is, the strip along the bottom holds all eight. One press picks.
+## page); the file at the left says who that is, the strip along the bottom holds all four. One press picks.
 
 signal operator_changed(side: String, id: String)
 
@@ -27,11 +27,11 @@ func _ready() -> void:
 		elif event is InputEventMouseMotion and _drag:
 			(view.stage as PostStage).turn(event.relative))
 	add_child(_file)
-	_file.position = Vector2(0, 26)
-	_file.size = Vector2(FILE, 300)
+	_file.position = Vector2(0, 18)
+	_file.size = Vector2(FILE, 376)
 	var acts := UI.vbox(12)
 	add_child(acts)
-	acts.position = Vector2(0, 356)
+	acts.position = Vector2(0, 408)
 	acts.custom_minimum_size.x = FILE
 	acts.add_child(_voice)
 	_voice.pressed.connect(func() -> void: _voice.speak(_shown))
@@ -146,7 +146,7 @@ class Card extends Tile:
 			var k := maxf(r.size.x / ps.x, r.size.y / ps.y)
 			draw_texture_rect_region(face, r, Rect2((ps - r.size / k) * Vector2(0.5, 0.24), r.size / k), Color(lit, lit, lit))
 		UI.draw_fade_up(self, Rect2(2, size.y - 62, size.x - 4, 60), Color(0.02, 0.023, 0.028, 0.95))
-		UI.draw_text(self, "head", Vector2(14, size.y - 14), id.to_upper(), 22, UI.TEXT if (on or chosen) else Color(UI.TEXT, 0.7))
+		UI.draw_text(self, "head", Vector2(14, size.y - 14), UIMap.operator_callsign(id), 22, UI.TEXT if (on or chosen) else Color(UI.TEXT, 0.7))
 		if chosen:
 			draw_rect(Rect2(0, size.y - 4, size.x - 14, 4), col)
 			draw_colored_polygon(PackedVector2Array([Vector2(size.x - 34, 0), Vector2(size.x, 0), Vector2(size.x, 23), Vector2(size.x - 21, 23)]), col)
@@ -173,8 +173,11 @@ class File extends Control:
 		if _who.is_empty():
 			return
 		var col := UI.team_color(_side)
+		var lang := GameConfig.language if GameConfig.language in ["en", "pt"] else "en"
+		var role := str((_who.get("role", {}) as Dictionary).get(lang, (_who.get("role", {}) as Dictionary).get("en", "")))
+		var header_txt := "%s  ·  %s" % [UI.team_name(_side), role.to_upper()] if role != "" else UI.team_name(_side)
 		draw_rect(Rect2(0, 0, 10, 10), col)
-		UI.draw_text(self, "cond", Vector2(20, 11), UI.team_name(_side), 16, col)
+		UI.draw_text(self, "cond", Vector2(20, 11), header_txt, 16, col)
 		var words := str(_who.get("name", "")).to_upper().split(" ", true, 1)
 		var y := 92.0
 		for w: String in words:
@@ -190,6 +193,10 @@ class File extends Control:
 		UI.draw_text(self, "head", Vector2(96, y + 53), Motion.scramble(from[0], _t), 27, UI.TEXT)
 		if from.size() > 1:
 			UI.draw_text(self, "cond", Vector2(96, y + 73), from[1], 15, UI.MUTED)
+		var bio := str((_who.get("bio", {}) as Dictionary).get(lang, (_who.get("bio", {}) as Dictionary).get("en", "")))
+		if bio != "":
+			draw_rect(Rect2(0, y + 88, size.x * _t, UI.hair), UI.LINE)
+			draw_multiline_string(UI.font("body"), Vector2(0, y + 106), bio, HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, 4, Color(UI.MUTED, clampf(_t * 1.4 - 0.2, 0.0, 1.0)))
 
 # ------------------------------------------------------------------ the voice: press to hear the line they are picked with
 class Voice extends Tile:

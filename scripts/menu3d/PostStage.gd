@@ -60,6 +60,7 @@ var _soft := 0.0
 func show_home(id: String = "", side: String = "attack") -> void:
 	_page = "home"
 	_want_body(id, side)
+	_arm()
 	_go(_home_shot(), MOVE)
 
 ## Nav focus on the home page: the camera leans a little toward that item's thing. "" = back.
@@ -72,6 +73,7 @@ func show_operator(id: String, side: String) -> void:
 	var again := _page == "operator"
 	_page = "operator"
 	_want_body(id, side)
+	_arm()
 	_go(_wall_shot(), 0.9 if again else MOVE)
 
 func show_weapon(id: String, finish: String) -> void:
@@ -217,8 +219,14 @@ func _swap_body(id: String, side: String) -> void:
 		_body = null
 	if id != "":
 		_body = Avatar.showcase(self, id, UI.team_color(side))
+		_arm()
 		_pose = MenuPose.give(_body, "ease")
 		watch_head(_body, func(p: Vector3) -> void: _head = p)
+
+## The rifle they hold is the player's own, in the skin it has now.
+func _arm() -> void:
+	if _body != null:
+		_body.state.weapon_finish = WeaponDB.local_finish(_body.state.weapon_id)
 
 ## The weapon that should lie in the bay: the full model on its own page, half the triangles seen from across the room.
 func _gun_name() -> String:
@@ -271,14 +279,15 @@ func _paint_name(id: String) -> void:
 	var f := UI.font("brand")
 	var tall := 512
 	var px := int(tall / 0.8)      # the capitals of this font are 0.8 of its size
-	var wide := f.get_string_size(id.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var word := UIMap.operator_callsign(id)
+	var wide := f.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	_ink = SubViewport.new()
 	_ink.size = Vector2i(ceili(wide), tall)
 	_ink.disable_3d = true
 	_ink.transparent_bg = true
 	_ink.render_target_update_mode = SubViewport.UPDATE_ONCE
 	var brush := Control.new()
-	brush.draw.connect(func() -> void: brush.draw_string(f, Vector2(0, tall), id.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, px))
+	brush.draw.connect(func() -> void: brush.draw_string(f, Vector2(0, tall), word, HORIZONTAL_ALIGNMENT_LEFT, -1, px))
 	_ink.add_child(brush)
 	add_child(_ink)
 	(_sign.material_override as ShaderMaterial).set_shader_parameter("word", _ink.get_texture())

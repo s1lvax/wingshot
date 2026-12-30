@@ -170,7 +170,7 @@ def maps(work, amount=0.0):
     return out
 
 
-def pack(geom, out, name, m, size):
+def pack(geom, out, name, m, size, *, emissive_max=1024, glass=None, sheer=None):
     d = open(geom, 'rb').read()
     jl = struct.unpack('<I', d[12:16])[0]
     j = json.loads(d[20:20 + jl]); binc = bytearray(d[20 + jl + 8:])
@@ -181,7 +181,7 @@ def pack(geom, out, name, m, size):
     for key in ('basecolor', 'normal', 'orm', 'emissive'):
         if key not in m:
             continue
-        data = encode(m[key], size if key != 'emissive' else min(size, 1024), 95 if key == 'normal' else 92)
+        data = encode(m[key], size if key != 'emissive' else min(size, emissive_max), 95 if key == 'normal' else 92)
         while len(binc) % 4:
             binc.append(0)
         j['bufferViews'].append({'buffer': 0, 'byteOffset': len(binc), 'byteLength': len(data)}); binc += data
@@ -197,6 +197,18 @@ def pack(geom, out, name, m, size):
     for me in j['meshes']:
         for p in me['primitives']:
             p['material'] = 0; tris += j['accessors'][p['indices']]['count'] // 3
+        if sheer and len(me['primitives']) > 1:         # a second surface with the same maps, seen through
+            j['materials'].append({**mat, 'name': name + '_glass', 'alphaMode': 'BLEND',
+                                   'pbrMetallicRoughness': {**mat['pbrMetallicRoughness'], 'baseColorFactor': [1, 1, 1, sheer]}})
+            me['primitives'][1]['material'] = 1
+    if glass:
+        for nd in j['nodes']:
+            if nd['name'] in glass:
+                tint, metal, rough = glass[nd['name']]
+                j['materials'].append({'name': nd['name'], 'alphaMode': 'BLEND', 'pbrMetallicRoughness':
+                                       {'baseColorFactor': tint, 'metallicFactor': metal, 'roughnessFactor': rough}})
+                for p in j['meshes'][nd['mesh']]['primitives']:
+                    p['material'] = len(j['materials']) - 1
     while len(binc) % 4:
         binc.append(0)
     j['buffers'][0]['byteLength'] = len(binc)

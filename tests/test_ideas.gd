@@ -681,17 +681,22 @@ func test_a_throwable_comes_into_the_hand_and_leaves_on_release() -> void:
 	_run(1.0)
 	eq([c["nade"], mm.grenades.size(), c["flashes"]], ["flash", 0, 2], "its key: in the hand, nothing thrown, nothing spent")
 	var ammo: int = c["ammo"]
-	_press("att", {"yaw": 0.0, "pitch": 0.2, "fire": true, "fire_pressed": true})
+	_press("att", {"yaw": 0.0, "pitch": 0.2, "ads": true})
 	_run(0.6)
-	eq([mm.grenades.size(), c["ammo"], c["nade"], started], [0, ammo, "flash", []], "the left click does nothing: no throw, no shot")
+	eq([mm.grenades.size(), c["ads_progress"], c["nade"], started], [0, 0.0, "flash", []], "the right click does nothing: no throw, no aim")
+	_press("att", {"yaw": 0.0, "pitch": 0.2, "ads": true, "fire": true, "fire_pressed": true})
+	_run(0.15)
+	eq([started, mm.grenades.size(), c["nade"], c["flashes"]], [[], 0, "flash", 2], "holding left click winds and keeps flash in hand")
+	ok(float(c["nade_wind"]) > 0.5, "throw wind climbs while holding")
 	_press("att", {"yaw": 0.0, "pitch": 0.2, "ads": true})
 	_step()
-	eq([started, mm.grenades.size()], [[["att", "flash"]], 0], "the right click: the arm goes, nothing in the air yet")
-	_run(mm.THROW_RELEASE_SEC - 0.05)
+	eq([started, mm.grenades.size()], [[["att", "flash"]], 0], "releasing left click: the arm goes, nothing in the air yet")
+	_run(mm.THROW_RELEASE_MIN_SEC - 0.03)
 	eq(mm.grenades.size(), 0, "still in the hand just before the release")
-	_run(0.1)
+	_run(0.08)
 	eq([mm.grenades.size(), c["flashes"], c["nade"]], [1, 1, ""], "then it leaves, one fewer, and the weapon is back")
-	eq(c["ads_progress"], 0.0, "the held right click does not scope in on top of it")
+	_run(0.3)
+	eq([c["ads_progress"], c["ammo"]], [0.0, ammo], "right button still down: no aim and no shot on top of it")
 	_press("att", {"yaw": 0.0, "pitch": 0.2})
 	var from: Vector3 = mm.grenades[0]["pos"]
 	var bang := []
@@ -700,6 +705,7 @@ func test_a_throwable_comes_into_the_hand_and_leaves_on_release() -> void:
 	_run(2.0)
 	mm.explosion.disconnect(on_bang)
 	eq(bang.size(), 1, "one click, one throw: it goes off once")
+	eq(c["ammo"], ammo, "and the weapon has not fired")
 	eq(mm.grenades.size(), 0, "and holding the button threw no second one")
 	if bang.size() == 1:
 		ok(from.distance_to(bang[0]) >= 8.0, "a throw goes off %.1f m away" % from.distance_to(bang[0]))
@@ -709,7 +715,9 @@ func test_a_throwable_comes_into_the_hand_and_leaves_on_release() -> void:
 	for pitch: float in [0.0, -1.0]:
 		_press("att", {"yaw": 0.0, "pitch": pitch, "throw_grenade": "flash"})
 		_step()
-		_press("att", {"yaw": 0.0, "pitch": pitch, "ads": true})
+		_press("att", {"yaw": 0.0, "pitch": pitch, "fire": true, "fire_pressed": true})
+		_step()
+		_press("att", {"yaw": 0.0, "pitch": pitch})
 		while mm.grenades.is_empty():
 			_step()
 		var hand: Vector3 = (mm.grenades[0]["vel"] as Vector3) - Vector3(0, 3.4, 0) # less the little lift every throw has
@@ -717,6 +725,44 @@ func test_a_throwable_comes_into_the_hand_and_leaves_on_release() -> void:
 		between(asin(hand.normalized().y), pitch - 0.05, pitch + 0.05, "and where the player looks")
 		_press("att", {"yaw": 0.0, "pitch": pitch})
 		_run(1.6)
+	# Switching weapon while holding left click cancels the grenade unspent
+	c["flashes"] = 1
+	_press("att", {"yaw": 0.0, "throw_grenade": "flash"})
+	_step()
+	_press("att", {"yaw": 0.0, "fire": true, "fire_pressed": true})
+	_run(0.12)
+	_press("att", {"yaw": 0.0, "select_slot": "secondary"})
+	_step()
+	_press("att", {"yaw": 0.0})
+	_run(0.4)
+	eq([c["flashes"], c["nade"], float(c["nade_wind"])], [1, "", 0.0], "putting away while held cancels unspent")
+	# Out of a full sprint the click is still the throw's alone: no shot waits behind it
+	c["flashes"] = 1
+	_press("att", {"yaw": 0.0, "forward": 1.0, "sprint": true, "throw_grenade": "flash"})
+	_run(0.5)
+	_press("att", {"yaw": 0.0, "forward": 1.0, "sprint": true, "fire": true, "fire_pressed": true})
+	_step()
+	_press("att", {"yaw": 0.0, "forward": 1.0, "sprint": true})
+	_run(0.4)
+	_press("att", {"yaw": 0.0})
+	_run(1.6)
+	eq([c["flashes"], c["ammo"]], [0, ammo], "thrown on the run, nothing fired after it")
+	_press("att", {"yaw": 0.0, "fire": true, "fire_pressed": true})
+	_step()
+	eq(c["ammo"], ammo - 1, "and the next click is a shot again")
+	# A right button pressed as the arm swings is a new wish: it aims once the weapon is back
+	_run(1.5)
+	c["flashes"] = 1
+	_press("att", {"yaw": 0.0, "throw_grenade": "flash"})
+	_step()
+	_press("att", {"yaw": 0.0, "fire": true, "fire_pressed": true})
+	_step()
+	_press("att", {"yaw": 0.0, "ads": true})
+	_run(mm.THROW_RELEASE_SEC - 0.08)
+	eq(c["ads_progress"], 0.0, "not while the arm is swinging")
+	_run(0.3)
+	ok(c["ads_progress"] > 0.5, "then it aims (%.2f)" % c["ads_progress"])
+	_run(1.5)
 	# Put away without throwing
 	_press("att", {"yaw": 0.0, "throw_grenade": "smoke"})
 	_step()
@@ -749,6 +795,96 @@ func test_a_throwable_comes_into_the_hand_and_leaves_on_release() -> void:
 		_step()
 	note("on Ribeira from the Strikers' spawn, down the open street, the same throw goes off %.1f m away" % from2.distance_to(last))
 	ok(from2.distance_to(last) >= 8.0, "it does not drop at the feet there either")
+
+## The line on the screen is the flight: each tick of it, each bounce and where it ends, against a real throw by hand.
+func test_the_throw_preview_is_the_flight() -> void:
+	_setup("snd", {}, FOUR)
+	_arena().add_box(Vector3(-20, 0, -0.15), Vector3(20, 9, 0.15), false, "wall")
+	_to_live()
+	for id: String in ["d1", "d2", "d3"]:
+		_place(id, Vector3(60, 0, -60))
+	var c: Dictionary = mm.combatants["att"]
+	var bangs := []
+	var hops := [0]
+	var on_bang := func(type: String, pos: Vector3, radius: float) -> void: bangs.append([type, pos, radius])
+	var on_hop := func(_id: int, _pos: Vector3, _speed: float) -> void: hops[0] += 1
+	mm.explosion.connect(on_bang)
+	mm.grenade_bounced.connect(on_hop)
+	for how: Array in [ # [what, type, from, pitch, bounces, in the air to the end, what goes off]
+			["flash, straight", "flash", Vector3(0, 0, 40), 0.6, 0, true, "flash"],
+			["smoke, off the floor", "smoke", Vector3(0, 0, 40), 0.0, 3, false, "smoke"],
+			["smoke, off a wall", "smoke", Vector3(0, 0, 8), 0.1, 3, false, "smoke"],
+			["molly, on the floor", "molly", Vector3(0, 0, 40), -0.1, 1, false, "molly"],
+			["molly, off a wall and on the floor", "molly", Vector3(0, 0, 6), 0.2, 2, false, "molly"],
+			["molly, out of time just over the floor", "molly", Vector3(0, 0, 60), 0.88, 0, false, "molly"],
+			["molly, out of time high up", "molly", Vector3(0, 0, 60), 1.3, 0, true, "molly_fizzle"]]:
+		var what: String = how[0]
+		c[mm.NADE_KEYS[how[1]]] = 1
+		_press("att", {"yaw": 0.0, "pitch": how[3]})
+		_place("att", how[2])
+		_run(0.2)
+		var line: Dictionary = mm.predict_throw("att", how[1])
+		var points: PackedVector3Array = line["points"]
+		bangs.clear()
+		hops[0] = 0
+		_press("att", {"yaw": 0.0, "pitch": how[3], "throw_grenade": how[1]})
+		_step()
+		_press("att", {"yaw": 0.0, "pitch": how[3], "fire": true, "fire_pressed": true})
+		_step()
+		_press("att", {"yaw": 0.0, "pitch": how[3]})
+		var steps := 0
+		var off := 0.0
+		for i in 200:
+			_step()
+			if not bangs.is_empty():
+				break
+			if not mm.grenades.is_empty():
+				steps += 1
+				off = maxf(off, (mm.grenades[0]["pos"] as Vector3).distance_to(points[mini(steps, points.size() - 1)]))
+		if not eq(bangs.size(), 1, what + ": it goes off"):
+			continue
+		between(off, 0.0, 0.0001, what + ": the flight stays on the line (metres off at worst)")
+		eq(steps, points.size() - 2, what + ": and is as long")
+		eq([bangs[0][0], bangs[0][1]], [how[6], line["end_pos"]], what + ": it ends where the line does")
+		eq([line["bounces"].size(), hops[0]], [how[4], how[4]], what + ": the same bounces")
+		eq([line["airburst"], line["end_normal"]], [how[5], Vector3.UP], what + ": in the air or on the floor")
+		if bangs[0][2] > 0.0 and how[1] != "flash":
+			eq(line["radius"], bangs[0][2], what + ": as wide")
+		if what.contains("wall"):
+			eq(line["bounces"][0]["normal"], Vector3(0, 0, 1), what + ": the wall turns it back")
+			between(line["bounces"][0]["pos"].z, 0.15 + MapData.BALL_RADIUS - 0.001, 0.15 + MapData.BALL_RADIUS + 0.001, what + ": and the mark is on it (m)")
+		mm.grenades.clear()
+		mm.fires.clear()
+	# On the run, sliding, with a look and a place of the caller's own: the sums are the throw's
+	var b: MoveBody = mm.get_body("att")
+	_place("att", Vector3(3, 0, 30))
+	b.vx = 4.0
+	b.vz = -6.5
+	b.state = MoveBody.SLIDING
+	for type: String in mm.NADE_KEYS:
+		mm.grenades.clear()
+		c[mm.NADE_KEYS[type]] = 1
+		c["yaw"] = 0.4
+		c["pitch"] = 0.15
+		mm._throw_grenade("att", c, b, type)
+		var g: Dictionary = mm.grenades[0]
+		var launch: Dictionary = mm.grenade_launch(c["pos"], b, 0.4, 0.15, type)
+		eq([g["pos"], g["vel"]], [launch["origin"], launch["vel"]], type + " on the run: one set of sums")
+		c["yaw"] = -2.0
+		c["pitch"] = -1.0
+		var line: Dictionary = mm.predict_throw("att", type, 0.4, 0.15, Vector3(3, 0, 30))
+		var off := 0.0
+		for i in range(1, line["points"].size()):
+			mm.map.step_ball(g, T)
+			off = maxf(off, (g["pos"] as Vector3).distance_to(line["points"][i]))
+		eq(off, 0.0, type + " on the run: on the line")
+	mm.grenades.clear()
+	eq([mm.predict_throw("nobody", "flash"), mm.predict_throw("att", "frag")], [{}, {}], "nobody, or no such throwable: no line")
+	mm.map = null
+	eq(mm.predict_throw("att", "flash"), {}, "nor without a map")
+	mm.explosion.disconnect(on_bang)
+	mm.grenade_bounced.disconnect(on_hop)
+	mm.stop_match()
 
 func test_only_search_and_destroy_hears_bomb_and_side_lines() -> void:
 	var am: Node = tree.root.get_node("AudioManager")
@@ -838,11 +974,11 @@ func test_q_goes_back_to_the_last_thing_held_and_a_drawn_weapon_needs_its_draw_t
 	tap.call("melee")
 	tap.call("last")
 	eq(c["nade"], "smoke", "from the knife, Q is the smoke that was held before it")
-	_press("att", {"yaw": 0.0, "pitch": 0.3, "ads": true})
+	_press("att", {"yaw": 0.0, "pitch": 0.3, "fire": true, "fire_pressed": true})
 	_step()
 	_press("att", {"yaw": 0.0, "pitch": 0.3})
 	_run(mm.THROW_RELEASE_SEC + 0.05)
-	eq(c["smokes"], 0, "thrown with the right click")
+	eq(c["smokes"], 0, "thrown with the left click")
 	tap.call("last")
 	eq([c["nade"], c["active_slot"]], ["", "secondary"], "with no smoke left Q does not conjure one: the other weapon")
 	# Draw time: the weapon cannot fire until it is up
@@ -1044,44 +1180,56 @@ func test_a_clutch_needs_two_against_you_and_a_lost_round_gives_none() -> void:
 		mm._apply_damage("att", "d2", 200, "harrier", {}, Vector3.ZERO, "body"))
 	eq([mm.phase, got.count("clutch")], ["round_end", 1], "left alone against two and won: a clutch")
 
-# --- Eyrie: enemies through walls --------------------------------------------------------------------------------
+# --- EMP: disables enemy exo jetpacks for 30s (Tracker still outlines hit enemies) -----------------------------
 
-func test_eyrie_outlines_living_enemies_for_the_whole_side_that_used_it_and_nobody_else() -> void:
+func test_emp_disables_enemy_jetpacks_for_thirty_seconds_without_affecting_allies() -> void:
 	_setup("snd", {}, [["me", "attack"], ["mate", "attack"], ["d1", "defense"], ["d2", "defense"]])
 	_arena()
 	_to_live()
 	var keep: String = mm.local_id
 	mm.local_id = "me"
-	var bodies := {}
-	for id: String in ["mate", "d1", "d2"]:
-		var body: Node3D = load("res://scripts/ai/BotController.gd").new()
-		body.setup(id, mm.combatants[id]["team"])
-		tree.root.add_child(body)
-		bodies[id] = body
-	var outlined := func() -> Array:
-		var out := []
-		for id: String in bodies:
-			bodies[id]._process(0.016)
-			if bodies[id].avatar._mesh.material_overlay != null: out.append(id)
-		return out
-	eq(outlined.call(), [], "nobody to begin with")
-	mm.combatants["mate"]["streaks"] = ["eyrie"]
-	_press("mate", {"use_streak": "eyrie"})
+	mm.combatants["mate"]["streaks"] = ["emp"]
+	_press("mate", {"use_streak": "emp"})
 	_step()
-	eq(outlined.call(), ["d1", "d2"], "a team-mate's Eyrie shows me both enemies, never my own side")
-	mm._apply_damage("mate", "d1", 200, "harrier", {}, Vector3.ZERO, "body")
-	eq(outlined.call(), ["d2"], "the dead lose the outline")
-	mm.playback["active"] = true
-	ok(not mm.reveals("d2"), "not while a killcam shows the past")
-	mm.playback["active"] = false
-	mm.local_id = "d2"
-	eq([mm.reveals("me"), mm.reveals("mate")], [false, false], "on the other side's machine it shows nothing")
-	mm.local_id = "me"
-	_run(float(WeaponDB.get_streak("eyrie")["duration"]) + 0.1)
-	eq(outlined.call(), [], "and it is over when the eight seconds are")
-	for id: String in bodies:
-		bodies[id].queue_free()
+	between(mm.intel["attack"]["emp"], 29.9, 30.0, "EMP lasts 30 seconds")
+	eq([mm.is_emp_jammed(mm.combatants["me"]), mm.is_emp_jammed(mm.combatants["d1"])], [false, true], "EMP jams enemies only")
+	# Even with Stoop overdrive active, jammed enemy boost stays locked at 0 and cannot thruster-lift
+	mm.combatants["d1"]["overdrive"] = 5.0
+	var bd: MoveBody = mm.get_body("d1")
+	bd.boost = 100.0
+	bd.py = 1.5
+	bd.vy = 0.0
+	bd.state = MoveBody.AIRBORNE
+	var bm: MoveBody = mm.get_body("me")
+	bm.boost = 100.0
+	bm.py = 1.5
+	bm.vy = 0.0
+	bm.state = MoveBody.AIRBORNE
+	_press("d1", {"jump": true})
+	_press("me", {"jump": true})
+	_step()
+	eq(mm.combatants["d1"]["boost"], 0.0, "jammed enemy boost forced to 0 even under Stoop")
+	ok(mm.combatants["me"]["boost"] > 0.0, "ally retains jetpack boost during friendly EMP")
+	ok(bm.vy > bd.vy, "ally gets thruster lift while jammed enemy falls")
+	# Tracker outline remains functional independently of EMP
+	mm.reveal_timers["d2"] = 1.0
+	eq([mm.reveals("d1"), mm.reveals("d2")], [false, true], "EMP does not grant wallhack, Tracker still reveals hit targets")
+	_run(float(WeaponDB.get_streak("emp")["duration"]) + 0.1)
+	eq(mm.is_emp_jammed(mm.combatants["d1"]), false, "EMP expires after 30 seconds")
 	mm.local_id = keep
+
+func test_smoke_puff_shader_and_count_optimized_for_fps() -> void:
+	var fx := FXManager.new()
+	ok(FXManager.PUFFS <= 8, "smoke puff count reduced for FPS (%d)" % FXManager.PUFFS)
+	var pools := FXPools.new()
+	tree.root.add_child(pools)
+	var mesh := pools.puff_mesh() as QuadMesh
+	var mat := mesh.material as ShaderMaterial
+	ok(mat != null and mat.shader != null, "smoke puffs use custom shader material")
+	var code: String = mat.shader.code
+	ok(code.contains("shadows_disabled") and code.contains("specular_disabled") and not code.contains("hint_depth_texture"), "smoke puffs skip depth-read proximity fade, specular, and shadows")
+	pools.free()
+	fx.free()
 
 # --- G8: aim punch ----------------------------------------------------------------------------------------------
 

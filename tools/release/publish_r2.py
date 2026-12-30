@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publishes a built WINGSHOT release to Cloudflare R2 (wingshot-updates -> https://wingshot-dl.cesario.sh).
+"""Publishes a built WINGSHOT release to Cloudflare R2 (wingshot-updates -> https://dl.wingshot.online).
 
 Usage:
     python3 tools/release/publish_r2.py <version>
@@ -16,8 +16,8 @@ import urllib.parse
 import urllib.request
 
 BUCKET = os.environ.get("R2_BUCKET", "wingshot-updates")
-DOMAIN = os.environ.get("R2_PUBLIC_DOMAIN", "https://wingshot-dl.cesario.sh").rstrip("/")
-ENV_FILE = Path(os.environ.get("CF_ENV_FILE", Path.home() / ".config/cloudflare/r2.env"))
+DOMAIN = os.environ.get("R2_PUBLIC_DOMAIN", "https://dl.wingshot.online").rstrip("/")
+ENV_FILE = Path(os.environ.get("CF_ENV_FILE", Path.home() / ".config/cloudflare/wingshot.env"))
 USER_AGENT = "wingshot-release/1.0"
 
 

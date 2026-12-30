@@ -69,7 +69,7 @@ func test_a_body_falls_once_and_gets_up_once_whatever_comes_first() -> void:
 	# The event first, then snapshots from before it
 	_join(film)
 	var b: Dictionary = mm.combatants["b"]
-	eq([actor.fits(b), actor.fits({"team": "attack", "skin": b["skin"]}), actor.fits({"team": b["team"], "skin": "nitro"})], [true, false, false],
+	eq([actor.fits(b), actor.fits({"team": "attack", "skin": b["skin"]}), actor.fits({"team": b["team"], "skin": "vertigo"})], [true, false, false],
 		"another side or operator takes a fresh body")
 	for s: Array in film["stands"].slice(0, 10): await _show("stands", s)
 	for e: Array in film["shot"]: await _show("shot", e, true)

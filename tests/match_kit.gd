@@ -90,11 +90,11 @@ func _shoot(a: String, v: String, height: float, weapon: String = "", side: floa
 	_press(a, {"yaw": yaw, "pitch": pitch, "ads": true})
 	_run(0.2) # a rifle bullet needs a few steps to arrive
 
-## Picks a throwable and right-clicks: a full throw. Returns once it is in the air.
+## Picks a throwable and left-clicks: a full throw. Returns once it is in the air.
 func _throw(id: String, type: String, yaw: float, pitch: float) -> void:
 	_press(id, {"yaw": yaw, "pitch": pitch, "throw_grenade": type})
 	_step()
-	_press(id, {"yaw": yaw, "pitch": pitch, "ads": true})
+	_press(id, {"yaw": yaw, "pitch": pitch, "fire": true, "fire_pressed": true})
 	_step()
 	_press(id, {"yaw": yaw, "pitch": pitch})
 	_run(mm.THROW_RELEASE_SEC + 0.05)

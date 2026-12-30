@@ -56,10 +56,11 @@ void fragment() {
 		col = mix(vec3(0.55, 0.6, 0.62), vec3(0.03), hole);
 		rough = 0.3;
 	} else if (kind == 5) {
-		// scorch: soot, densest in the middle, streaked outward
-		float streak = noise(vec2(ang * 5.0 + seed, r * 2.0)) * 0.6 + 0.4;
-		a = (1.0 - smoothstep(0.35, 1.0, r / (0.6 + 0.4 * streak))) * 0.9;
-		col = vec3(0.012, 0.011, 0.010);
+		// scorch: soot, densest in the middle, streaked outward, flecked with grey ash
+		float streak = noise(p / max(r, 0.001) * 4.0 + seed) * 0.7 + noise(p * 5.0 - seed) * 0.3;
+		a = (1.0 - smoothstep(0.35, 1.0, r / (0.6 + 0.4 * streak))) * 0.92;
+		float ash = smoothstep(0.62, 0.86, noise(p * 9.0 + seed * 2.0)) * smoothstep(0.15, 0.55, r);
+		col = mix(vec3(0.010, 0.009, 0.008), vec3(0.085, 0.080, 0.074), ash);
 		spec = 0.0;     // soot does not mirror the sky: it stays black from any angle
 	} else {
 		// blood: small, dark, a few drops; never a pool

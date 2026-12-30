@@ -35,6 +35,13 @@ MAX_SERVERS = 100
 UNLOCK_ALL_USERS = {u.strip().lower() for u in os.environ.get("UNLOCK_ALL_USERS", "").split(",") if u.strip()}
 ALL_WEAPONS = ("shrike", "merlin", "kestrel", "harrier", "peregrine", "acor", "brecha", "virote", "estalo", "fagulha", "knife", "butterfly")
 ALL_PACK_SKINS = ("hazard", "ivory", "cobalt", "relic", "obsidian", "crimson", "azulejo", "solar", "aurora")
+ALL_MYTHICS = (
+    "skin:void", "skin:kintsugi", "skin:reactive", "skin:damascus", "skin:prismatic",
+    "trail:void_ribbon", "trail:solar_arc", "trail:plasma_storm", "trail:ember_wake",
+    "kill:void_dissolve", "kill:golden_ash", "kill:arc_pulse",
+    "reticle:void_halo", "reticle:sovereign_gold", "reticle:pulse_range",
+    "banner:event_horizon", "banner:sovereign_crest", "banner:obsidian_crown",
+)
 ALL_MEDALS = ("one_shot", "headshot", "wallbang", "airborne", "longshot", "noscope", "quickscope", "double", "triple", "through_smoke", "wallrun_kill", "first_blood", "clutch")
 ALL_STAT_KEYS = ("kills", "ground", "aerial", "wallrun", "flying", "slide", "headshot", "quickscope", "noscope", "longshot", "wallbang")
 MAX_XP = 315650
@@ -92,12 +99,12 @@ LANDING_HTML = """<!doctype html>
   <h1>WINGSHOT</h1>
   <p class="sub">Tactical exo-movement precision sniper FPS. Wall-run across sunlit Portuguese azulejo streets, dial in 360 Hz + AMD FSR 2.2 smoothness, level up 5 custom classes, crack Supply Packs, and drop straight into live matches with one click.</p>
   <div class="cta">
-    <a class="btn btn-primary" href="https://wingshot-dl.cesario.sh/latest/download/WINGSHOT-windows.zip">Download for Windows</a>
-    <a class="btn btn-ghost" href="https://wingshot-dl.cesario.sh/latest/download/WINGSHOT-linux.zip">Download for Linux</a>
+    <a class="btn btn-primary" href="https://dl.wingshot.online/latest/download/WINGSHOT-windows.zip">Download for Windows</a>
+    <a class="btn btn-ghost" href="https://dl.wingshot.online/latest/download/WINGSHOT-linux.zip">Download for Linux</a>
   </div>
   <div class="panel">
     <h2>Live Official Servers</h2>
-    <div id="servers"><div class="srv"><div><div class="srv-name">EU Official · All Modes</div><div class="srv-meta">Direct address: <code>eu.wingshot.cesario.sh:7777</code> · Free For All · Search &amp; Destroy · One in the Chamber</div></div><div class="srv-pop">Checking…</div></div></div>
+    <div id="servers"><div class="srv"><div><div class="srv-name">EU Official · All Modes</div><div class="srv-meta">Direct address: <code>eu.wingshot.online:7777</code> · Free For All · Search &amp; Destroy · One in the Chamber</div></div><div class="srv-pop">Checking…</div></div></div>
   </div>
   <div class="grid">
     <div class="card"><strong>360 Hz + AMD FSR 2.2</strong><span>High-refresh frame pacing, sub-tick interpolation, Fast/Adaptive V-Sync, and optional live performance HUD.</span></div>
@@ -116,7 +123,7 @@ LANDING_HTML = """<!doctype html>
     </div>
   </div>
   <footer>
-    <span>WINGSHOT v0.3.0 · Direct Server: <code>eu.wingshot.cesario.sh:7777</code></span>
+    <span>WINGSHOT v0.3.0 · Direct Server: <code>eu.wingshot.online:7777</code></span>
     <span>Already on an older version? Just launch the game to auto-update.</span>
   </footer>
 </div>
@@ -124,7 +131,7 @@ LANDING_HTML = """<!doctype html>
 fetch('/api/servers').then(r => r.json()).then(d => {
   const el = document.getElementById('servers');
   if (!d || !d.ok || !Array.isArray(d.servers) || !d.servers.length) {
-    el.innerHTML = '<div class="srv"><div><div class="srv-name">EU Official · All Modes</div><div class="srv-meta"><code>eu.wingshot.cesario.sh:7777</code> · Free For All · Search &amp; Destroy · One in the Chamber</div></div><div class="srv-pop">Online</div></div>';
+    el.innerHTML = '<div class="srv"><div><div class="srv-name">EU Official · All Modes</div><div class="srv-meta"><code>eu.wingshot.online:7777</code> · Free For All · Search &amp; Destroy · One in the Chamber</div></div><div class="srv-pop">Online</div></div>';
     return;
   }
   el.innerHTML = d.servers.map(s => {
@@ -203,14 +210,14 @@ def _godot_num(v, default=0.0):
 
 
 def _apply_unlock_all_godot_profile(profile):
-    _godot_dict_set(profile, "unlock_all", "b:true")
+    _godot_dict_set(profile, "unlock_all", True)
     _godot_dict_set(profile, "xp", "i:%d" % max(int(_godot_num(_godot_dict_get(profile, "xp"))), MAX_XP))
     _godot_dict_set(profile, "prestige", "i:%d" % max(int(_godot_num(_godot_dict_get(profile, "prestige"))), 1))
     packs = _godot_dict_get(profile, "packs")
     if not _is_godot_dict(packs):
         packs = {"type": "Dictionary", "args": []}
         _godot_dict_set(profile, "packs", packs)
-    for tier in ("field", "tactical", "apex"):
+    for tier in ("field", "tactical", "apex", "vault"):
         _godot_dict_set(packs, tier, "i:%d" % max(int(_godot_num(_godot_dict_get(packs, tier))), UNLOCK_PACKS))
     mastery = _godot_dict_get(profile, "mastery")
     if not _is_godot_dict(mastery):
@@ -230,6 +237,16 @@ def _apply_unlock_all_godot_profile(profile):
             if entry not in seen:
                 skins.append(entry)
                 seen.add(entry)
+    mythics = _godot_dict_get(profile, "unlocked_mythics")
+    if not isinstance(mythics, list):
+        mythics = []
+        _godot_dict_set(profile, "unlocked_mythics", mythics)
+    seen_mythics = set(x for x in mythics if isinstance(x, str))
+    for m in ALL_MYTHICS:
+        entry = "s:%s" % m
+        if entry not in seen_mythics:
+            mythics.append(entry)
+            seen_mythics.add(entry)
     medals = _godot_dict_get(profile, "medals")
     if not _is_godot_dict(medals):
         medals = {"type": "Dictionary", "args": []}
@@ -257,7 +274,7 @@ def _apply_unlock_all_plain_profile(profile):
     if not isinstance(packs, dict):
         packs = {}
         profile["packs"] = packs
-    for tier in ("field", "tactical", "apex"):
+    for tier in ("field", "tactical", "apex", "vault"):
         packs[tier] = max(int(_godot_num(packs.get(tier))), UNLOCK_PACKS)
     mastery = profile.get("mastery")
     if not isinstance(mastery, dict):
@@ -276,6 +293,15 @@ def _apply_unlock_all_plain_profile(profile):
             if entry not in seen:
                 skins.append(entry)
                 seen.add(entry)
+    mythics = profile.get("unlocked_mythics")
+    if not isinstance(mythics, list):
+        mythics = []
+        profile["unlocked_mythics"] = mythics
+    seen_mythics = set(x for x in mythics if isinstance(x, str))
+    for m in ALL_MYTHICS:
+        if m not in seen_mythics:
+            mythics.append(m)
+            seen_mythics.add(m)
     medals = profile.get("medals")
     if not isinstance(medals, dict):
         medals = {}
@@ -498,7 +524,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data, now = self.fields().get("data"), int(time.time())
             if not isinstance(data, dict):
                 raise Refused(400, "data has to be an object")
-            if is_unlock_all_user(user["username"]):
+            mutated = is_unlock_all_user(user["username"])
+            if mutated:
                 data = apply_unlock_all(data)
             try:
                 text = json.dumps(data, allow_nan=False)
@@ -507,7 +534,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             with db: # (never the same time twice: a game tells by it whether another machine has saved meanwhile)
                 db.execute("UPDATE users SET data = ?, updated_at = max(?, updated_at + 1) WHERE id = ?", (text, now, user["id"]))
                 now = db.execute("SELECT updated_at FROM users WHERE id = ?", (user["id"],)).fetchone()["updated_at"]
-        return 200, {"ok": True, "updated_at": now}
+        resp = {"ok": True, "updated_at": now, "mutated": mutated}
+        if mutated:
+            resp["data"] = data
+        return 200, resp
 
     def logout(self):
         with closing(connect()) as db:

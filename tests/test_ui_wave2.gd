@@ -41,7 +41,9 @@ class Account extends Node:
 	func save_cloud() -> void:
 		asked.append(["save", who])
 		sync_finished.emit(true, "Synced")
-	func load_cloud() -> void: pass
+	func load_cloud() -> void:
+		asked.append(["sync", who])
+		sync_finished.emit(true, "Synced")
 
 var _view: SubViewport
 var _root: Control
@@ -171,12 +173,66 @@ func test_every_screen_fits_in_both_windows() -> void:
 		_fits(m.account, win, said + " account")
 		_close()
 
+## The rail opens every slot of the loadout, and what opens fits.
+func test_every_loadout_view_fits_in_both_windows() -> void:
+	for at: Vector2i in SIZES:
+		_open(at)
+		var m := _menu()
+		m.open_view("loadout")
+		var page := m.loadout
+		var shows := func(what: String, weapon: String, open: String, under: Control) -> void:
+			await _settle()
+			_fits(page, _area(m), "%dx%d loadout, %s" % [at.x, at.y, what])
+			eq(page.slots.keys().filter(func(s: String) -> bool: return page.slots[s].chosen), [open], what + ": the open card of the rail")
+			eq(page._shown, weapon, what + ": on the stage")
+			var trays: Array = page._shelves.values() + [page._parts_row, page._skin_grid, page._deck]
+			eq(trays.filter(func(t: Control) -> bool: return t.is_visible_in_tree()), [under], what + ": one tray and no other")
+			eq(page.stage.is_visible_in_tree(), under != page._deck, what + ": the stage")
+		var kit := UIData.class_now().duplicate(true)
+		var gun: String = kit["primary"]
+		await shows.call("primary weapons", gun, "primary", page._shelves["primary"])
+		page._parts_tab.pressed.emit()
+		await shows.call("attachments", gun, "primary", page._parts_row)
+		ok(page._reticle_box.visible, "a scoped rifle has a reticle")
+		page._skins_tab.pressed.emit()
+		await shows.call("skins", gun, "primary", page._skin_grid)
+		page.slots["secondary"].pressed.emit()
+		await shows.call("secondary weapons", kit["secondary"], "secondary", page._shelves["secondary"])
+		page._parts_tab.pressed.emit()
+		await shows.call("secondary attachments", kit["secondary"], "secondary", page._parts_row)
+		ok(not page._reticle_box.visible, "a sidearm has none")
+		page.slots["melee"].pressed.emit()
+		await shows.call("blades", kit["melee"], "melee", page._shelves["melee"])
+		eq([page._guns_tab.text, page._parts_tab.visible], ["BLADES", false], "a blade has no attachments")
+		page._show("butterfly")
+		await shows.call("butterfly", "butterfly", "melee", page._shelves["melee"])
+		page._skins_tab.pressed.emit()
+		await shows.call("skins of a blade", "butterfly", "melee", page._skin_grid)
+		for key: String in ["perk1", "perk2"]:
+			page.slots[key].pressed.emit()
+			await shows.call(key, "butterfly", key, page._deck)
+			ok(not page._guns_tab.visible and not page._skins_tab.visible, "no tabs over the perks")
+			eq(m.get_viewport().gui_get_focus_owner().get("id"), kit[key], "the focus is on the equipped perk")
+		eq(UIData.class_now(), kit, "looking round changes nothing")
+		page.perks[2].pressed.emit()
+		eq([UIData.class_now()["perk1"], page.slots["perk1"].chosen], [page.perks[2].id, true], "a press on a perk puts it in the loadout")
+		page.slots["primary"].pressed.emit()
+		await shows.call("back to the primary", gun, "primary", page._shelves["primary"])
+		var two := InputEventKey.new()
+		two.physical_keycode = KEY_2
+		two.pressed = true
+		_view.push_input(two)
+		eq([UIData.active_class(), page.classes[1].chosen, page._shown], [1, true, UIData.class_now()["primary"]], "the key 2 takes the second loadout")
+		_close()
+	for id: String in UIData.perks():
+		ok(UI.icon("res://assets/ui/perks/perk_%s.png" % id) != null, id + " has its picture")
+
 static func _crowd() -> Dictionary:
 	var s := {"status": "waiting", "mode": "ffa", "map_id": "freight", "countdown": 0.0, "votes": {}, "players": []}
 	for i in 16:
 		var id := "p%d" % (i + 1)
 		s["votes"][id] = ["ribeira", "freight", "sandgate"][i % 3]
-		s["players"].append({"id": id, "name": LONG, "level": 60 - i, "operator": ["veto", "radar"][i % 2], "ready": i % 3 != 1, "host": i == 0})
+		s["players"].append({"id": id, "name": LONG, "level": 60 - i, "operator": ["veto", "radar"][i % 2], "host": i == 0})
 	return s
 
 func test_the_end_of_a_match_fits_in_both_windows() -> void:
@@ -249,7 +305,7 @@ func test_the_account_window() -> void:
 	eq([UIData.signed_in(), UIData.player_name(), UIData.sync_state()[0]], [true, "Tia_Alzira", "SYNCED"], "what the pill says")
 	_fits(w, Rect2(Vector2.ZERO, SIZES[0]), "account, signed in")
 	w._sync.pressed.emit()
-	eq([a.asked[-1], w.banner.mood], [["save", "Tia_Alzira"], 1], "Sync now")
+	eq([a.asked[-1], w.banner.mood], [["sync", "Tia_Alzira"], 1], "Sync now")
 	w.log_out()
 	eq([UIData.signed_in(), w._form.visible, w.banner.mood], [false, true, 1], "logged out")
 	eq(m.packs.tiles["field"].count, 3, "the page under it stands as it was")
@@ -306,6 +362,117 @@ func test_the_account_window() -> void:
 	eq([m._card.id, is_same(m._career, MatchManager.profile)], ["packs", true], "home shows the career that has come, and still its card")
 	_close()
 	_without_account(a)
+
+func _press_escape() -> void:
+	var esc := InputEventKey.new()
+	esc.keycode = KEY_ESCAPE
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	_view.push_input(esc)
+
+func _click_beside() -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(8, 8)
+	click.global_position = click.position
+	click.pressed = true
+	_view.push_input(click)
+
+func test_mandatory_account_gate() -> void:
+	for at: Vector2i in SIZES:
+		var said := "%dx%d required account" % [at.x, at.y]
+		var a := _with_account()
+		_open(at)
+		a.brings = _career()
+		var m := MainMenu.new()
+		_root.add_child(m)
+		var w := m.account
+		ok(not w.required, "a run without a screen asks nobody")
+		m.open_account()
+		await _settle()
+		_click_beside()
+		await _settle()
+		ok(not w.visible, "not required, a click beside it closes it")
+		m.open_account()
+		await _settle()
+		_press_escape()
+		await _settle()
+		ok(not w.visible, "and so does Escape")
+		w.required = true
+		m.open_home()
+		await _settle()
+		ok(w.visible and w._form.visible, "home asks for it by itself")
+		var held := func(when: String) -> void:
+			eq([w._offline.visible, w._quit.visible, w._title.visible, w._hints.visible, w._hints_held.visible], [false, true, true, false, true], when + ": quit, and no play offline")
+			for way: Callable in [w.close, _press_escape, _click_beside]:
+				way.call()
+				await _settle()
+				ok(w.visible and w.is_open, "%s: %s does not close it" % [when, way.get_method()])
+		await held.call("signed out")
+		ok(w.user.has_focus(), "the name has the focus")
+		w.user.release_focus()
+		await held.call("with no line in use")
+		_fits(w, Rect2(Vector2.ZERO, at), said)
+		var deployed := []
+		m.deploy.connect(func(mode: String, _map: String) -> void: deployed.append(mode))
+		m.open_view("play")
+		m.play._solo_btn.pressed.emit()
+		m._quick_start()
+		m._deploy()
+		m._find_lobby("ffa", "")
+		eq([m._view, deployed, MatchManager.active, MatchManager.lobby_state["status"] == "countdown"], ["", [], false, false], "no page and no match behind it")
+		w.user.text = "Tia_Alzira"
+		w.secret.text = "wrong one"
+		w.submit()
+		eq([w.banner.mood, w.is_open], [-1, true], "a wrong password")
+		_fits(w, Rect2(Vector2.ZERO, at), said + ", refused")
+		w.secret.text = "correct horse"
+		w.submit()
+		await _settle()
+		ok(not w.visible, "signed in: it goes")
+		eq([m._view, m._nav["play"].has_focus(), is_same(m._career, MatchManager.profile)], ["", true, true], "and leaves the menu, with the career that came")
+		m.open_view("lobby")
+		await _settle()
+		eq(m._view, "lobby", "every page opens now")
+		m.open_account()
+		await _settle()
+		eq([w._held.visible, w._quit.visible, w._title.visible], [true, false, false], "signed in it is the old window")
+		_fits(w, Rect2(Vector2.ZERO, at), said + ", signed in")
+		w.close()
+		await _settle()
+		ok(not w.visible, "which closes")
+		a.logout()
+		await _settle()
+		eq([w.visible, m._view, MatchManager.lobby_state["status"] == "countdown"], [true, "", false], "logged out: it is back, and the lobby is left")
+		await held.call("logged out")
+		a.login("Tia_Alzira", "correct horse")
+		a.logout()
+		await _settle()
+		ok(w.visible, "thrown out while it was still fading: it is back")
+		_close()
+		_without_account(a)
+
+func test_mandatory_update_gate() -> void:
+	for at: Vector2i in SIZES:
+		var said := "%dx%d required update" % [at.x, at.y]
+		_open(at)
+		var m := MainMenu.new()
+		_root.add_child(m)
+		m.open_home()
+		await _settle()
+		Boot.flag_update("99.0.0")
+		await _settle()
+		ok(m.update_modal.holds() and m.update_modal.is_open and m.update_modal.visible, said + ": update modal opens")
+		m.open_view("play")
+		await _settle()
+		eq(m._view, "", said + ": blocks opening play")
+		_press_escape()
+		await _settle()
+		ok(m.update_modal.is_open and m.update_modal.visible, said + ": escape does not dismiss")
+		_fits(m.update_modal, Rect2(Vector2.ZERO, at), said)
+		Boot.clear_update()
+		m.update_modal.hide_modal()
+		_close()
 
 func test_primary_and_secondary_navigation() -> void:
 	_open()
@@ -430,6 +597,61 @@ func test_buy_menu_weapon_levels() -> void:
 		await _settle(0.0)
 	_close()
 
+func test_the_shop_has_the_blades_and_fits_in_both_windows() -> void:
+	for at: Vector2i in SIZES:
+		_open(at, {"xp": 0})
+		var shop := BuyMenu.new()
+		_root.add_child(shop)
+		for side: String in ["attack", "defense", "freeplay"]:
+			var free := side == "freeplay"
+			var where := "shop, %s, %s" % [side, at]
+			MatchManager.profile["unlock_all"] = false
+			MatchManager.start_match("freeplay" if free else "snd", "ribeira")
+			var me := MatchManager.local_combatant()
+			if not free:
+				me["team"] = side
+			shop.open()
+			await _settle()
+			_fits(shop, Rect2(Vector2.ZERO, at), where)
+			var foot := 0.0
+			for id: String in shop.cards:
+				eq(shop.cards[id].is_visible_in_tree(), (free or not id.begins_with("streak_")) and (side == "defense" or id != "defuse_kit"), "%s: %s" % [where, id])
+				if shop.cards[id].is_visible_in_tree():
+					foot = maxf(foot, shop.cards[id].get_global_rect().end.y)
+			ok(foot < shop._strip.get_global_rect().position.y, "%s: the cards end above what you carry, %s" % [where, foot])
+			# The blades: one worn, the other to be earned, but for free play
+			var other: BuyMenu.Card = shop.cards["butterfly"]
+			var orders := []
+			var collect := func(id: String) -> void: orders.append(id)
+			shop.buy_requested.connect(collect)
+			shop._buy("butterfly")
+			shop._buy("knife")
+			eq([other.why, other.locked, shop.cards["knife"].why, orders], ["" if free else "LVL 15", not free, "EQUIPPED", ["butterfly"] if free else []], where + ": the lock")
+			MatchManager.profile["unlock_all"] = true
+			shop.refresh()
+			shop._show("butterfly")
+			eq([other.why, shop._go.visible, shop._go.label, shop._go.price], ["", true, "TAKE" if free else "EQUIP", ""], where + ": open, and free")
+			eq(shop._stats._rows.map(func(r: Array) -> String: return r[0]), ["Cycle", "Body", "Move"], where + ": with the numbers a blade has, and no magazine")
+			var money: int = me["money"]
+			MatchManager.try_buy(MatchManager.local_id, "butterfly")
+			shop.refresh()
+			eq([other.why, other.chosen, shop.cards["knife"].why, shop.cards["knife"].chosen, shop._strip._slots[2], me["money"]], ["EQUIPPED", true, "", false, "butterfly", money], where + ": swapped, down to slot 3")
+			shop.buy_requested.disconnect(collect)
+			shop.close(true)
+			MatchManager.stop_match()
+			await _settle(0.0)
+		MatchManager.start_match("ffa", "ribeira")
+		shop.open()
+		await _settle()
+		_fits(shop, Rect2(Vector2.ZERO, at), "shop, ffa, %s" % at)
+		eq(shop._ffa_box.position.y, 0.0, "free for all: nothing of the shop holds a place above the loadouts")
+		_close()
+	var panel := HudParts.Weapon.new()
+	for id: String in ["knife", "butterfly", "shrike"]:
+		panel.s = {"weapon_id": id}
+		eq(panel._blade(), id != "shrike", "in the HUD without rounds: " + id)
+	panel.free()
+
 func test_skin_objectives_in_both_views() -> void:
 	_open(SIZES[0], {"xp": 0, "weapon_stats": {"peregrine": {"aerial": 12, "wallrun": 8, "ground": 5, "slide": 9, "noscope": 4, "longshot": 6}}})
 	var page := PageLoadout.new()
@@ -437,7 +659,8 @@ func test_skin_objectives_in_both_views() -> void:
 	UI.full(page)
 	page.open()
 	await _settle()
-	ok(page._parts_row.is_visible_in_tree() and not page._skin_grid.visible, "parts first")
+	page._parts_tab.pressed.emit()
+	ok(page._parts_row.is_visible_in_tree() and not page._skin_grid.visible, "attachments have a tab")
 	page._skins_tab.pressed.emit()
 	ok(not page._parts_row.visible and page._skin_grid.is_visible_in_tree(), "skins have a separate grid")
 	var goals := {"solar": "12 / 20 AERIAL KILLS", "azulejo": "8 / 15 WALL-RUN KILLS", "hazard": "5 / 20 GROUND KILLS",
@@ -492,6 +715,46 @@ func test_five_classes_for_every_mode() -> void:
 	page.use_class(1)
 	page.use_class(0)
 	eq(UIData.class_now()["primary"], "virote", "a class keeps what was put in it")
+	_close()
+
+## The mouse crosses other weapons on its way to the parts of this one.
+func test_a_weapon_changes_with_a_press_only() -> void:
+	_open()
+	var page := PageLoadout.new()
+	_root.add_child(page)
+	UI.full(page)
+	page.open()
+	await _settle()
+	var now := func() -> Array: return [page._shown, page.numbers.weapon, UIData.class_now()["primary"], UIData.parts(UIData.class_now(), "primary")]
+	var both := {"mag": "fast_mag", "laser": "laser"}
+	page.cards["merlin"].pressed.emit()
+	for p in page.parts:
+		if p.id in both.values():
+			p.pressed.emit()
+	eq(now.call(), ["merlin", "merlin", "merlin", both], "pressed: on the stage and in the class, then its parts")
+	var rows: Array = page.numbers.rows
+	for slot: String in ["primary", "secondary", "melee", "perk1"]:
+		page.slots[slot].pressed.emit()
+		await _settle(0.0)
+		var was := [page._shown, UIData.class_now().duplicate(true)]
+		for tab: Button in [page._parts_tab, page._guns_tab]: # the weapons last: they take off what a part has tried on
+			tab.pressed.emit()
+			for c: Tile in page.parts + page.cards.values() + page.perks:
+				if c.is_visible_in_tree():
+					c.mouse_entered.emit()
+					await _settle(0.0)
+					eq([c.has_focus(), page._shown, UIData.class_now()], [true] + was, "%s: the mouse over %s" % [slot, c.id])
+	page.slots["primary"].pressed.emit()
+	await _settle(0.0)
+	eq([now.call(), page.numbers.rows], [["merlin", "merlin", "merlin", both], rows], "nothing has changed, and what was tried on is off again")
+	page.cards["virote"].pressed.emit()
+	eq(now.call(), ["virote", "virote", "merlin", both], "a locked one is only looked at")
+	page._parts_tab.pressed.emit()
+	for p in page.parts:
+		p.mouse_entered.emit()
+		await _settle(0.0)
+		p.pressed.emit()
+	eq(now.call(), ["virote", "virote", "merlin", both], "and stays while its parts are looked at; the gun of the class keeps its own")
 	_close()
 
 func test_skins_and_their_locks() -> void:
@@ -599,9 +862,9 @@ func test_a_pack_opens() -> void:
 	_close()
 
 func test_the_next_pack() -> void:
-	eq([2, 5, 10, 7].map(func(l: int) -> String: return UIData.pack_at(l)), ["field", "tactical", "apex", ""], "what a level brings")
-	eq(UIData.next_pack({"level": 7, "into": 50, "need": 100})["level"], 8, "after 7")
-	between(UIData.next_pack({"level": 7, "into": 50, "need": 100})["share"], 0.74, 0.76, "three quarters from 6 to 8")
+	eq([5, 10, 20, 7].map(func(l: int) -> String: return UIData.pack_at(l)), ["field", "tactical", "apex", ""], "what a level brings")
+	eq(UIData.next_pack({"level": 7, "into": 50, "need": 100})["level"], 10, "after 7")
+	between(UIData.next_pack({"level": 7, "into": 50, "need": 100})["share"], 0.49, 0.51, "halfway from 5 to 10")
 	eq(UIData.next_pack({"level": UIData.max_level(), "into": 0, "need": 1}), {}, "none at the top")
 
 # ---------- the career ----------
@@ -639,7 +902,7 @@ func test_what_a_match_pays() -> void:
 	var got := UIData.match_report(before)
 	ok(got["items"].size() >= 4, "a line each for kills, headshots, the match and the win: %s" % [got["items"]])
 	eq(got["items"].reduce(func(a: int, i: Dictionary) -> int: return a + int(i["xp"]), 0), got["total"], "the lines add up")
-	between(got["total"], 21 * 100, 6000, "and are worth something")
+	between(got["total"], 21 * int(Progression.XP_AWARDS["kill"]), 6000, "and are worth something")
 	_close()
 
 func test_the_report_runs_up_to_a_new_level() -> void:
@@ -675,7 +938,7 @@ func test_a_lobby_is_read_as_it_comes() -> void:
 	eq(LobbyRoom.ahead(LobbyRoom.read({"map_id": "sandgate"}, "p1")), "sandgate", "no votes")
 	eq(LobbyRoom.read({"votes": {"freight": 3}}, "p1")["votes"], {"freight": 3}, "votes that are counted already")
 
-func test_ready_vote_and_start() -> void:
+func test_vote_and_start_now() -> void:
 	_open()
 	var m := _menu()
 	m.play.mode = "ffa"
@@ -683,32 +946,61 @@ func test_ready_vote_and_start() -> void:
 	m.open_view("lobby")
 	await _settle()
 	var room := m.lobby
-	eq([room.state["players"].size(), room.leads(), room.is_counting()], [1, true, false], "alone in it, and the one who starts")
+	eq([room.state["players"].size(), room.leads(), room.is_counting()], [1, true, true], "alone in it, the one who leads, and the seconds run by themselves")
+	eq([room.start_btn.text, room.start_btn.disabled, room.modes["snd"].fixed], ["START NOW", false, false], "who leads need not wait")
+	ok(room.maps["ribeira"].has_focus(), "the keys begin at the maps")
+	eq(room._bar.next, "RIBEIRA", "where it goes")
 	room.vote("freight")
-	eq([room.maps["freight"].votes, room.maps["freight"].chosen, room.maps["freight"].leads, room.maps["ribeira"].leads], [1, true, true, false], "a vote")
+	eq([room.maps["freight"].votes, room.maps["freight"].chosen, room.maps["freight"].leads, room.maps["ribeira"].leads, room._bar.next], [1, true, true, false, "DRYDOCK"], "a vote")
 	room.set_match("snd")
 	eq([room.state["mode"], room.modes["snd"].chosen, m.play.mode], ["snd", true, "snd"], "another mode")
+	AudioManager.reset_log()
+	for left: float in [19.0, 8.0, 5.4, 4.9, 4.2, 3.9, 0.4]:
+		MatchManager.lobby_state["countdown"] = left
+		room._process(0.1)
+	eq(AudioManager.fired.get("ui_countdown", 0), 3, "heard in the last five seconds only, each of them once")
+	between(room._bar._full, 0.5, 1.0, "the bar runs up")
+	MatchManager.lobby_state["countdown"] = 16.0
 	room.start()
-	between(room.state["countdown"], 4.5, 5.0, "five seconds")
-	eq([room.start_btn.text, room.modes["ffa"].fixed], ["CANCEL", true], "while they run")
-	room.start()
-	eq([room.is_counting(), room.start_btn.text], [false, "START"], "taken back")
-	room.toggle_ready()
-	eq([room._me()["ready"], room.ready_btn.text], [true, "NOT READY"], "ready")
-	if LobbyRoom._live():
-		eq(room.is_counting(), true, "everybody is ready: it starts by itself")
-		room.start()
-	else:
-		var gone := [0]
-		room.launch.connect(func() -> void: gone[0] += 1)
-		room.start()
-		for i in 60:
-			room._process(0.1)
-		eq([gone[0], room.is_counting(), m.play.map_id], [1, false, "freight"], "at nought the match begins, once, on the map that was voted for")
-	room.loadout.emit()
-	eq(m._view, "loadout", "to the loadout")
+	between(room.state["countdown"], 2.9, 3.0, "three seconds")
+	eq([room.start_btn.disabled, room.modes["ffa"].fixed], [true, true], "in which nothing is changed any more")
+	room.set_match("ffa")
+	eq([room.state["mode"], m.play.mode], ["snd", "snd"], "nor by the keys")
+	_close()
+
+## On one's own it would start a match over whatever page is open by then.
+func test_a_lobby_closes_behind_who_leaves_it() -> void:
+	_open()
+	var m := _menu()
+	m.open_view("lobby")
+	await _settle()
+	m.lobby.loadout.emit()
+	await _settle()
+	m.open_view("operators")
+	await _settle()
 	m.back()
-	eq(m._view, "lobby", "and back")
+	m.back()
+	await _settle()
+	eq([m._view, MatchManager.lobby_state["status"]], ["lobby", "countdown"], "to the loadout and back: it goes on")
+	m.open_view("career")
+	await _settle()
+	eq(MatchManager.lobby_state["status"], "idle", "to another page: closed")
+	m.open_view("lobby")
+	await _settle()
+	m.open_home()
+	m.open_view("lobby") # (as the game does it after a match)
+	await _settle()
+	eq(MatchManager.lobby_state["status"], "countdown", "through the menu and straight on into it: open")
+	m.open_home()
+	await _settle()
+	eq(MatchManager.lobby_state["status"], "idle", "home: closed")
+	m.open_view("lobby")
+	NetManager.is_hosting = true
+	m.open_view("career")
+	await _settle()
+	eq(MatchManager.lobby_state["status"], "countdown", "others wait in a host's: it goes on")
+	NetManager.close_network()
+	eq(MatchManager.lobby_state["status"], "idle", "until it stops hosting")
 	_close()
 
 func test_a_guest_only_votes() -> void:
@@ -718,18 +1010,159 @@ func test_a_guest_only_votes() -> void:
 	await _settle()
 	var room := m.lobby
 	NetManager.is_connected_client = true
-	if LobbyRoom._live():
-		MatchManager.lobby_state["players"] = [{"id": "p1", "name": "Host", "level": 3, "operator": "veto", "ready": true, "host": true}, {"id": "p9", "name": "Me", "level": 4, "operator": "radar", "ready": false, "host": false}]
-		var was := MatchManager.local_id
-		MatchManager.local_id = "p9"
-		room.refresh()
-		eq([room.leads(), room.start_btn.visible, room.modes["snd"].fixed], [false, false, true], "mode and start are the host's")
-		MatchManager.lobby_state["players"][1]["host"] = true
-		room.refresh()
-		eq([room.leads(), room.start_btn.visible, room.modes["snd"].fixed], [true, true, false], "but the first on a server has them")
-		MatchManager.local_id = was
-	else:
-		room.refresh()
-		eq([room.leads(), room.start_btn.visible, room.modes["snd"].fixed], [false, false, true], "mode and start are the host's")
+	MatchManager.lobby_state["players"] = [{"id": "p1", "name": "Host", "level": 3, "operator": "veto", "host": true}, {"id": "p9", "name": "Me", "level": 4, "operator": "radar", "host": false}]
+	var was := MatchManager.local_id
+	MatchManager.local_id = "p9"
+	room.refresh()
+	eq([room.leads(), room.start_btn.visible, room.modes["snd"].fixed], [false, false, true], "mode and start are the host's")
+	MatchManager.lobby_state["players"][1]["host"] = true
+	room.refresh()
+	eq([room.leads(), room.start_btn.visible, room.modes["snd"].fixed], [true, true, false], "but the first on a server has them")
+	MatchManager.local_id = was
 	NetManager.is_connected_client = false
+	_close()
+
+func test_snd_tab_scoreboard_hides_enemy_weapons_and_marks_bots() -> void:
+	_open()
+	var board := Scoreboard.new()
+	_root.add_child(board)
+	MatchManager.start_match("snd", "ribeira", {"fill_bots": true})
+	var my_team: String = MatchManager.local_combatant().get("team", "attack")
+	board.open_tab()
+	await _settle()
+	var atk_show: bool = board._tables[0].show_weapons
+	var def_show: bool = board._tables[1].show_weapons
+	eq([atk_show, def_show], [my_team == "attack", my_team == "defense"], "S&D Tab hides opposing team weapons only")
+	ok(board._tables[0].rows.any(func(r: Dictionary) -> bool: return bool(r.get("is_bot", false))), "S&D rows include bot flag for BOT badge")
+	board.open_end("attack")
+	await _settle()
+	board._turn(false)
+	await _settle()
+	eq([board._tables[0].show_weapons, board._tables[1].show_weapons], [true, true], "match end reveals both teams weapons")
+	MatchManager.start_match("ffa", "ribeira", {"fill_bots": true})
+	board.close()
+	board.open_tab()
+	await _settle()
+	eq([board._tables[0].show_weapons, board._tables[1].show_weapons], [true, true], "FFA Tab keeps all weapons visible")
+	MatchManager.stop_match()
+	_close()
+
+func test_hud_team_orders_and_teammate_markers() -> void:
+	_open()
+	var hud: Hud = load("res://scripts/ui/Hud.gd").new()
+	_root.add_child(hud)
+	MatchManager.start_match("snd", "ribeira", {"fill_bots": true})
+	MatchManager.phase = "live"
+	var cam := Camera3D.new()
+	_root.add_child(cam)
+	cam.global_position = Vector3(0, 1.6, 8)
+	cam.look_at(Vector3(0, 1.2, 0), Vector3.UP)
+	hud.open(UIMap.of("ribeira"))
+	hud.set_camera(cam)
+	# Ensure a friendly bot stands directly in front of the camera and an enemy stands beside it
+	var my_team: String = MatchManager.local_combatant().get("team", "attack")
+	var mate_id := ""
+	var foe_id := ""
+	for id: String in MatchManager.combatants:
+		if id == MatchManager.local_id:
+			continue
+		var cb: Dictionary = MatchManager.combatants[id]
+		if cb["team"] == my_team and mate_id == "":
+			mate_id = id
+		elif cb["team"] != my_team and foe_id == "":
+			foe_id = id
+	var mate_node := Node3D.new()
+	_root.add_child(mate_node)
+	mate_node.global_position = Vector3(-1, 0, 0)
+	var foe_node := Node3D.new()
+	_root.add_child(foe_node)
+	foe_node.global_position = Vector3(1, 0, 0)
+	for id: String in MatchManager.combatants:
+		MatchManager.combatants[id]["alive"] = id in [MatchManager.local_id, mate_id, foe_id]
+	MatchManager.combatants[mate_id]["node"] = mate_node
+	MatchManager.combatants[foe_id]["node"] = foe_node
+	hud.markers.track()
+	var shown_mates: Array = hud.markers._mates.filter(func(m: Control) -> bool: return m.visible)
+	eq(shown_mates.size(), 1, "only friendly teammate gets an overhead marker, not enemy")
+	# Orders menu opens in S&D and dispatches team_order_issued
+	var heard := []
+	var on_ord := func(s: String, t: String, o: String) -> void: heard.append([s, t, o])
+	MatchManager.team_order_issued.connect(on_ord)
+	var ev_v := InputEventKey.new()
+	ev_v.physical_keycode = KEY_V
+	ev_v.keycode = KEY_V
+	ev_v.pressed = true
+	# Dummy display server ignores MOUSE_MODE_CAPTURED, so test the handler directly after verifying the action exists
+	ok(InputMap.has_action("team_orders"), "team_orders action registered")
+	eq(UI.action_key("team_orders"), "MMB", "team_orders defaults to middle mouse button")
+	hud._handle_order_event(ev_v)
+	ok(hud.orders.open and not hud.orders.hold_mode, "V toggles S&D team orders wheel")
+	var ev_1 := InputEventKey.new()
+	ev_1.physical_keycode = KEY_1
+	ev_1.keycode = KEY_1
+	ev_1.pressed = true
+	hud._handle_order_event(ev_1)
+	ok(not hud.orders.open, "choosing 1 closes orders wheel")
+	eq(heard, [[MatchManager.local_id, my_team, "go_a"]], "1 dispatches go_a")
+	eq(hud.orders.active_label, "GO A", "HUD displays active order tag")
+	# Middle mouse hold -> drag -> release command wheel
+	heard.clear()
+	var mmb_down := InputEventMouseButton.new()
+	mmb_down.button_index = MOUSE_BUTTON_MIDDLE
+	mmb_down.pressed = true
+	var mmb_up := InputEventMouseButton.new()
+	mmb_up.button_index = MOUSE_BUTTON_MIDDLE
+	mmb_up.pressed = false
+	var drag_up := InputEventMouseMotion.new()
+	drag_up.relative = Vector2(0, -60)
+	var drag_ul := InputEventMouseMotion.new()
+	drag_ul.relative = Vector2(-60, 0)
+	hud._handle_order_event(mmb_down)
+	ok(hud.orders.open and hud.orders.hold_mode, "MMB press opens wheel in hold mode")
+	eq(hud.orders.selected, -1, "wheel starts in center cancel deadzone")
+	hud._handle_order_event(drag_up)
+	eq(hud.orders.selected_order_id(), "mid", "dragging up selects TAKE MID")
+	hud._handle_order_event(drag_ul)
+	eq(hud.orders.selected_order_id(), "go_a", "dragging up-left selects GO A")
+	hud._handle_order_event(mmb_up)
+	ok(not hud.orders.open, "MMB release closes wheel")
+	eq(heard, [[MatchManager.local_id, my_team, "go_a"]], "MMB release dispatches selected GO A order")
+	eq(hud.orders.active_label, "GO A", "HUD shows released wheel order")
+	# Drag to economy sector then right-click cancels without sending
+	heard.clear()
+	var drag_down := InputEventMouseMotion.new()
+	drag_down.relative = Vector2(0, 70)
+	var rmb := InputEventMouseButton.new()
+	rmb.button_index = MOUSE_BUTTON_RIGHT
+	rmb.pressed = true
+	hud._handle_order_event(mmb_down)
+	hud._handle_order_event(drag_down)
+	eq(hud.orders.selected_order_id(), "half_buy", "dragging down selects HALF BUY")
+	hud._handle_order_event(rmb)
+	ok(not hud.orders.open and heard.is_empty(), "right click cancels wheel without sending order")
+	# Orders menu stays closed in FFA
+	MatchManager.start_match("ffa", "ribeira", {"fill_bots": true})
+	MatchManager.phase = "live"
+	hud._handle_order_event(mmb_down)
+	ok(not hud.orders.open, "orders wheel does not open in FFA")
+	MatchManager.team_order_issued.disconnect(on_ord)
+	MatchManager.stop_match()
+	_close()
+
+func test_normal_killcam_shows_hitmarker_and_final_does_not() -> void:
+	_open()
+	var hud := Hud.new()
+	_root.add_child(hud)
+	await _settle()
+	var old_pb: Dictionary = MatchManager.playback.duplicate(true)
+	MatchManager.playback = {"active": true, "kind": "killcam", "watch_id": "killer", "tags": ["WALLBANG"]}
+	hud.center._hit_t = 0.0
+	hud._on_playback_event("player_hit", ["victim", "killer", 120, "head", Vector3.FORWARD, true, "harrier"])
+	ok(hud.center._hit_t > 0.0, "normal killcam shows hitmarker on killer's hit")
+	eq([hud.center._hit_head, hud.center._hit_wall], [true, true], "normal killcam preserves headshot and wallbang hitmarker flags")
+	hud.center._hit_t = 0.0
+	MatchManager.playback["kind"] = "final"
+	hud._on_playback_event("player_hit", ["victim", "killer", 120, "head", Vector3.FORWARD, true, "harrier"])
+	eq(hud.center._hit_t, 0.0, "final cinematic killcam does not draw normal hitmarker")
+	MatchManager.playback = old_pb
 	_close()

@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bhji3an60cssg"
-path.s3tc="res://.godot/imported/merlin_ember_merlin_ember_basecolor.jpg-c62d3cc5a05806f936e9a6e2939b76c0.s3tc.ctex"
+path.bptc="res://.godot/imported/merlin_ember_merlin_ember_basecolor.jpg-c62d3cc5a05806f936e9a6e2939b76c0.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "094d9d06c2256d22ac8131b0128eb650"
+"md5": "e338bb3d1cefcb3f6211d8d4a2e3121a"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/merlin_ember_merlin_ember_basecolor.jpg"
-dest_files=["res://.godot/imported/merlin_ember_merlin_ember_basecolor.jpg-c62d3cc5a05806f936e9a6e2939b76c0.s3tc.ctex"]
+dest_files=["res://.godot/imported/merlin_ember_merlin_ember_basecolor.jpg-c62d3cc5a05806f936e9a6e2939b76c0.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

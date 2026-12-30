@@ -1,42 +1,22 @@
 {
  "id": "merlin",
- "finish": "gilt",
- "source": "pilum-gilt.blend",
- "triangles": {
-  "body": 72382,
-  "part_bolt": 5218,
-  "part_mag": 1886,
-  "part_safety": 2126,
-  "part_trigger": 336
- },
- "triangles_total": 81948,
- "triangles_source": 137992,
+ "source": "weapons_v4a.py",
+ "bake_size": 2048,
+ "triangles_source": 93418,
  "checks": {
-  "culling_shows_px": 120
+  "max_normal_error": 3.0934810638427734e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.0765,
-   -0.0976,
-   -0.658
-  ],
-  [
-   0.037,
-   0.1489,
-   0.2907
-  ]
- ],
- "length_m": 0.9487,
  "anchors": {
   "grip": [
    0.0,
    -0.033,
-   -0.0
+   0.0
   ],
-  "support": [
+  "trigger": [
    0.0,
-   0.023,
-   -0.32
+   0.00705,
+   -0.084
   ],
   "muzzle": [
    0.0,
@@ -48,38 +28,39 @@
    0.06,
    -0.126
   ],
+  "support": [
+   0.0,
+   0.023,
+   -0.32
+  ],
   "eye": [
    0.0,
    0.12,
    0.079
   ],
-  "trigger": [
-   0.0,
-   0.00705,
-   -0.084
-  ],
   "mag": [
    0.0,
    0.021,
    -0.16819
+  ],
+  "laser": [
+   -0.0271,
+   0.066,
+   -0.445
   ]
  },
+ "atlas": {
+  "fill": 0.473561334541602,
+  "texels_per_unit": 1480.9988755844927
+ },
  "parts": {
-  "part_bolt": {
+  "part_trigger": {
    "pivot": [
     0.0,
-    0.059,
-    -0.043
+    0.019,
+    -0.068
    ],
-   "note": "Lift on -X, then translate on +X"
-  },
-  "part_mag": {
-   "pivot": [
-    0.0,
-    0.005,
-    -0.166
-   ],
-   "note": "Translate down on -Z"
+   "note": "Rotate -14 degrees about X to squeeze."
   },
   "part_safety": {
    "pivot": [
@@ -87,56 +68,88 @@
     0.03,
     -0.038
    ],
-   "note": "Rotate on Y"
+   "note": "Selector detent. Rotate about X."
   },
-  "part_trigger": {
+  "part_bolt": {
    "pivot": [
     0.0,
-    0.019,
-    -0.068
+    0.059,
+    -0.043
    ],
-   "note": "Rotate on -Y"
+   "note": "Lift 58 degrees about -Z, then draw +Z 70 mm along the open track."
+  },
+  "part_mag": {
+   "pivot": [
+    0.0,
+    0.005,
+    -0.166
+   ],
+   "note": "Withdraw down -Y, reseat +Y."
+  },
+  "part_barrel": {
+   "pivot": [
+    0.0,
+    0.059,
+    -0.214
+   ],
+   "note": "Recoil along +Z 0-10 mm; tube, vented sleeve and brake together."
   }
  },
  "wear": {
   "lo": [
-   -0.5900000333786011,
-   -0.07677491754293442,
-   -0.11700000613927841
+   -0.6580000519752502,
+   -0.08067549765110016,
+   -0.10960479080677032
   ],
   "hi": [
-   0.36000001430511475,
-   0.03700000047683716,
-   0.1299314945936203
+   0.290324330329895,
+   0.02897000126540661,
+   0.14965000748634338
   ],
   "spots": [
    [
-    0.02500000037252903,
+    -0.16819001734256744,
     0.0,
-    0.04000000283122063
+    0.021000001579523087
    ],
    [
-    -0.09800000488758087,
-    0.0,
-    -0.014000000432133675
-   ],
-   [
-    -0.058000002056360245,
+    -0.12600000202655792,
     0.024000000208616257,
-    0.04100000113248825
+    0.06000000238418579
    ],
    [
-    -0.10019000619649887,
+    -0.08400000631809235,
     0.0,
-    0.0020000003278255463
+    0.007050000596791506
    ]
   ]
  },
- "atlas": {
-  "fill": 0.4042358929281112,
-  "texels_per_unit": 1541.033260460245
+ "finish": "gilt",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 58882,
+  "part_trigger": 676,
+  "part_safety": 1812,
+  "part_bolt": 9066,
+  "part_mag": 7392,
+  "eyepiece_glass": 356,
+  "objective_glass": 356,
+  "part_barrel": 11856
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13996
+ "bounds": [
+  [
+   -0.080675,
+   -0.109605,
+   -0.658
+  ],
+  [
+   0.02897,
+   0.14965,
+   0.290324
+  ]
+ ],
+ "length_m": 0.948324,
+ "triangles_total": 90396,
+ "triangles_lod": 13952,
+ "triangles_far": 1716
 }

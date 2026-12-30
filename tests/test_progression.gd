@@ -4,12 +4,12 @@ extends "res://tests/kit.gd"
 func test_a_profile_is_made_whole() -> void:
 	var p := Progression.ensure({})
 	eq([p["xp"], p["prestige"], p["packs"], p["unlocked_skins"], p["last_match_xp"], p["weapon_skins"]],
-		[0, 0, {"field": 1, "tactical": 0, "apex": 0}, [], {}, {}], "an empty profile")
+		[0, 0, {"field": 1, "tactical": 0, "apex": 0, "vault": 0}, [], {}, {}], "an empty profile")
 	var old := {"kills": 40, "mastery": {"merlin": 12.0}, "xp": 5200.0, "prestige": 2.0, "packs": {"field": 0, "apex": -3}, "unlocked_skins": ["merlin:solar"], "weapon_skins": null}
 	var same := Progression.ensure(old)
 	ok(is_same(old, same), "the profile itself, not a copy")
 	eq([old["xp"], old["prestige"], old["packs"], old["unlocked_skins"], old["weapon_skins"], old["kills"]],
-		[5200, 2, {"field": 0, "apex": 0, "tactical": 0}, ["merlin:solar"], {}, 40], "an older one keeps what it has")
+		[5200, 2, {"field": 0, "apex": 0, "tactical": 0, "vault": 2}, ["merlin:solar"], {}, 40], "an older one keeps what it has, and gets the vaults of its two stars")
 	eq(Progression.ensure(old.duplicate(true)), old, "a second time changes nothing")
 	eq(Progression.level_info({})["level"], 1, "level 1 without a profile")
 	eq(Progression.level_info({"xp": "much", "prestige": null})["xp"], 0, "nonsense counts as nothing")
@@ -27,11 +27,11 @@ func test_levels() -> void:
 	eq(top["next_unlock"], {"level": 60, "id": "prestige", "name": "Prestige"}, "only prestige is left")
 	var some := Progression.level_info({"xp": 1000 + 1150 + 37})
 	eq([some["level"], some["into"], some["need"], some["tier"], some["title"]], [3, 37, 1300, 0, "Fledgling"], "in the middle of level 3")
-	eq(some["next_unlock"], {"level": 4, "id": "field", "name": "Field Pack"}, "the nearest thing")
+	eq(some["next_unlock"], {"level": 5, "id": "estalo", "name": "DB-45"}, "the nearest thing")
 	for t in 6:
 		eq(Progression.level_info(_at(t * 10 + 1))["title"], Progression.TITLES[t], "ten levels to a title")
 	eq(Progression.level_info(_at(14))["next_unlock"]["id"], "butterfly", "the Butterfly is next at 14")
-	eq(Progression.level_info(_at(14).merged({"prestige": 1}))["next_unlock"]["id"], "tactical", "not once it is open")
+	eq(Progression.level_info(_at(14).merged({"prestige": 1}))["next_unlock"]["id"], "field", "not once it is open")
 
 ## A profile that has just reached a level.
 func _at(level: int) -> Dictionary:
@@ -45,17 +45,17 @@ func test_packs_come_with_levels() -> void:
 	var r := Progression.award_xp(p, 999)
 	eq([r["level_before"], r["level_after"], r["packs_earned"], r["unlocks"]], [1, 1, [], []], "not there yet")
 	r = Progression.award_xp(p, 1, "test")
-	eq([r["level_before"], r["level_after"], r["packs_earned"], r["reason"]], [1, 2, ["field"], "test"], "level 2 brings a field pack")
-	eq(p["packs"]["field"], 2, "on top of the first one")
-	r = Progression.award_xp(p, int(_at(11)["xp"]) - 1000)
-	eq([r["level_before"], r["level_after"]], [2, 11], "many levels at once")
-	eq(r["packs_earned"], ["field", "tactical", "field", "field", "apex"], "each with its own pack, the best one where several fall together")
-	eq(r["unlocks"], ["acor", "estalo", "kestrel"], "levels 3, 5 and 8 open weapons")
-	eq(p["packs"], {"field": 5, "tactical": 1, "apex": 1}, "all of them kept")
+	eq([r["level_before"], r["level_after"], r["packs_earned"], r["reason"]], [1, 2, [], "test"], "level 2 brings no pack")
+	eq(p["packs"]["field"], 1, "keeps the starter field pack")
+	r = Progression.award_xp(p, int(_at(21)["xp"]) - 1000)
+	eq([r["level_before"], r["level_after"]], [2, 21], "many levels at once")
+	eq(r["packs_earned"], ["field", "tactical", "field", "apex"], "packs arrive at levels 5, 10, 15 and 20")
+	eq(r["unlocks"], ["acor", "estalo", "kestrel", "brecha", "butterfly", "harrier"], "levels 3, 5, 8, 12, 15 and 18 open weapons")
+	eq(p["packs"], {"field": 3, "tactical": 1, "apex": 1, "vault": 0}, "all of them kept")
 	r = Progression.award_xp(p, -500)
-	eq([r["amount"], p["xp"]], [0, _at(11)["xp"]], "XP is never taken")
-	r = Progression.award_xp(p, int(_at(16)["xp"]) - int(p["xp"]))
-	eq(r["unlocks"], ["brecha", "butterfly"], "levels 12 and 15 open Brecha and the Butterfly, once")
+	eq([r["amount"], p["xp"]], [0, _at(21)["xp"]], "XP is never taken")
+	r = Progression.award_xp(p, int(_at(29)["xp"]) - int(p["xp"]))
+	eq(r["unlocks"], ["fagulha", "virote"], "levels 22 and 28 open Fagulha and Virote, once")
 	eq(Progression.award_xp(p, 5000)["unlocks"], [], "and not again")
 
 func test_prestige() -> void:
@@ -65,19 +65,19 @@ func test_prestige() -> void:
 	Progression.award_xp(p, 9700)
 	var apex: int = p["packs"]["apex"]
 	ok(Progression.prestige_up(p), "at level 60")
-	eq([p["prestige"], p["xp"], p["packs"]["apex"], Progression.level_info(p)["level"]], [1, 0, apex + 1, 1], "a star, an apex pack, level 1 again")
+	eq([p["prestige"], p["xp"], p["packs"]["apex"], p["packs"]["vault"], Progression.level_info(p)["level"]], [1, 0, apex + 1, 1, 1], "a star, an apex pack, a vault, level 1 again")
 	ok(Progression.is_butterfly_unlocked(p), "the Butterfly is not taken back")
 	ok(Progression.is_weapon_unlocked(p, "virote"), "nor are weapons unlocked by level")
-	eq(Progression.award_xp(p, 1000)["packs_earned"], ["field"], "the levels bring packs again")
+	eq(Progression.award_xp(p, int(_at(5)["xp"]))["packs_earned"], ["field"], "the levels bring packs again at level 5")
 
 func test_a_match_pays() -> void:
 	var p := Progression.ensure({"mastery": {"merlin": 27.0, "shrike": 3.0}})
 	var r := Progression.award_match_xp(p, {"kill": 12, "headshot": 3, "noscope": 1, "medal": 2, "match_complete": 1, "match_win": true, "weapon_kills": {"merlin": 9.0, "shrike": 3.0}, "deaths": 7})
-	eq(r["total"], 1200 + 120 + 60 + 150 + 250 + 500, "the sum of it")
+	eq(r["total"], 540 + 60 + 35 + 50 + 200 + 350, "the sum of it")
 	eq(r["items"].map(func(i: Dictionary) -> Array: return [i["id"], i["count"], i["xp"]]),
-		[["kill", 12, 1200], ["headshot", 3, 120], ["noscope", 1, 60], ["medal", 2, 150], ["match_complete", 1, 250], ["match_win", 1, 500]], "line by line, without the empty ones")
-	eq([r["level_before"], r["level_after"], r["prestige_before"], r["prestige_after"], r["packs_earned"], p["xp"]], [1, 3, 0, 0, ["field"], 2280], "two levels up")
-	eq(r["unlocks"], ["acor", "merlin:fast_mag"], "level 3 opens Acor and the Pilum went from 18 to 27 kills")
+		[["kill", 12, 540], ["headshot", 3, 60], ["noscope", 1, 35], ["medal", 2, 50], ["match_complete", 1, 200], ["match_win", 1, 350]], "line by line, without the empty ones")
+	eq([r["level_before"], r["level_after"], r["prestige_before"], r["prestige_after"], r["packs_earned"], p["xp"]], [1, 2, 0, 0, [], 1235], "one level up, no pack at level 2")
+	eq(r["unlocks"], ["merlin:fast_mag"], "the Pilum went from 18 to 27 kills")
 	eq(p["last_match_xp"], r, "kept for the end screen")
 	r["items"].clear()
 	eq(p["last_match_xp"]["items"].size(), 6, "as a copy")
@@ -113,7 +113,7 @@ func test_weapon_unlock_levels() -> void:
 		ok(Progression.is_weapon_unlocked(p1, w), w + " open at level 1")
 	for w: String in ["acor", "estalo", "kestrel", "brecha", "butterfly", "harrier", "fagulha", "virote"]:
 		ok(not Progression.is_weapon_unlocked(p1, w), w + " locked at level 1")
-	eq(Progression.level_info(p1)["next_unlock"]["id"], "field", "level 2 pack comes before level 3 Acor")
+	eq(Progression.level_info(p1)["next_unlock"]["id"], "acor", "level 3 Acor is next at level 1")
 	eq(Progression.level_info(_at(2))["next_unlock"]["id"], "acor", "Acor is next at level 2")
 	for w: String in Progression.WEAPON_UNLOCK_LEVELS:
 		var req: int = Progression.weapon_unlock_level(w)

@@ -428,3 +428,23 @@ func test_killcam_never_gets_stuck_when_skipped_or_respawned() -> void:
 	UIPrefs.reduce_motion = keep_motion
 	mm.watched_id = ""
 	_done()
+
+func test_defuse_after_a_kill_still_shows_last_kill_replay() -> void:
+	_watch("snd", {}, [["att", "attack"], ["d1", "defense"]], "d1")
+	_place("att", Vector3(0, 0, 1))
+	_place("d1", Vector3(4.0, 0, 1))
+	mm.give_weapon("d1", "peregrine")
+	_press("att", {"interact": true})
+	_play(3.4)
+	_press("att", {})
+	_hurt("d1", "att")
+	_play(3.0)
+	_place("d1", Vector3(1.0, 0, 1))
+	_press("d1", {"interact": true})
+	_play(5.7)
+	_press("d1", {})
+	_play(15.0)
+	_in_order(KILL, "defuse after a kill")
+	eq([steps[0][2]["reason"], steps[0][2]["killer_id"], shows.size()], ["defuse", "d1", 1], "defuse still replays the round's last kill")
+	eq([shows[0][0], shows[0][1]], ["final", "d1"], "replayed as final killcam")
+	_done()

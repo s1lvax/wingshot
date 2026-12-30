@@ -16,3 +16,7 @@ __pycache__/
 # Accounts kept by a server run from here
 *.db
 *.db-*
+
+# Cloudflare Worker local deps and state
+tools/accounts/worker/node_modules/
+tools/accounts/worker/.wrangler/

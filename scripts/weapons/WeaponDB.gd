@@ -32,6 +32,7 @@ const SCOPE := {
 	"steady_sec": 0.5, "sway_from": 1.5, "sway_grow_sec": 2.5, "sway_deg": 0.4, "sway_hz": 0.45, "hard_move_mult": 0.88,
 	"breath_sec": 3.0, "breath_recover_sec": 2.0, "breath_out_sway_deg": 1.5,
 }
+const THERMAL := {"charge_sec": 2.2, "drain_move_sec": 0.85, "drain_unscope_sec": 0.25, "still_speed_max": 0.65, "active_from": 0.25}
 const STREAK_POINTS := {"kill": 100, "assist": 50, "plant": 100, "defuse": 100}
 const OVERDRIVE_SPEED_MULT := 1.2
 ## Throwables are utility only: no explosive. (The browser game had a frag; the owner removed it.)
@@ -42,7 +43,7 @@ const SMOKE_TIME_SEC := 15.0
 const STARTER_WEAPON := "shrike"
 const FFA_WEAPON := "peregrine" # Kairos (most expensive sniper)
 const FFA_PLAYERS := 15
-const FFA_KILLS_TO_WIN := 30
+const FFA_KILLS_TO_WIN := 40
 
 const ECONOMY := {
 	"starting_money": 800,
@@ -66,7 +67,7 @@ const ECONOMY := {
 const STREAKS := [
 	{"id": "kite", "name": "Kite", "score": 300, "duration": 6.0, "desc": "Recon kite: reveals enemies on radar"},
 	{"id": "stoop", "name": "Stoop", "score": 500, "duration": 10.0, "desc": "Overdrive: unlimited exo boost and +20% speed"},
-	{"id": "eyrie", "name": "Eyrie", "score": 800, "duration": 8.0, "desc": "Tactical vision: see enemies through walls"},
+	{"id": "emp", "name": "EMP", "score": 800, "duration": 30.0, "desc": "Electromagnetic pulse: disables enemy exo jetpacks for 30s"},
 ]
 
 const WEAPONS := {
@@ -192,7 +193,8 @@ const WEAPONS := {
 		"muzzle_speed": 600.0, # m/s; 0 = the shot lands at once
 		"sprint_out": 0.330, # s after a sprint before it can fire (0.16 + 0.10 x the view's weight)
 		"draw_block": 0.70,  # s after taking it out before it can fire: the length of its draw (ARMS)
-		"subtitle": "Heavy. Kills anywhere, through thick walls. Slow",
+		"subtitle": "Heavy. Kills anywhere, through thick walls. Thermal optic",
+		"thermal_scope": true,
 		"slot": "primary",
 		"category": "sniper",
 		"cost": 3300,
@@ -308,29 +310,29 @@ const WEAPONS := {
 		"muzzle_speed": 520.0, # m/s; 0 = the shot lands at once
 		"sprint_out": 0.24,
 		"draw_block": 0.52,
-		"subtitle": "One heavy slug. Stops anybody close, breaks through thin walls",
+		"subtitle": "Close-quarters heavy slug. One body shot up to 9 m, heavy pump",
 		"slot": "primary",
 		"category": "precision",
-		"cost": 2000,
+		"cost": 2200,
 		"kill_reward": 350,
-		"damage_head": 260,
-		"damage_body": 120,
-		"damage_leg": 75,
-		"wall_penetration": 0.40,
-		"hitbox_pad": 0.03,
-		"cycle_time": 0.78,
-		"ads_time": 0.22,
-		"mag_size": 5,
-		"reserve_max": 20,
-		"reload_time": 2.56,
-		"falloff": {"head": [35.0, 35.0, 115.0], "body": [15.0, 35.0, 55.0], "leg": [15.0, 35.0, 35.0]},
-		"reload_start": 0.45, "reload_shell": 0.44, "reload_end": 0.35,
+		"damage_head": 210,
+		"damage_body": 105,
+		"damage_leg": 65,
+		"wall_penetration": 0.22,
+		"hitbox_pad": 0.0,
+		"cycle_time": 0.96,
+		"ads_time": 0.29,
+		"mag_size": 4,
+		"reserve_max": 16,
+		"reload_time": 2.30,
+		"falloff": {"head": [18.0, 32.0, 85.0], "body": [8.0, 22.0, 42.0], "leg": [8.0, 22.0, 28.0]},
+		"reload_start": 0.45, "reload_shell": 0.46, "reload_end": 0.47,
 		"port_load": true, # an empty chamber is fed first, straight through the port
-		"range_m": 90.0,
-		"move_speed_mult": 0.96,
-		"hip_spread": 0.060,
-		"move_spread": 0.030,
-		"exo_spread": 0.040,
+		"range_m": 65.0,
+		"move_speed_mult": 0.93,
+		"hip_spread": 0.075,
+		"move_spread": 0.038,
+		"exo_spread": 0.052,
 		"recoil_pitch": 0.120,
 		"recoil_yaw": 0.020,
 		"ads_fov": 58.0,
@@ -340,7 +342,7 @@ const WEAPONS := {
 		"icon": "res://assets/icons/weapon-brecha.png",
 		"sfx_fire": "shot_brecha",
 		"sfx_reload": "brecha_shell",
-		"sfx_bolt": "brecha_pump", "bolt_at": 0.26,
+		"sfx_bolt": "brecha_pump", "bolt_at": 0.32,
 	},
 	"virote": {
 		"id": "virote",
@@ -534,22 +536,22 @@ func is_scoped(weapon_id: String) -> bool:
 # hip: where the grip sits in the view (metres from the eye: right, up, back); weight: 1 = Kairos, heavier is slower
 # and kicks harder; optic: what the scope picture looks like (see scripts/weapons/view/ScopeOverlay.gd)
 const VIEW := {
-	"shrike": {"fov": 54.0, "size": 1.18, "hip": Vector3(0.138, -0.148, -0.51), "hip_rot": Vector3(2.0, 8.5, -7.0), "weight": 0.55, "flash": 0.8},
-	"merlin": {"fov": 54.0, "hip": Vector3(0.156, -0.212, -0.545), "hip_rot": Vector3(1.6, 8.8, -9.0), "weight": 0.6, "bolt_travel": 0.07, "flash": 0.7,
+	"shrike": {"fov": 54.0, "size": 1.18, "hip": Vector3(0.138, -0.148, -0.51), "hip_rot": Vector3(0.5, 2.4, -1.8), "weight": 0.55, "flash": 0.8},
+	"merlin": {"fov": 54.0, "hip": Vector3(0.156, -0.212, -0.545), "hip_rot": Vector3(0.5, 2.2, -1.8), "weight": 0.6, "bolt_travel": 0.07, "flash": 0.7,
 		"optic": {"style": 3, "posts": 0.006, "dots": 3, "tint": Color(0.80, 0.92, 0.86), "ring": 0.90}},
-	"kestrel": {"fov": 54.0, "hip": Vector3(0.155, -0.200, -0.52), "hip_rot": Vector3(2.0, 8.0, -7.0), "weight": 0.8, "bolt_travel": 0.06, "flash": 0.9,
+	"kestrel": {"fov": 54.0, "hip": Vector3(0.155, -0.200, -0.52), "hip_rot": Vector3(0.6, 2.2, -1.8), "weight": 0.8, "bolt_travel": 0.06, "flash": 0.9,
 		"optic": {"style": 2, "posts": 0.007, "dots": 4, "tint": Color(0.84, 0.94, 0.98), "ring": 0.92}},
-	"harrier": {"fov": 54.0, "hip": Vector3(0.180, -0.225, -0.56), "hip_rot": Vector3(2.5, 9.0, -9.0), "weight": 1.8, "bolt_travel": 0.115, "flash": 2.2,
+	"harrier": {"fov": 54.0, "hip": Vector3(0.180, -0.225, -0.56), "hip_rot": Vector3(0.6, 2.4, -2.0), "weight": 1.8, "bolt_travel": 0.115, "flash": 2.2,
 		"optic": {"style": 1, "posts": 0.011, "dots": 5, "tint": Color(0.98, 0.90, 0.78), "ring": 0.84}},
-	"peregrine": {"fov": 54.0, "hip": Vector3(0.158, -0.205, -0.55), "hip_rot": Vector3(1.5, 8.0, -8.0), "weight": 1.0, "flash": 1.25,
+	"peregrine": {"fov": 54.0, "hip": Vector3(0.158, -0.205, -0.55), "hip_rot": Vector3(0.5, 2.2, -1.8), "weight": 1.0, "flash": 1.25,
 		"optic": {"style": 0, "posts": 0.009, "dots": 4, "tint": Color(0.88, 0.95, 1.0), "ring": 0.88}},
 	# the three other primaries
-	"acor": {"fov": 54.0, "hip": Vector3(0.156, -0.212, -0.545), "hip_rot": Vector3(1.6, 8.8, -9.0), "weight": 0.8, "flash": 0.8, "punch": 0.8, "ads_back": 0.06},
-	"brecha": {"fov": 54.0, "hip": Vector3(0.180, -0.225, -0.56), "hip_rot": Vector3(2.5, 9.0, -9.0), "weight": 1.4, "flash": 1.8, "punch": 1.7},
-	"virote": {"fov": 54.0, "hip": Vector3(0.155, -0.200, -0.52), "hip_rot": Vector3(2.0, 8.0, -7.0), "weight": 0.8, "flash": 0.0, "punch": 0.5, "ads_back": 0.06},
+	"acor": {"fov": 54.0, "hip": Vector3(0.156, -0.212, -0.545), "hip_rot": Vector3(0.5, 2.2, -1.8), "weight": 0.8, "flash": 0.8, "punch": 0.8, "ads_back": 0.06},
+	"brecha": {"fov": 54.0, "hip": Vector3(0.180, -0.225, -0.56), "hip_rot": Vector3(0.8, 2.5, -2.0), "weight": 1.4, "flash": 1.8, "punch": 1.7},
+	"virote": {"fov": 54.0, "hip": Vector3(0.155, -0.200, -0.52), "hip_rot": Vector3(0.6, 2.0, -1.5), "weight": 0.8, "flash": 0.0, "punch": 0.5, "ads_back": 0.06},
 	# the two other sidearms (lit: how much of the flash falls on weapon and hands; so short a barrel holds it close)
-	"estalo": {"fov": 54.0, "size": 1.0, "hip": Vector3(0.122, -0.134, -0.455), "hip_rot": Vector3(2.5, 8.5, -7.0), "weight": 0.5, "flash": 1.0, "lit": 0.45, "ads_back": -0.085, "bores": 0.017},
-	"fagulha": {"fov": 54.0, "size": 0.93, "hip": Vector3(0.126, -0.152, -0.465), "hip_rot": Vector3(2.0, 8.5, -7.0), "weight": 0.62, "flash": 0.45, "lit": 0.65, "ads_back": -0.070},
+	"estalo": {"fov": 54.0, "size": 1.0, "hip": Vector3(0.122, -0.134, -0.455), "hip_rot": Vector3(0.6, 2.4, -1.8), "weight": 0.5, "flash": 1.0, "lit": 0.45, "ads_back": -0.085, "bores": 0.017},
+	"fagulha": {"fov": 54.0, "size": 0.93, "hip": Vector3(0.126, -0.152, -0.465), "hip_rot": Vector3(0.5, 2.2, -1.5), "weight": 0.62, "flash": 0.45, "lit": 0.65, "ahead": 0.20, "ads_back": -0.070},
 	"knife": {"fov": 54.0, "hip": Vector3(0.085, -0.100, -0.390), "hip_rot": Vector3.ZERO, "weight": 0.35, "two_handed": true, "draw_sound": "swap_knife"},
 	"butterfly": _BUTTERFLY.VIEW,
 }

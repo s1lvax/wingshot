@@ -6,7 +6,7 @@ extends RefCounted
 const MAX_LEVEL := 60
 const XP_FIRST := 1000 # from level 1 to 2
 const XP_STEP := 150   # and so much more for each level after that
-const XP_AWARDS := {"kill": 100, "headshot": 40, "longshot": 60, "noscope": 60, "wallbang": 60, "medal": 75, "match_complete": 250, "match_win": 500}
+const XP_AWARDS := {"kill": 45, "headshot": 20, "longshot": 30, "noscope": 35, "wallbang": 35, "medal": 25, "match_complete": 200, "match_win": 350}
 const XP_NAMES := {"kill": "Kill", "headshot": "Headshot", "longshot": "Longshot", "noscope": "No-scope", "wallbang": "Wallbang", "medal": "Medal",
 	"match_complete": "Match complete", "match_win": "Victory"}
 const ATTACH_UNLOCKS := {"fast_mag": 25, "ext_mag": 50, "laser": 100}
@@ -18,21 +18,29 @@ const WEAPON_UNLOCK_LEVELS := {
 const BUTTERFLY_CAREER_LEVEL := 15
 const BUTTERFLY_FLYING_KILLS := 25
 const TITLES := ["Fledgling", "Talon", "Raptor", "Stoop", "Apex", "Wingshot"]
-const FIRST_PACKS := {"field": 1, "tactical": 0, "apex": 0} # what a new career starts with
+const FIRST_PACKS := {"field": 1, "tactical": 0, "apex": 0, "vault": 0} # what a new career starts with
 
-## Gives a new or an older profile what it lacks and puts right what is damaged. What was earned is never touched.
+## Gives a new or an older profile what it lacks and puts right what is damaged. What was earned is never touched. Every
+## prestige is worth one Prestige Vault: those not handed out yet, a new star's or an old career's, are given here.
 static func ensure(profile: Dictionary) -> Dictionary:
-	for k: String in ["xp", "prestige"]:
+	for k: String in ["xp", "prestige", "vault_claimed"]:
 		profile[k] = _count(profile.get(k))
 	if not profile.get("packs") is Dictionary:
 		profile["packs"] = FIRST_PACKS.duplicate()
 	for tier: String in FIRST_PACKS:
 		profile["packs"][tier] = _count(profile["packs"].get(tier))
-	if not profile.get("unlocked_skins") is Array:
-		profile["unlocked_skins"] = []
-	for k: String in ["last_match_xp", "weapon_skins", "weapon_stats"]:
+	if profile["prestige"] > profile["vault_claimed"]:
+		profile["packs"]["vault"] += profile["prestige"] - profile["vault_claimed"]
+		profile["vault_claimed"] = profile["prestige"]
+	for k: String in ["unlocked_skins", "unlocked_mythics"]:
+		if not profile.get(k) is Array:
+			profile[k] = []
+	for k: String in ["last_match_xp", "weapon_skins", "weapon_stats", "mythic_equipped"]:
 		if not profile.get(k) is Dictionary:
 			profile[k] = {}
+	for k: String in MythicCatalog.WORN:
+		if not profile["mythic_equipped"].get(k) is String:
+			profile["mythic_equipped"][k] = ""
 	profile["unlock_all"] = bool(profile.get("unlock_all", false)) if profile.get("unlock_all") is bool else false
 	return profile
 
@@ -77,9 +85,9 @@ static func _next_unlock(profile: Dictionary, level: int) -> Dictionary:
 
 ## The pack a level brings, "" for none.
 static func pack_at(level: int) -> String:
-	return "apex" if level % 10 == 0 else ("tactical" if level % 5 == 0 else ("field" if level % 2 == 0 else ""))
+	return "apex" if level % 20 == 0 else ("tactical" if level % 10 == 0 else ("field" if level % 5 == 0 else ""))
 
-## Back to level 1 with a star and an apex pack. Only from the top.
+## Back to level 1 with a star, an apex pack and a Prestige Vault. Only from the top.
 static func prestige_up(profile: Dictionary) -> bool:
 	ensure(profile)
 	if level_info(profile)["level"] < MAX_LEVEL:
@@ -87,6 +95,7 @@ static func prestige_up(profile: Dictionary) -> bool:
 	profile["prestige"] += 1
 	profile["xp"] = 0
 	profile["packs"]["apex"] += 1
+	ensure(profile) # (the vault of the new star)
 	return true
 
 ## Adds XP, and the pack of every level reached with it.

@@ -1,177 +1,195 @@
 {
  "id": "virote",
- "finish": "gilt",
- "source": "virote-gilt.blend",
- "triangles": {
-  "body": 45475,
-  "part_bolt_arrow": 2086,
-  "part_cam_l": 4326,
-  "part_cam_r": 4326,
-  "part_carriage": 1386,
-  "part_limb_l": 3886,
-  "part_limb_r": 3874,
-  "part_string_l": 60,
-  "part_string_r": 60,
-  "part_trigger": 340
- },
- "triangles_total": 65819,
- "triangles_source": 99480,
+ "source": "weapons_v3.py",
+ "bake_size": 2048,
+ "triangles_source": 78304,
  "checks": {
-  "culling_shows_px": 65
+  "max_normal_error": 5.644559860229492e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.2901,
-   -0.0933,
-   -0.5017
-  ],
-  [
-   0.2899,
-   0.1656,
-   0.2783
-  ]
- ],
- "length_m": 0.78,
  "anchors": {
-  "grip": [
-   0.0,
-   -0.033,
-   -0.0
-  ],
-  "support": [
-   0.0,
-   -0.00818,
-   -0.19402
-  ],
   "muzzle": [
    0.0,
-   0.08263,
-   -0.50171
+   0.083,
+   -0.502
   ],
   "eject": [
    0.0,
-   0.08263,
-   -0.05095
+   0.083,
+   -0.036
   ],
   "eye": [
    0.0,
-   0.15057,
-   0.10126
+   0.151,
+   0.101
   ],
-  "mag": [
+  "support": [
    0.0,
-   0.08263,
-   -0.16397
+   -0.046,
+   -0.205
+  ],
+  "grip": [
+   0.0,
+   -0.033,
+   0.0
   ],
   "trigger": [
    0.0,
-   0.00224,
-   -0.06657
+   0.002,
+   -0.066
+  ],
+  "mag": [
+   0.0,
+   -0.016,
+   -0.19
   ]
  },
+ "atlas": {
+  "fill": 0.48497836007814116,
+  "texels_per_unit": 1438.9098818864854
+ },
  "parts": {
-  "part_bolt_arrow": {
+  "part_trigger": {
    "pivot": [
     0.0,
-    0.08263,
-    -0.03658
+    0.02,
+    -0.064
    ],
-   "note": "Slide X 0 to -0.460 m then hide for projectile handoff"
+   "note": "Rotate -14 degrees about X to squeeze."
   },
-  "part_cam_l": {
+  "part_drum": {
    "pivot": [
-    -0.25281,
-    0.06107,
-    -0.27503
+    0.0,
+    -0.016,
+    -0.19
    ],
-   "note": "Rotate Z 0 to -138 deg with string release"
-  },
-  "part_cam_r": {
-   "pivot": [
-    0.25281,
-    0.06107,
-    -0.27503
-   ],
-   "note": "Rotate Z 0 to +138 deg with string release"
+   "note": "Index one pocket by rotating +45 degrees about Z. Shaft stays fixed."
   },
   "part_carriage": {
    "pivot": [
     0.0,
-    0.08263,
-    -0.03593
+    0.083,
+    -0.036
    ],
-   "note": "Slide X 0 to -0.245 m on release, return to cock"
+   "note": "Slide -Z 245 mm on release and +Z to cock. String ears at X \u00b18.5 mm."
+  },
+  "part_bolt_arrow": {
+   "pivot": [
+    0.0,
+    0.083,
+    -0.04
+   ],
+   "note": "Advance -Z on shot, hide at projectile handoff."
   },
   "part_limb_l": {
    "pivot": [
-    -0.05618,
-    0.06107,
-    -0.4207
+    -0.056,
+    0.065,
+    -0.421
    ],
-   "note": "Rotate Z 0 to +45 deg to fold, -5 deg release flex"
+   "note": "Hinge about Y. Release flex -5 degrees. Fold +45 degrees."
   },
-  "part_limb_r": {
+  "part_cam_l": {
    "pivot": [
-    0.05618,
-    0.06107,
-    -0.4207
+    -0.253,
+    0.083,
+    -0.275
    ],
-   "note": "Rotate Z 0 to -45 deg to fold, +5 deg release flex"
+   "note": "Child of limb_l. Spin -138 degrees about local Y on release. Pivot listed in weapon space.",
+   "parent": "part_limb_l"
   },
   "part_string_l": {
    "pivot": [
-    -0.25281,
-    0.06107,
-    -0.27503
+    -0.253,
+    0.083,
+    -0.275
    ],
-   "note": ""
+   "note": "Root-space cam centre to carriage ear. Use ViewmodelRig._pull_string for stretch and aim."
+  },
+  "part_limb_r": {
+   "pivot": [
+    0.056,
+    0.065,
+    -0.421
+   ],
+   "note": "Hinge about Y. Release flex +5 degrees. Fold -45 degrees."
+  },
+  "part_cam_r": {
+   "pivot": [
+    0.253,
+    0.083,
+    -0.275
+   ],
+   "note": "Child of limb_r. Spin +138 degrees about local Y on release. Pivot listed in weapon space.",
+   "parent": "part_limb_r"
   },
   "part_string_r": {
    "pivot": [
-    0.25281,
-    0.06107,
-    -0.27503
+    0.253,
+    0.083,
+    -0.275
    ],
-   "note": ""
-  },
-  "part_trigger": {
-   "pivot": [
-    0.0,
-    0.01599,
-    -0.06402
-   ],
-   "note": "Rotate Y 0 to -14 deg"
+   "note": "Root-space cam centre to carriage ear. Use ViewmodelRig._pull_string for stretch and aim."
   }
  },
  "wear": {
   "lo": [
-   -0.43768846429884434,
-   -0.29005027562379837,
-   -0.10932836681604385
+   -0.5020000450313091,
+   -0.289000004529953,
+   -0.10960479080677032
   ],
   "hi": [
-   0.3423115611076355,
-   0.29005027562379837,
-   0.14959800243377686
+   0.27822479605674744,
+   0.289000004529953,
+   0.1680000126361847
   ],
   "spots": [
    [
-    0.01306532695889473,
+    -0.1900000125169754,
     0.0,
-    0.06663316488265991
+    -0.01600000075995922
    ],
    [
-    -0.09994974732398987,
+    -0.036000002175569534,
     0.0,
-    0.06663316488265991
+    0.08300000429153442
+   ],
+   [
+    -0.06599999964237213,
+    0.0,
+    0.0020000000949949026
    ]
   ]
  },
- "atlas": {
-  "fill": 0.45309871408879476,
-  "texels_per_unit": 1755.3385021932547
+ "finish": "gilt",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 40768,
+  "part_trigger": 676,
+  "part_drum": 9800,
+  "part_carriage": 1684,
+  "part_bolt_arrow": 2396,
+  "part_cam_l": 4824,
+  "part_limb_l": 6508,
+  "part_string_l": 116,
+  "part_cam_r": 4824,
+  "part_limb_r": 6508,
+  "part_string_r": 116
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13991
+ "bounds": [
+  [
+   -0.289,
+   -0.109605,
+   -0.502
+  ],
+  [
+   0.289,
+   0.168,
+   0.278225
+  ]
+ ],
+ "length_m": 0.780225,
+ "triangles_total": 78220,
+ "triangles_lod": 13952,
+ "triangles_far": 1556
 }

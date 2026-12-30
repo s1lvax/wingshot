@@ -33,17 +33,23 @@ var finishes: Dictionary = {} # weapon id -> "carbon" (default), "gilt", "ember"
 var operator_attack: String = "veto" # who this player is on each side; the interface fills and keeps these (UIPrefs)
 var operator_defense: String = "radar"
 var reduce_motion: bool = false # no speed streaks, no widening view, no lean
+var static_cosmetics: bool = false # true: freeze animated Mythic skins, trails, kills, reticles and pack reveals
 var player_name: String = "Operator"
 var bot_difficulty: String = "easy" # "easy", "medium", "hard", "elite"
 
 func _ready() -> void:
 	# Q: the last thing held. 2: the sidearm. Made here so they exist before saved key bindings are read; rebindable like the rest.
-	for key: Array in [["quick_switch", KEY_Q], ["weapon_secondary", KEY_2]]:
+	for key: Array in [["quick_switch", KEY_Q], ["weapon_secondary", KEY_2], ["drop_bomb", KEY_G]]:
 		if not InputMap.has_action(key[0]):
 			InputMap.add_action(key[0])
 			var ev := InputEventKey.new()
 			ev.physical_keycode = key[1]
 			InputMap.action_add_event(key[0], ev)
+	if not InputMap.has_action("team_orders"):
+		InputMap.add_action("team_orders")
+		var mev := InputEventMouseButton.new()
+		mev.button_index = MOUSE_BUTTON_MIDDLE
+		InputMap.action_add_event("team_orders", mev)
 	if not InputMap.action_get_events("quick_switch").any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton):
 		var je := InputEventJoypadButton.new()
 		je.button_index = JOY_BUTTON_Y
@@ -52,7 +58,8 @@ func _ready() -> void:
 	apply_audio_volumes()
 	apply_video_settings()
 
-## What the others see of this player: the operator of each side, the finishes earned and put on, the level and the class.
+## What the others see of this player: the operator of each side, the finishes earned and put on, the Mythic trail, kill
+## effect and banner, the level and the class.
 func look() -> Dictionary:
 	var worn := {}
 	for id: String in WeaponDB.WEAPONS:
@@ -61,6 +68,9 @@ func look() -> Dictionary:
 			worn[id] = fin
 	var out := {"attack": operator_attack, "defense": operator_defense, "finishes": worn}
 	var p: Dictionary = MatchManager.profile
+	var mythic := MythicCatalog.worn(p)
+	if not mythic.is_empty():
+		out["mythic"] = mythic
 	if p.has("classes"):
 		out["level"] = Progression.level_info(p)["level"]
 		out["class"] = LoadoutDB.sanitize_class(LoadoutDB.get_active_class(p), p)

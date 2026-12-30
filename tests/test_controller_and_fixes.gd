@@ -68,6 +68,7 @@ func test_joypad_bindings_and_rebind_preservation() -> void:
 		ok(InputMap.has_action(action), "action exists: " + action)
 		var has_joy := InputMap.action_get_events(action).any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 		ok(has_joy, "action has joypad binding: " + action)
+	ok(InputMap.has_action("drop_bomb"), "action exists: drop_bomb")
 	var before_joy := InputMap.action_get_events("jump").filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 	var ev := InputEventKey.new()
 	ev.physical_keycode = KEY_K

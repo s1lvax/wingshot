@@ -31,6 +31,7 @@ var _wall_ok := false               # a wall was found beside the body this fram
 var _wall_p := Vector3.ZERO
 var _wall_n := Vector3.ZERO
 var wall: float = 0.0               ## wall-run: -1 wall on the left, 1 on the right, 0 none
+var bank: float = 0.0               ## how far the whole body is rolled for that, radians
 var combat: float = 0.0             ## 0..1 shoulders rounded into the weapon
 var still: float = 0.0              ## 0..1 standing still
 var clock: float = 0.0              ## this body's own time, for breathing and the small shifts of its weight
@@ -84,6 +85,7 @@ var _q: Array[Quaternion] = []      # what was written last
 var _own := Vector3.ZERO            # where this body holds the weapon, from where the reference body does, metres
 var _kept: bool = false
 var _roll: Array[float] = [0.0, 0.0]
+var level: float = 0.0              ## how far the head is tipped to the right to be level again, radians
 var _fold: float = 0.0              # how far the right shoulder is brought ahead, against the left
 
 # after cut(): how the upper body was turned against the clip's new place, and how much of that is left
@@ -226,6 +228,10 @@ static func _fades(x: Vector2, k: float, sec: float) -> Vector2:
 	var v := x.y + x.x * k
 	return Vector2(x.x + v * sec, x.y - v * k * sec) * exp(-k * sec)
 
+## The same way to somewhere: it leaves as fast as it goes and arrives at rest, at every frame rate.
+static func _eases(x: Vector2, to: float, k: float, sec: float) -> Vector2:
+	return _fades(Vector2(x.x - to, x.y), k, sec) + Vector2(to, 0)
+
 ## Call before a clip is moved to another place in its time: the body goes there from where it is now. A first step says
 ## which foot it stands on meanwhile (0 left, 1 right): that one stays where it is, the other one leaves at once.
 func cut(stands_on := -1, quick := 24.0) -> void:
@@ -281,7 +287,7 @@ const ROLLS := 0.97                 ## of its length a leg reaches before its fo
 const RISING := [[Vector3(0.10, -0.93, -0.05), 0.75, Vector3(0.11, -0.88, -0.17), 1.0], [Vector3(0.09, -0.56, 0.30), 0.15, Vector3(0.09, -0.84, -0.48), 1.2]]
 const TOP := [[Vector3(0.13, -0.70, 0.05), 0.35, Vector3(0.14, -0.66, -0.16), 0.8], [Vector3(0.10, -0.62, 0.33), 0.05, Vector3(0.11, -0.60, -0.40), 1.25]]
 const FALLING := [[Vector3(0.14, -0.86, 0.12), -0.05, Vector3(0.15, -0.82, -0.03), 0.3], [Vector3(0.11, -0.85, 0.36), -0.2, Vector3(0.12, -0.70, -0.20), 0.7]]
-const HOVER := [[Vector3(0.10, -0.82, -0.10), 0.7, Vector3(0.12, -0.74, -0.28), 1.0], [Vector3(0.10, -0.76, 0.02), 0.6, Vector3(0.12, -0.74, -0.40), 1.2]]
+const HOVER := [[Vector3(0.10, -0.70, -0.04), 0.75, Vector3(0.11, -0.65, -0.22), 1.05], [Vector3(0.10, -0.64, 0.08), 0.65, Vector3(0.11, -0.59, -0.32), 1.25]]
 const CLIMB := [[Vector3(0.13, -0.42, 0.34), 0.0, Vector3(0.11, -0.80, -0.20), 0.9], [Vector3(0.13, -0.42, 0.36), 0.0, Vector3(0.11, -0.74, -0.30), 1.0]]
 
 var _leg: PackedVector3Array = PackedVector3Array()   # reference offsets: hip joint, knee, ankle, ball of the foot; left, then right
@@ -645,7 +651,7 @@ func _feet(sk: Skeleton3D) -> void:
 const LAGS := 2.0 / 32.0
 const COMES_UP := 4.0
 func _toward(x: Vector2, to: float) -> Vector2:
-	return Vector2(to, 0) if snap else _fades(Vector2(x.x - to, x.y), 32.0, dt) + Vector2(to, 0)
+	return Vector2(to, 0) if snap else _eases(x, to, 32.0, dt)
 
 ## The ground there, as high or low as a step may be from the player's own.
 func _look_down(sk: Skeleton3D, at: Vector3) -> Dictionary:
@@ -812,7 +818,8 @@ const WAIST := 1.2                   ## radians the chest may be turned from the
 const HIPS_TIP := 0.40               ## radians the hips tip over work on the ground,
 const STOOP := 0.88                  ## the back bends from there on, and
 const DOWN := 0.95                   ## the eyes go down
-const CRANE := 0.3                   ## the neck goes ahead and over to the stock behind a sight
+const CRANE := 0.46                  ## the neck goes ahead and over to the stock behind a sight
+const LEVELS := 0.65                 ## how much of a bank the head takes back, and the sight before its eye with it
 const ARM_EASY := 0.93               ## of its length an arm reaches before the shoulder comes after it
 const SHOULDER_GIVES := 0.06         ## and how far that comes, metres
 
@@ -845,7 +852,8 @@ func _spine() -> void:
 		gb[k] = r * gb[k]
 	# the head stays level and on the target however the body moves under it, the cheek on the stock behind a sight, the
 	# eyes down on the hands while they work; the neck shares the way
-	var cheek: float = deg_to_rad(hold["aim"][1]) * ads
+	level = -LEVELS * bank * cos(twist)
+	var cheek: float = deg_to_rad(hold["aim"][1]) * ads + level
 	var look := (Basis(UP, twist + 0.22 * arms.glance) * Basis(Vector3(-1, 0, 0), lerpf(pitch * 0.92 - 0.5 * arms.glance, -DOWN, at_work)) * Basis(Vector3(0, 0, 1), cheek)).get_rotation_quaternion()
 	gb[NECK] = Basis(UP, twist) * Basis(Vector3(1, 0, 0), CRANE * ads) * Basis(Vector3(0, 0, 1), CRANE * ads) * Basis(UP, -twist) * Basis(gb[NECK].get_rotation_quaternion().slerp(look, 0.45))
 	gb[HEAD] = Basis(gb[HEAD].get_rotation_quaternion().slerp(look, 0.92))
@@ -858,7 +866,7 @@ func _spine() -> void:
 	_fold = 1.0 if snap and hold["kind"] == &"pistol" else move_toward(_fold, 1.0 if hold["kind"] == &"pistol" else 0.35, dt * 4.0)
 	if combat > 0.01:
 		gb[SH_L] = Basis(UP, -0.32 * combat) * Basis(Vector3(0, 0, 1), 0.07 * combat) * gb[SH_L]
-		gb[SH_R] = Basis(UP, 0.30 * combat * _fold) * Basis(Vector3(0, 0, 1), -0.07 * combat - (0.22 * ads if hold["kind"] == &"rifle" else 0.0)) * gb[SH_R]
+		gb[SH_R] = Basis(UP, 0.30 * combat * _fold) * Basis(Vector3(0, 0, 1), -0.07 * combat) * gb[SH_R]
 	for k in range(SPINE, UL_L):
 		gp[k] = gp[PARENT[k]] + gb[PARENT[k]] * _off[k]
 		rp[k] = rp[PARENT[k]] + gb[PARENT[k]] * _ref[k]
@@ -887,8 +895,12 @@ func _shoulder(s: int, wrist: Vector3) -> void:
 	var short := to.length() - (_ref[sh + 2].length() + _ref[sh + 3].length()) * ARM_EASY
 	if short <= 0.0:
 		return
+	_shrug(sh, to.normalized() * minf(short, SHOULDER_GIVES))
+
+## A collar bone turns until the shoulder on it has gone `by` (metres), as far as it can without getting longer.
+func _shrug(sh: int, by: Vector3) -> void:
 	var bone := rp[sh + 1] - rp[sh]
-	gb[sh] = Basis(Quaternion(bone.normalized(), (bone + to.normalized() * minf(short, SHOULDER_GIVES)).normalized())) * gb[sh]
+	gb[sh] = Basis(Quaternion(bone.normalized(), (bone + by).normalized())) * gb[sh]
 	rp[sh + 1] = rp[sh] + gb[sh] * _ref[sh + 1]
 	gp[sh + 1] = gp[sh] + gb[sh] * _off[sh + 1]
 

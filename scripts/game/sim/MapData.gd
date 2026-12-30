@@ -37,6 +37,8 @@ var attack_spawns: Array[Vector3] = []
 var defense_spawns: Array[Vector3] = []
 ## Each: {"id": String, "name": String, "min": Vector3, "max": Vector3, "center": Vector3}
 var bomb_sites: Array[Dictionary] = []
+## Lethal volumes test feet. They do not block shots or movement.
+var kill_zones: Array[AABB] = []
 
 # Waypoint graph
 var wp_id := PackedStringArray()
@@ -165,6 +167,9 @@ static func from_dict(data: Dictionary) -> MapData:
 		var i := m.n - 1
 		m.x0[i] = float(mn["x"]); m.y0[i] = float(mn["y"]); m.z0[i] = float(mn["z"])
 		m.x1[i] = float(mx["x"]); m.y1[i] = float(mx["y"]); m.z1[i] = float(mx["z"])
+	for zone: Dictionary in data.get("killZones", data.get("kill_zones", [])):
+		var lower := _v(zone["min"])
+		m.kill_zones.append(AABB(lower, _v(zone["max"]) - lower))
 	for s: Variant in data.get("attackSpawns", []):
 		m.attack_spawns.append(_v(s))
 	for s: Variant in data.get("defenseSpawns", []):
@@ -759,6 +764,12 @@ func step_ball(ball: Dictionary, dt: float, radius: float = BALL_RADIUS) -> floa
 	return hardest
 
 # ---- Places ----
+
+func in_kill_zone(feet: Vector3) -> bool:
+	for zone in kill_zones:
+		if zone.has_point(feet):
+			return true
+	return false
 
 ## The bomb site a pair of feet stands in ({} when none). Same slack as the browser game: 0.5 m below, 1.5 m above.
 func site_at(p: Vector3) -> Dictionary:

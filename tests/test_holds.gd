@@ -3,7 +3,7 @@ extends "res://tests/kit.gd"
 ## work the bolt and the magazine; and while weapons change hands no arm spins round inside a frame.
 
 const HOLDS := [["at rest", {}], ["up", {"up": true}], ["aimed", {"ads": 1.0}], ["aimed high", {"ads": 1.0, "aim_pitch": 0.6}],
-	["running", {"velocity": Vector3(0, 0, -4.9)}], ["crouched", {"stance": 1}]]
+	["running", {"velocity": Vector3(0, 0, -4.9)}], ["flat out", {"velocity": Vector3(0, 0, -6.85), "sprinting": true}], ["crouched", {"stance": 1}]]
 const OFF := 0.03           # metres a palm may be from what it holds, on the longest-armed and the shortest-armed body
 const SPIN := 62.0          # radians a second: half a turn inside one frame, even a slow one, is more
 
@@ -26,11 +26,11 @@ func test_both_hands_are_on_every_weapon() -> void:
 			var dt := minf(tree.root.get_process_delta_time(), 0.05)
 			t += dt
 			for av in bodies:
-				for key: String in ["ads", "aim_pitch", "velocity", "stance"]:
+				for key: String in ["ads", "aim_pitch", "velocity", "sprinting", "stance"]:
 					av.state.set(key, h[1].get(key, clean.get(key)))
 				if h[1].has("up"):
 					av._since_fire = 0.0
-				elif h[0] == "at rest" or h[0] == "running":
+				elif h[0] in ["at rest", "running", "flat out"]:
 					av._since_fire = 9.0
 				av.position += av.state.velocity * dt
 				av.apply(av.state)
@@ -40,7 +40,7 @@ func test_both_hands_are_on_every_weapon() -> void:
 			var what := "%s's %s, %s" % [av.skin, av.state.weapon_id, h[0]]
 			ok(off[av].x < OFF, "%s: a hand is %.1f cm from the weapon" % [what, off[av].x * 100.0])
 			ok(off[av].z < 3.0, "%s: a palm is turned %.0f degrees away from it" % [what, off[av].z])
-			if str(WeaponDB.WEAPONS[av.state.weapon_id]["slot"]) != "melee" and h[0] != "at rest" and h[0] != "running":
+			if str(WeaponDB.WEAPONS[av.state.weapon_id]["slot"]) != "melee" and h[0] not in ["at rest", "running", "flat out"]:
 				ok(off[av].y < (1.0 if av.state.ads > 0.0 else 12.0), "%s: the barrel is %.1f degrees off the aim" % [what, off[av].y])
 			worst = maxf(worst, off[av].x)
 		notes.append("%-11s a hand at most %.1f cm from its place" % [h[0], worst * 100.0])
@@ -62,6 +62,40 @@ func _off(av: Avatar) -> Vector3:
 		turned = maxf(turned, rad_to_deg(palm.angle_to(a._flat * Basis(a._hands[s].turn) * (p._rest_hand[s].transposed() * Vector3.DOWN))))
 	var aim := Basis(Vector3.UP, av.state.aim_yaw) * Basis(Vector3.RIGHT, av.state.aim_pitch) * Vector3.FORWARD
 	return Vector3(far, rad_to_deg((-a.gun.node.global_basis.z).angle_to(aim)), turned)
+
+## A runner's weapon goes with the steps, from side to side, up and down, ahead and back, the heavy one furthest; behind a
+## sight there is next to nothing of it.
+func test_a_weapon_goes_with_the_steps() -> void:
+	var world := _world()
+	var path := {}               # body -> [the least, the most] of where the trigger hand is from between the shoulders
+	for id: String in ["merlin", "harrier", "shrike", "virote"]:
+		for ads: float in [0.0, 1.0]:
+			var av := Avatar.create(world, id, "veto", "attack")
+			av.position.x = path.size() * 3.0
+			av.state.weapon_id = id
+			av.state.ads = ads
+			av.state.velocity = Vector3(0, 0, -4.9)
+			path[av] = [Vector3.INF, -Vector3.INF]
+	var t := 0.0
+	while t < 2.0:
+		var dt := minf(tree.root.get_process_delta_time(), 0.05)
+		t += dt
+		for av: Avatar in path:
+			av._since_fire = 9.0
+			av.position += av.state.velocity * dt
+			av.apply(av.state)
+			if t > 0.9:
+				path[av] = [path[av][0].min(av._arms.gun.mover.at), path[av][1].max(av._arms.gun.mover.at)]
+		await tree.process_frame
+	for av: Avatar in path:
+		var far: Vector3 = (path[av][1] - path[av][0]) * 1000.0
+		note("%s%s: %.0f mm from side to side, %.0f up and down, %.0f ahead and back" % [av.state.weapon_id, ", aimed" if av.state.ads > 0.0 else "", far.x, far.y, far.z])
+		if av.state.ads == 0.0:
+			ok(far.x > 35.0 and far.y > 55.0 and far.z > 32.0, "%s: it is carried like a tray: %s" % [av.state.weapon_id, str(far)])
+		else:
+			ok(maxf(far.x, maxf(far.y, far.z)) < 20.0, "%s: it swings about at the eye: %s" % [av.state.weapon_id, str(far)])
+	world.queue_free()
+	Engine.time_scale = 1.0
 
 ## The heavy cut: the arm goes back first, and the blade is furthest out when the match says it lands.
 func test_a_heavy_cut_lands_when_it_counts() -> void:

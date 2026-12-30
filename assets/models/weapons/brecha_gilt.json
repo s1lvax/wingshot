@@ -1,38 +1,22 @@
 {
  "id": "brecha",
- "finish": "gilt",
- "source": "brecha-gilt.blend",
- "triangles": {
-  "body": 45199,
-  "part_bolt": 1118,
-  "part_pump": 11530,
-  "part_safety": 584,
-  "part_shell_port": 176,
-  "part_trigger": 340
- },
- "triangles_total": 58947,
- "triangles_source": 97252,
+ "source": "weapons_v4b.py",
+ "bake_size": 2048,
+ "triangles_source": 98872,
  "checks": {
-  "culling_shows_px": 152
+  "max_normal_error": 5.882978439331055e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.028,
-   -0.0846,
-   -0.6996
-  ],
-  [
-   0.0298,
-   0.1303,
-   0.2604
-  ]
- ],
- "length_m": 0.96,
  "anchors": {
   "grip": [
    0.0,
    -0.033,
-   -0.0
+   0.0
+  ],
+  "trigger": [
+   0.0,
+   0.00868,
+   -0.06202
   ],
   "support": [
    0.0,
@@ -58,37 +42,28 @@
    0.0,
    0.02478,
    -0.16642
-  ],
-  "trigger": [
-   0.0,
-   0.00868,
-   -0.06202
   ]
  },
+ "atlas": {
+  "fill": 0.49579016558907807,
+  "texels_per_unit": 1532.9505865390029
+ },
  "parts": {
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.02324,
+    -0.05933
+   ],
+   "note": "Rotate -14 degrees about X to squeeze."
+  },
   "part_bolt": {
    "pivot": [
     0.0,
     0.07872,
     -0.17567
    ],
-   "note": "Slide X 0 to +0.086 m"
-  },
-  "part_pump": {
-   "pivot": [
-    0.0,
-    0.04019,
-    -0.41528
-   ],
-   "note": "Slide X 0 to +0.080 m"
-  },
-  "part_safety": {
-   "pivot": [
-    0.02157,
-    0.04636,
-    -0.21188
-   ],
-   "note": "Slide X 0 to +0.012 m"
+   "note": "Slides back .086 with the pump."
   },
   "part_shell_port": {
    "pivot": [
@@ -96,51 +71,78 @@
     0.02941,
     -0.12482
    ],
-   "note": "Rotate Y 0 to +22 deg into receiver"
+   "note": "Tips up 22 degrees as a round goes in."
   },
-  "part_trigger": {
+  "part_safety": {
+   "pivot": [
+    0.02157,
+    0.04636,
+    -0.21188
+   ],
+   "note": "Slides .012."
+  },
+  "part_pump": {
    "pivot": [
     0.0,
-    0.02324,
-    -0.05933
+    0.04019,
+    -0.41528
    ],
-   "note": "Rotate Y 0 to -14 deg"
+   "note": "Slides back .080 and home again."
   }
  },
  "wear": {
   "lo": [
-   -0.6402568817138672,
-   -0.027997303754091263,
-   -0.1081012487411499
+   -0.6995800733566284,
+   -0.04540000483393669,
+   -0.10960479080677032
   ],
   "hi": [
-   0.31974318623542786,
-   0.030048156157135963,
-   0.10709470510482788
+   0.25960636138916016,
+   0.02824000082910061,
+   0.13030001521110535
   ],
   "spots": [
    [
-    -0.11634029448032379,
+    -0.16642001271247864,
     0.0,
-    0.05547351762652397
+    0.024780001491308212
    ],
    [
-    -0.1155698299407959,
-    0.022343501448631287,
-    0.05547351762652397
+    -0.17489999532699585,
+    0.02234000153839588,
+    0.07872000336647034
    ],
    [
-    -0.10709470510482788,
+    -0.06202000379562378,
     0.0,
-    0.0015409310581162572
+    0.008680000901222229
    ]
   ]
  },
- "atlas": {
-  "fill": 0.5099339562023631,
-  "texels_per_unit": 1801.2146955624983
+ "finish": "gilt",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 79744,
+  "part_trigger": 676,
+  "part_bolt": 1704,
+  "part_shell_port": 2012,
+  "part_safety": 564,
+  "part_pump": 13616
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13993
+ "bounds": [
+  [
+   -0.0454,
+   -0.109605,
+   -0.69958
+  ],
+  [
+   0.02824,
+   0.1303,
+   0.259606
+  ]
+ ],
+ "length_m": 0.959186,
+ "triangles_total": 98316,
+ "triangles_lod": 13954,
+ "triangles_far": 1731
 }

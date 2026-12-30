@@ -10,6 +10,7 @@ The match itself is in `GAME-API.md`.
 | XP, levels, packs earned, unlocks | `scripts/game/Progression.gd` (`Progression`, static) |
 | attachments, perks, classes | `scripts/game/LoadoutDB.gd` (`LoadoutDB`, static) |
 | skins, packs, paint | `scripts/game/SkinCatalog.gd` (`SkinCatalog`, static), `shaders/weapon_skin.gdshader` |
+| Mythic trails, kill effects, reticles, banners | `scripts/game/MythicCatalog.gd` (`MythicCatalog`, static), see 3b |
 | classes in a match, lobby | `scripts/game/MatchManager.gd`, last two sections |
 | over the network | `scripts/net/NetManager.gd` |
 
@@ -28,8 +29,11 @@ takes away what was earned. New in wave 2:
 | --- | --- |
 | `xp` | int, XP since the last prestige |
 | `prestige` | int |
-| `packs` | `{"field": int, "tactical": int, "apex": int}`, unopened. A new career has one field pack. |
+| `packs` | `{"field": int, "tactical": int, "apex": int, "vault": int}`, unopened. A new career has one field pack. |
 | `unlocked_skins` | array of `"weapon:skin"`, for example `"merlin:solar"`. Pack skins only. |
+| `vault_claimed` | int, how many stars of prestige have paid their Prestige Vault. `ensure()` pays what is missing: `prestige - vault_claimed` |
+| `unlocked_mythics` | array of `"kind:id"`, for example `"skin:void"`, `"trail:solar_arc"`. Each is open for every weapon. |
+| `mythic_equipped` | `{"trail": id, "kill": id, "banner": id}`, `""` = none. A Mythic reticle is chosen for each rifle in `UIPrefs.reticles`. |
 | `weapon_skins` | `{weapon id: pack skin put on}`. The interface writes it. Missing or `""` = the mastery finish shows. |
 | `last_match_xp` | what `award_match_xp()` returned last, `{}` before the first match |
 | `classes` | array of five classes, see 4 |
@@ -61,7 +65,7 @@ Signal `MatchManager.profile_saved`: the profile was written on this machine.
 | `xp_for(level)` | int, XP from that level to the next |
 | `pack_at(level)` | the pack a level brings: every 10th `apex`, else every 5th `tactical`, else every 2nd `field`, else `""` |
 | `level_info(profile)` | see below |
-| `prestige_up(profile)` | bool. Only at level 60: `prestige` + 1, `xp` = 0, one apex pack |
+| `prestige_up(profile)` | bool. Only at level 60: `prestige` + 1, `xp` = 0, one Apex Pack and one Prestige Vault |
 | `award_xp(profile, amount, reason = "")` | `{amount, reason, level_before, level_after, packs_earned, unlocks}` |
 | `award_match_xp(profile, stats)` | see below; also kept in `profile["last_match_xp"]` |
 | `weapon_kills(profile, weapon)` | int, from `mastery` |
@@ -93,16 +97,17 @@ profile (tests, servers, `--autoplay`). Whoever leaves early gets nothing.
 
 ```
 SKINS[id] = {name, rarity, source: "mastery" | "pack", base_color, accent_color, metallic, roughness,
-             pattern_id: 0..9, emission_strength}
+             pattern_id: 0..14, emission_strength, universal: true (Mythic only)}
 ```
 Mastery: `carbon`, `gilt`, `ember`. Packs: `hazard`, `ivory` (common), `cobalt`, `relic` (rare), `obsidian`, `crimson` (epic),
-`azulejo`, `solar`, `aurora` (legendary). A skin belongs to one weapon.
+`azulejo`, `solar`, `aurora` (legendary). A skin belongs to one weapon, except the Mythic ones: `void`, `kintsugi`, `reactive`,
+`damascus`, `prismatic` are opened once for all twelve (`is_universal(skin)`).
 
 | constant | |
 | --- | --- |
-| `RARITY_COLORS` | `{common, rare, epic, legendary: Color}` |
-| `REFUNDS` | XP for one that is there already: 100, 250, 500, 1000 |
-| `PACK_TIERS[tier]` | `{name, desc, accent: Color, weights: {rarity: int}}`. Odds in %: field 70/24/5/1, tactical 40/42/14/4, apex 0/45/38/17 |
+| `RARITY_COLORS` | `{common, rare, epic, legendary, mythic: Color}` |
+| `REFUNDS` | XP for one that is there already: 100, 250, 500, 1000, 2500 |
+| `PACK_TIERS[tier]` | `{name, desc, accent: Color, weights: {rarity: int}}`. Weights: field 70/24/5/1, tactical 40/42/14/4, apex 0/89/76/32/3 (of 200: 1.5% Mythic an item), vault 0/0/15/55/30 |
 | `PACK_ITEMS` | 3 |
 
 | function | |
@@ -111,21 +116,46 @@ Mastery: `carbon`, `gilt`, `ember`. Packs: `hazard`, `ivory` (common), `cobalt`,
 | `worn(profile, weapon) -> String` | the pack skin that shows, `""` = the mastery finish does |
 | `is_pack_skin(skin) -> bool` | |
 | `open_pack(profile, tier, rng = null) -> Dictionary` | takes one pack and gives what was in it. Save afterwards. |
-| `apply_skin(root, skin)` | paints every mesh under `root`; `"carbon"` puts the original back |
+| `apply_skin(root, skin, glare = 0.3)` | paints every mesh under `root`; `"carbon"` puts the original back. `glare` 1 is for the interface's own stage, which bears more of a Mythic paint's light than a map |
+| `feed(root, kill_streak)` | how hot a Reactive Core burns; any other skin takes no notice. `ViewmodelRig` and `Avatar` do it |
+| `showcase(seconds) -> float` | the kills to `feed` where nobody is playing: it warms up and cools down every 15 s |
 
 ```
 open_pack -> {ok, tier, items: [3 of these], error: "" | "No packs" | "No such pack"}
-item       = {kind: "skin", id, name, rarity, weapon_id, color: Color, duplicate: bool, xp_refund: int}
+item       = {kind: "skin" | "trail" | "kill" | "reticle" | "banner", id, name, rarity, weapon_id, color: Color, duplicate: bool, xp_refund: int}
 ```
+`weapon_id` is `""` for a Mythic item: it is for all of them.
 The refund is paid already when the items are shown, and may have raised the level and brought another pack.
 
 `weapon_skin.gdshader` goes over the weapon's own maps (colour, normals, roughness, metal, shade, glow), so it adds no texture.
 It paints the bare metal; lettering, rubber, glass and what glows stay. Its uniforms are the skin's own numbers by name,
-and `unit`, the metres one unit of the pattern takes.
+and `unit`, the metres one unit of the pattern takes. The Mythic patterns (10 to 14) move with `motion_scale`, which `SkinCatalog`
+holds at 0 while `GameConfig.reduce_motion` is on.
 
 To the rest of the game a pack skin **is a finish**: `WeaponDB.local_finish(weapon)` returns it, a combatant's `finishes` holds
 it, `WeaponDB.get_world_model(weapon, finish)` comes painted. There is no `<weapon>_<skin>.glb`: `get_model_path` gives the
 Carbon file for it. Whoever loads that file directly calls `SkinCatalog.apply_skin(node, finish)`, as `ViewmodelRig` does.
+
+## 3b. Mythic items that are not paint
+
+`MythicCatalog.TRAILS`, `KILLS`, `RETICLES`, `BANNERS`: `{id: {name, color, hot, style}}`, by kind in `TABLES`.
+
+| function | |
+| --- | --- |
+| `all() -> Array[String]` | everything a Mythic draw can bring, as `"kind:id"`, the five skins among it |
+| `about(kind, id) -> Dictionary` | its entry, `{}` if there is none |
+| `owns(profile, kind, id) -> bool` | |
+| `equip(profile, kind, id) -> bool` | trail, kill or banner; `""` takes it off. Save afterwards. |
+| `worn(profile)`, `known(asked)` | `{trail, kill, banner}` without the empty ones: what the profile may wear; what another machine sent, if it exists |
+| `reticle(profile, asked) -> String` | the reticle a scope may show, `"mildot"` for a Mythic one that is not open |
+| `of(player id, kind) -> Dictionary` | the entry of what a player of the match has on |
+
+`GameConfig.look()`, a combatant and its row in the roster carry `mythic`: `{trail, kill, banner}`, only what is on. A host takes a
+guest's word for what is unlocked, as for the skins, and drops an id it does not know.
+
+Where they show: trails in `BulletCam` and in `FXManager.shot()` (everybody sees the colour, the shooter alone the wake), kill
+effects in `FXManager.kill_effect()`, reticles in `ScopeOverlay`, banners on `KillFrame`, in the line-up at the end (`Podium`) and
+on `PageCareer`.
 
 ---
 
@@ -193,14 +223,14 @@ A combatant (and its row in the roster, so everybody has it) carries what is **w
 | `skins` | `{weapon: pack skin}`, the part of `finishes` that comes out of packs |
 
 `_priv[id]` on the host: `loadout_class` (the class chosen), `class_due` (still to be put on), `specs` (the sums of `spec_of`, on a
-guest too), `level`, `lobby_ready`.
+guest too), `level`.
 
 When a class is put on, and what it gives:
 
 | mode | when | guns |
 | --- | --- | --- |
 | Search and Destroy | in the buy phase at once, else next round | still bought. The class's own gun comes with its attachments, another has none. |
-| Free for All | next life (in stage's preparation phase at once) | the class's rifle if it has a scope, else the Kairos. The sidearm follows `ffa_secondary` (stage). |
+| Free for All | next life (in stage's preparation phase at once) | both, whatever they are (`ffa_weapon`, `ffa_secondary`) |
 | One in the Chamber | next life | one bullet stays one bullet; Scavenger only heals |
 | Free play | at once | both |
 
@@ -214,25 +244,25 @@ was hit for 2 s, **for the attacker only**, until they die: `reveal_timers {id: 
 
 ## 5. Lobby
 
-`MatchManager.lobby_state`, the same on host and guests. Signal `MatchManager.lobby_changed(state)`: anything in it changed;
-during the countdown once a second (`countdown` itself runs smoothly).
+It starts by itself: nobody has to be ready. `MatchManager.lobby_state`, the same on host and guests. Signal
+`MatchManager.lobby_changed(state)`: anything in it changed; during the countdown once a second (`countdown` itself runs smoothly).
 
 ```
 {status: "idle" | "waiting" | "countdown" | "in_match",
  mode: "snd" | "ffa" | "oitc" | "freeplay", map_id, rotation: ["ribeira", "freight", "sandgate"],
  votes: {player id: map id}, countdown: seconds left,
- players: [{id, name, level, operator, ready: bool, host: bool}]}
+ players: [{id, name, level, operator, ready: true, host: bool}]}
 ```
+`waiting` is an open lobby with nobody in it (an empty server). `ready` only stays for older games.
 `operator` is the attack side's. `host` marks who may set and start: the hosting player, or on a server the first one in.
 
 | host or offline (`MatchManager`) | from any machine (`NetManager`) | |
 | --- | --- | --- |
 | `enter_lobby(mode = "", map = "")` | | opens it, also out of a running match: people stay, bots go. Called again while open it changes mode and map and keeps people, votes and countdown; the same map as last time is not set again, so a page may call it whenever it opens. |
-| `set_lobby_ready(id, ready)` | `send_lobby_ready(ready)` | |
+| `set_lobby_ready(id, ready)` | `send_lobby_ready(ready)` | does nothing any more, and does no harm |
 | `vote_lobby_map(id, map)` | `send_lobby_vote(map)` | a map of the rotation; `""` takes the vote back |
-| `set_lobby_config(mode, map)` | `send_lobby_config(mode, map)` | leader only, while `waiting`; `""` leaves one as it is |
-| `start_lobby_countdown(seconds = 5.0)` | `send_lobby_start()` | leader only; does not wait for the others |
-| `cancel_lobby_countdown()` | | |
+| `set_lobby_config(mode, map)` | `send_lobby_config(mode, map)` | leader only, until `LOBBY_FAST_SEC` are left; `""` leaves one as it is |
+| `start_lobby_countdown(seconds = LOBBY_FAST_SEC)` | `send_lobby_start()` | leader only; cuts the wait down to that, never makes it longer |
 | `lobby_map() -> String` | | what would be played now: most votes, a draw goes to `map_id` |
 | `next_rotation_map() -> String` | | the one after the map played last |
 | `receive_lobby_action(id, action, args)` | | what a guest asked: `"ready"` [bool], `"vote"` [map], `"config"` [mode, map], `"start"` []. Anything else is ignored. |
@@ -240,12 +270,12 @@ during the countdown once a second (`countdown` itself runs smoothly).
 
 `NetManager.send_lobby_...` works the same for a guest, a host and somebody offline: the interface needs only those.
 
-- Everybody ready starts five seconds. Somebody not ready any more, or a newcomer, stops them, unless the leader started
-  them. A player who hosts alone is not started by their own READY.
+- The first one in starts `LOBBY_AUTO_SEC` (20 s), also a player who hosts alone; when the last one leaves they stop.
 - At zero the host calls `start_match(mode, lobby_map())`. After the match the lobby opens again, `map_id` one further in the
-  rotation, votes and READY gone, everybody still connected.
+  rotation, votes gone, everybody still connected, and the seconds run again.
 - `start_match()` starts at once as ever. A lobby only opens through `enter_lobby()` or `--server --lobby`.
-- `stop_match()` closes it (`idle`).
+- `stop_match()` closes it (`idle`). So does whoever stops hosting, and, on a machine alone, leaving its page: it would
+  start a match over whatever is open by then.
 
 RPCs in `NetManager`: `_class(idx, class)` and `_lobby_action(action, args)` guest to host, `_lobby(state)` host to guests.
 **They change the numbering of the others, so this needs a new `config/version`**, or an older game joins and misunderstands.
@@ -258,7 +288,7 @@ RPCs in `NetManager`: `_class(idx, class)` and `_lobby_action(action, args)` gue
 
 | | |
 | --- | --- |
-| `server_url` | `https://wingshot-api.cesario.sh`, or `WINGSHOT_API_URL` |
+| `server_url` | `https://api.wingshot.online`, or `WINGSHOT_API_URL` |
 | signal `auth_changed(logged_in, username)` | only when it did change |
 | signal `sync_finished(ok, msg)` | one for every `register`, `login`, `save_cloud`, `load_cloud`, and for each sync of its own. `msg` is short enough to show. |
 | `register(name, password)`, `login(name, password)`, `logout()` | |
@@ -374,7 +404,6 @@ Still to be made to mean any blade: the comparisons with `"knife"` in `PlayerCon
 - The first class has Sleight and Tracker, so everybody reloads and draws faster than the numbers in `WeaponDB` from the start.
 - The Virote holds one bolt: Extended Mag does nothing for it, Fast Mag only helps.
 - With accounts, a game that does not know a key of the profile drops it when it uploads. Both machines need the new version.
-- `--server --difficulty` has no effect: `start_match` puts the machine's own setting in its place. It was so before.
 
 ## 9. Tests
 
@@ -384,6 +413,7 @@ bash tests/run.sh --only test_account.gd                the client against the r
 bash tests/run.sh --only test_progression.gd            XP, levels, packs, prestige, unlocks
 bash tests/run.sh --only test_loadouts_perks.gd         sums, locks, packs, paint, classes and perks in all modes
 bash tests/run.sh --only test_lobby.gd                  the lobby, the last one with two games over the network
+bash tests/run.sh --only test_mythic.gd                 the Mythic tier, the Prestige Vault, universal skins, trails, banners
 ```
 Tests share the user folder of whoever runs them. None of these writes the real career, settings or account, or calls the
 real server; keep it so.

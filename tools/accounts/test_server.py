@@ -199,11 +199,11 @@ class Accounts(unittest.TestCase):
                                    headers={"X-Server-Key": "wrong"})[0], 403)
         hdr = {"X-Server-Key": "secret-key"}
         for body in [
-            {"id": "eu-empty", "name": "Empty Room", "region": "EU", "address": "wingshot.cesario.sh", "port": 7778,
+            {"id": "eu-empty", "name": "Empty Room", "region": "EU", "address": "wingshot.online", "port": 7778,
              "mode": "snd", "map": "freight", "humans": 0, "bots": 0, "max_players": 10, "status": "waiting", "version": "0.2.0"},
-            {"id": "eu-full", "name": "Full Room", "region": "EU", "address": "wingshot.cesario.sh", "port": 7779,
+            {"id": "eu-full", "name": "Full Room", "region": "EU", "address": "wingshot.online", "port": 7779,
              "mode": "ffa", "map": "sandgate", "humans": 15, "bots": 0, "max_players": 15, "status": "live", "version": "0.2.0"},
-            {"id": "eu-pop", "name": "Populated FFA", "region": "EU", "address": "wingshot.cesario.sh", "port": 7777,
+            {"id": "eu-pop", "name": "Populated FFA", "region": "EU", "address": "wingshot.online", "port": 7777,
              "mode": "ffa", "map": "ribeira", "humans": 6, "bots": 4, "max_players": 15, "status": "live", "version": "0.2.0"},
         ]:
             self.assertEqual(self.call("POST", "servers/heartbeat", body, headers=hdr)[0], 200)
@@ -272,7 +272,7 @@ class Accounts(unittest.TestCase):
             prof = server._godot_dict_get(data, "profile")
             settings = server._godot_dict_get(data, "settings")
             self.assertEqual(server._godot_dict_get(settings, "player_name"), "s:RAVN")
-            self.assertEqual(server._godot_dict_get(prof, "unlock_all"), "b:true")
+            self.assertIs(server._godot_dict_get(prof, "unlock_all"), True)
             self.assertEqual(server._godot_dict_get(prof, "kills"), "i:318")
             self.assertEqual(server._godot_dict_get(prof, "longest_shot_m"), "f:40.5")
             self.assertEqual(server._godot_dict_get(prof, "xp"), "i:%d" % server.MAX_XP)
@@ -280,7 +280,7 @@ class Accounts(unittest.TestCase):
             self.assertEqual(server._godot_dict_get(server._godot_dict_get(prof, "weapon_skins"), "acor"), "s:ivory")
             self.assertEqual(len(server._godot_dict_get(prof, "classes")), 1)
             packs = server._godot_dict_get(prof, "packs")
-            for tier in ("field", "tactical", "apex"):
+            for tier in ("field", "tactical", "apex", "vault"):
                 self.assertGreaterEqual(int(server._godot_num(server._godot_dict_get(packs, tier))), server.UNLOCK_PACKS)
             mastery = server._godot_dict_get(prof, "mastery")
             for w in server.ALL_WEAPONS:
@@ -289,6 +289,11 @@ class Accounts(unittest.TestCase):
             skins = server._godot_dict_get(prof, "unlocked_skins")
             self.assertEqual(len(skins), 108)
             self.assertEqual(len(set(skins)), 108)
+            mythics = server._godot_dict_get(prof, "unlocked_mythics")
+            self.assertEqual(len(mythics), 18)
+            self.assertEqual(len(set(mythics)), 18)
+            for m in server.ALL_MYTHICS:
+                self.assertIn("s:%s" % m, mythics)
             medals = server._godot_dict_get(prof, "medals")
             for m in server.ALL_MEDALS:
                 self.assertGreaterEqual(int(server._godot_num(server._godot_dict_get(medals, m))), 100)

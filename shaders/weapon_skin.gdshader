@@ -19,16 +19,24 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.5;
 uniform int pattern_id = 0;
 uniform float emission_strength = 0.0;
 uniform float unit = 0.16; // metres to one unit of the pattern
+uniform float motion_scale : hint_range(0.0, 1.0) = 1.0; // 0: the Mythic patterns, 10 to 14, stand still
+uniform float killstreak = 0.0; // Reactive Core: how many its owner has killed in this life
+uniform vec3 heart = vec3(0.0); // Dark Matter: where in the weapon it has its hole, in metres
+uniform float glare : hint_range(0.0, 1.0) = 0.3; // Mythic paint: how much broad light it gives (mythic_paint.gdshaderinc)
 instance uniform vec3 part_at = vec3(0.0); // where the part sits in the weapon
 
 const float GREY = 0.045; // how bright the Carbon steel is in the middle
 
 varying vec3 at;
 varying vec3 facing;
+varying vec3 side;
+varying vec3 to_eye; // from the place to the camera, in the space of the part
 
 void vertex() {
 	at = (VERTEX + part_at) / unit;
 	facing = abs(NORMAL);
+	side = NORMAL;
+	to_eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz - VERTEX;
 }
 
 vec3 hash(vec3 p) {
@@ -69,6 +77,8 @@ float over(float v, float edge) {
 	float w = max(fwidth(v), 0.002);
 	return smoothstep(edge - w, edge + w, v);
 }
+
+#include "res://shaders/mythic_paint.gdshaderinc"
 
 void fragment() {
 	vec3 raw = texture(albedo_map, UV).rgb;
@@ -139,18 +149,77 @@ void fragment() {
 		col = mix(mix(base_color * 0.4, vec3(0.10, 0.02, 0.17), 0.5 + 0.5 * sin(w * 4.0)), mix(accent_color, hue, 0.65), clamp(band, 0.0, 1.0));
 		glow = band * band;
 	}
-	col = mix(col, accent_color, mark);
 
-	float bare = smoothstep(0.16, 0.34, light) * (1.0 - mark); // steel shows on the edges the original has worn
-	bare = max(bare, over(noise(p * 9.0) * 0.55 + noise(p * 31.0) * 0.45, 0.86 - chips - 0.10 * roughness));
+	// ---------- Mythic: they move, they give light of their own, and nothing has worn them yet
+	bool mythic = pattern_id >= 10;
+	vec3 shine = vec3(0.0); // the light a pattern gives
+	vec3 marks = accent_color;
+	float metals = metallic;
+	float relief = own.z;
+	float mirror = 0.5;
+	float hollow = 0.0; // 1 in the hole of Dark Matter
+	if (mythic) {
+		float t = TIME * motion_scale + 40.0; // (a still one shows this moment)
+		float px = max(max(length(dFdx(p)), length(dFdy(p))), 0.0001);
+		vec3 into = -normalize(to_eye);
+		vec3 n = normalize(side);
+		vec3 lean = vec3(0.0); // in the space of the view
+		mat3 seen = mat3(VIEW_MATRIX) * MODEL_NORMAL_MATRIX;
+		Paint m;
+		if (pattern_id == 10) { // a sky inside black glass, and light along its edges
+			vec3 aura = mix(vec3(0.16, 0.04, 1.0), vec3(1.0, 0.05, 0.50), 0.5 + 0.5 * sin(p.z * 1.4 + p.y * 2.0 - t * 0.55));
+			float round = smoothstep(1.0, 9.0, length(fwidth(n)) / px); // (a flat side seen at a slant is no edge)
+			const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+			float wide = float(textureSize(albedo_map, 0).x);
+			float seen_by = max(max(length(dFdx(UV)), length(dFdy(UV))) * 2.8, 1.0 / 256.0); // (never as fine as the marks of the grinding)
+			float here = dot(textureLod(albedo_map, UV, log2(wide * seen_by)).rgb, LUMA);
+			float about = dot(textureLod(albedo_map, UV, log2(wide / 64.0)).rgb, LUMA);
+			float edge = smoothstep(0.05, 0.27, here - about * 0.85) * (1.0 - mark); // brighter than what is round it: not all of a blade
+			vec3 sky = dark_matter(p, into, px, t, heart / unit, 0.15, glare, hollow);
+			m = Paint(base_color * 0.5, sky + aura * (pow(turn, 3.0) * round * 1.6 + pow(turn, 8.0) * 0.5 + edge * 0.35) * mix(0.55, 1.0, glare) * (1.0 - hollow), vec3(0.0), 0.0, roughness);
+			mirror = 0.10 * (1.0 - hollow); // the sky over the map would drown the one in it
+		} else if (pattern_id == 11) {
+			m = kintsugi(p, n, px, t, base_color, accent_color, glare);
+			shade = mix(smoothstep(0.05, 0.65, shade), shade, 0.35); // the glaze lies smooth over the marks of the tools
+			relief *= 0.4;
+		} else if (pattern_id == 12) {
+			m = reactive(p, n, px, t, base_color, killstreak, glare);
+			marks = heat(killstreak);
+			m.shine += marks * mark * (0.35 + 0.08 * min(killstreak, 10.0));
+		} else if (pattern_id == 13) {
+			float h;
+			m = damascus(p, px, turn, t, base_color, accent_color, glare, h);
+			vec3 dx = dFdx(VERTEX); // the way up the layers, from how they lie on the screen
+			vec3 dy = dFdy(VERTEX);
+			vec3 up = (dFdx(h) * cross(dy, NORMAL) + dFdy(h) * cross(NORMAL, dx)) * sign(dot(dx, cross(dy, NORMAL)));
+			lean = up / max(length(up), 0.000001) * m.tilt.x;
+			m.tilt = vec3(0.0);
+		} else {
+			m = prismatic(p, into, px, turn, t, base_color, glare);
+		}
+		lean += seen * m.tilt;
+		NORMAL = normalize(NORMAL + lean - NORMAL * dot(lean, NORMAL));
+		col = m.col;
+		shine = m.shine;
+		metals = m.metal;
+		gloss = m.gloss;
+	}
+	col = mix(col, marks, mark);
+
+	float bare = mythic ? 0.0 : smoothstep(0.16, 0.34, light) * (1.0 - mark); // steel shows on the edges the original has worn
+	if (!mythic) {
+		bare = max(bare, over(noise(p * 9.0) * 0.55 + noise(p * 31.0) * 0.45, 0.86 - chips - 0.10 * roughness));
+	}
 	float cloth = 1.0 - smoothstep(0.12, 0.30, metal);
-	float stay = max(cloth, bare * 0.9);
+	float stay = max(cloth, bare * 0.9) * (1.0 - hollow);
+	shine *= emission_strength * (1.0 - stay) * mix(0.30, 1.0, smoothstep(0.30, 0.85, shade)); // creases stay dark: the weapon keeps its shape
 
-	ALBEDO = mix(col * shade, raw, stay);
-	METALLIC = mix(metallic, metal, stay);
+	ALBEDO = mix(col * shade, raw, stay) * (1.0 - hollow); // (nor do the letters of the original come out of it)
+	METALLIC = mix(metals, metal, stay);
+	SPECULAR = mix(mirror, 0.5, stay);
 	ROUGHNESS = clamp(mix(gloss + (rough - 0.5) * 0.5, rough, stay), 0.06, 1.0);
 	NORMAL_MAP = texture(normal_map, UV).rgb;
-	NORMAL_MAP_DEPTH = own.z;
+	NORMAL_MAP_DEPTH = relief;
 	AO = texture(ao_map, UV).r;
-	EMISSION = texture(glow_map, UV).rgb * own.w + accent_color * glow * (1.0 - stay) * emission_strength * 0.5;
+	EMISSION = texture(glow_map, UV).rgb * own.w * (1.0 - hollow) + accent_color * glow * (1.0 - stay) * emission_strength * 0.5 + shine;
 }

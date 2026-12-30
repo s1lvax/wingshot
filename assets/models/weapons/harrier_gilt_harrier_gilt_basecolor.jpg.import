@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cjm01s7clmum3"
-path.s3tc="res://.godot/imported/harrier_gilt_harrier_gilt_basecolor.jpg-8f13284e3abd8759c3fb057c1f0d8758.s3tc.ctex"
+path.bptc="res://.godot/imported/harrier_gilt_harrier_gilt_basecolor.jpg-8f13284e3abd8759c3fb057c1f0d8758.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "4160aebe000c4cf66b3c81e2fe132165"
+"md5": "e74abb7210b9124f85f873a5def20149"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/harrier_gilt_harrier_gilt_basecolor.jpg"
-dest_files=["res://.godot/imported/harrier_gilt_harrier_gilt_basecolor.jpg-8f13284e3abd8759c3fb057c1f0d8758.s3tc.ctex"]
+dest_files=["res://.godot/imported/harrier_gilt_harrier_gilt_basecolor.jpg-8f13284e3abd8759c3fb057c1f0d8758.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

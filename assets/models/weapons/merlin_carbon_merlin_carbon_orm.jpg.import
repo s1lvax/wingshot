@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bcxve42sl4k4n"
-path.s3tc="res://.godot/imported/merlin_carbon_merlin_carbon_orm.jpg-1b51c648a1fb8c5cadb974cf355b3b21.s3tc.ctex"
+path.bptc="res://.godot/imported/merlin_carbon_merlin_carbon_orm.jpg-1b51c648a1fb8c5cadb974cf355b3b21.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "50f4c2a2fd14ebeb915d8c36f56f6e5c"
+"md5": "88fa03ae9e3edb86a874038698f88c98"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/merlin_carbon_merlin_carbon_orm.jpg"
-dest_files=["res://.godot/imported/merlin_carbon_merlin_carbon_orm.jpg-1b51c648a1fb8c5cadb974cf355b3b21.s3tc.ctex"]
+dest_files=["res://.godot/imported/merlin_carbon_merlin_carbon_orm.jpg-1b51c648a1fb8c5cadb974cf355b3b21.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

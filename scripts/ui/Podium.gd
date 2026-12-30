@@ -1,7 +1,8 @@
 class_name Podium
 extends Control
 ## The end of a match: your side on the terrace over the river (LineupStage), proud or beaten, or the best three where
-## everybody plays alone, with their names over them. Under them what the match did for you.
+## everybody plays alone, with their names over them, each on the banner its owner has on. Under them what the match did for
+## you.
 
 const EDGE := 64.0
 
@@ -37,7 +38,7 @@ func line_up(ranked: Array, won: bool, points_before: int) -> void:
 	for r: Dictionary in rows.slice(0, 5):
 		var c: Dictionary = MatchManager.combatants.get(r["id"], {})
 		var side := "attack" if UI.solo() else str(r["team"])
-		_list.append({"id": r["id"], "name": r["name"], "kills": r["kills"], "tier": Badges.tier_of_kills(int(r["best_streak"])), "side": side,
+		_list.append({"id": r["id"], "name": r["name"], "kills": r["kills"], "banner": str(c.get("mythic", {}).get("banner", "")), "tier": Badges.tier_of_kills(int(r["best_streak"])), "side": side,
 			"skin": c["skin"] if str(c.get("skin", "")) != "" else ("radar" if side == "defense" else "veto"), "weapon_id": str(c.get("weapon", "")), "finish": str(c.get("finishes", {}).get(c.get("weapon", ""), ""))})
 	var stage := LineupStage.new()
 	stage.show_players(_list, won or UI.solo()) # (the best three have nothing to hang their heads for)
@@ -78,8 +79,15 @@ func clear() -> void:
 class Tags extends Control:
 	var podium: Podium
 	var _t := 1.0
-	var _up := PackedFloat32Array() # how far each has moved up, out of a better player's name
+	var _up := PackedFloat32Array() # how far each has moved up into the second row
+	var _beside := false # they all stand beside each other by now, in one row,
+	var _row := 0.0      # and how far they are with that
 	var _delta := 0.0
+	var _banners: Array[MythicArt] = []
+	const EMBLEM := 46.0 # the room a banner takes beside a name, for its emblem
+	const TOP := 188.0 # no name goes under the band
+	const LONGEST := [210.0, 150.0] # the letters of the best's name and of the others': five have to fit beside each other
+	const NEAR := 60.0 # so little aside a name is still over its owner
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 	func _ready() -> void:
@@ -87,6 +95,17 @@ class Tags extends Control:
 	func play_in() -> void:
 		visible = true
 		modulate.a = 1.0
+		for b in _banners:
+			b.queue_free()
+		_banners.clear()
+		for p: Dictionary in podium._list:
+			var b := MythicArt.new("banner", p["banner"])
+			b.show_behind_parent = true
+			b.modulate.a = 0.0
+			b.zoom = 0.85
+			add_child(b)
+			_banners.append(b)
+		_beside = false
 		_t = 1.0
 		if not Motion.still():
 			_t = 0.0
@@ -94,35 +113,89 @@ class Tags extends Control:
 	func _process(delta: float) -> void:
 		_delta = delta
 		queue_redraw()
+	## How far each of these moves for none to be over another: in one row, the best in the middle and the others outwards as they
+	## stand, or with the ones named in `upper` in a second row over it, wherever they would cover somebody.
+	static func spread(cards: Array[Rect2], upper: Array = []) -> PackedVector2Array:
+		var by := PackedVector2Array()
+		by.resize(cards.size())
+		var rows := [[], []]
+		for i in cards.size():
+			rows[int(i in upper)].append(i)
+		for row: Array in rows:
+			var left := INF
+			var right := -INF
+			for i: int in row:
+				if i > 0 and cards[i].get_center().x < cards[0].get_center().x:
+					by[i].x = minf(left - 4.0 - cards[i].end.x, 0.0)
+				elif i > 0:
+					by[i].x = maxf(right + 4.0 - cards[i].position.x, 0.0)
+				left = minf(left, cards[i].position.x + by[i].x)
+				right = maxf(right, cards[i].end.x + by[i].x)
+		var top := INF
+		for j: int in rows[0]:
+			top = minf(top, cards[j].position.y)
+		for i: int in rows[1]:
+			if rows[0].any(func(j: int) -> bool: return absf(cards[i].get_center().x + by[i].x - cards[j].get_center().x - by[j].x) < (cards[i].size.x + cards[j].size.x) * 0.5 + 4.0):
+				by[i].y = minf(top - 4.0 - cards[i].end.y, 0.0)
+		return by
+	## On the way from two rows (0) to one (1): first aside, then down, so that none crosses another.
+	static func between(two: Vector2, one: Vector2, way: float) -> Vector2:
+		return Vector2(lerpf(two.x, one.x, smoothstep(0.0, 0.5, way)), lerpf(two.y, one.y, smoothstep(0.5, 1.0, way)))
 	func _draw() -> void:
 		if podium.view.stage == null:
 			return
 		var at: Array[Vector3] = (podium.view.stage as LineupStage).heads()
-		var taken: Array[Rect2] = []
-		_up.resize(at.size())
-		UI.ink_begin(self)
+		var cards: Array[Rect2] = []
+		var fit := PackedFloat32Array() # how much smaller each name is written
 		for i in mini(at.size(), podium._list.size()):
+			var s := 36 if i == 0 else 25
+			var long := UI.text_w("head", str(podium._list[i]["name"]).to_upper(), s)
+			fit.append(minf(LONGEST[mini(i, 1)] / maxf(long, 1.0), 1.0))
+			var w := maxf(long * fit[i] + 22.0, 92.0) + (EMBLEM if podium._list[i]["banner"] != "" else 0.0)
+			var c := podium.view.spot(at[i])
+			cards.append(Rect2(c.x - w * 0.5, maxf(c.y - s - 26, TOP), w, s + 38))
+		var one := spread(cards)
+		var two := spread(cards, [1, 2])
+		_up.resize(cards.size())
+		# In two rows while the camera is still at their side, as long as there is room under the band; then in one for good
+		var far := 0.0
+		var top := INF
+		for i in cards.size():
+			far = maxf(far, absf(one[i].x))
+			top = minf(top, cards[i].position.y + two[i].y)
+		_beside = _beside or far < NEAR or top < TOP + 10.0 # (they rise a little more until they are there)
+		_row = move_toward(_row, 1.0, _delta / 0.6) if _beside and _t > 0.0 and not Motion.still() else float(_beside)
+		UI.ink_begin(self)
+		for i in cards.size():
 			var p: Dictionary = podium._list[i]
 			var k := clampf(_t * 2.4 - i * 0.3, 0.0, 1.0)
-			var c := podium.view.spot(at[i])
 			var s := 36 if i == 0 else 25
 			var ink := UI.ACCENT if p["id"] == MatchManager.local_id else UI.TEXT
 			var name := str(p["name"]).to_upper()
-			var w := maxf(UI.text_w("head", name, s) + 22.0, 92.0)
-			var here := Rect2(c.x - w * 0.5, c.y - s - 26, w, s + 38)
-			var free := here
-			while taken.any(free.intersects):
-				free.position.y -= 4.0
-			taken.append(free)
-			_up[i] = lerpf(_up[i], free.position.y - here.position.y, 1.0 if k <= 0.0 or Motion.still() else 1.0 - exp(-10.0 * _delta))
+			var banner := _banners[i] if i < _banners.size() and _banners[i].visible else null
+			var room := EMBLEM if banner != null else 0.0
+			var w := cards[i].size.x - room
+			_up[i] = lerpf(_up[i], two[i].y, 1.0 if k <= 0.0 or Motion.still() else 1.0 - exp(-10.0 * _delta))
+			var by := between(Vector2(two[i].x, _up[i]), one[i], _row)
 			if k <= 0.0:
 				continue
-			if _up[i] < -8.0:
-				UI.fill(self, Rect2(c.x, c.y + _up[i] + 10, UI.hair, -_up[i] - 4), Color(UI.TEXT, 0.4 * k))
-			c.y += _up[i]
-			UI.draw_strip(self, Rect2(c.x - w * 0.5 - 8, c.y - s - 26, w + 16, s + 34), k)
+			var card := Rect2(cards[i].position + by, Vector2(w + room, s + 36))
+			if by.y < -8.0:
+				UI.fill(self, Rect2(cards[i].get_center().x, card.end.y, UI.hair, -by.y - 4), Color(UI.TEXT, 0.4 * k))
+			var c := card.position + Vector2(room + w * 0.5, s + 26) # the middle of the name
+			if banner == null:
+				UI.draw_strip(self, card.grow_individual(8, 0, 8, -2), k)
+			else:
+				banner.position = card.position
+				banner.size = card.size
+				banner.at = room * 0.56 / card.size.x
+				banner.modulate.a = k
+				UI.draw_fade(self, Rect2(card.position.x + room - 8, card.position.y, 20, card.size.y), Color(UI.INK, 0.66 * k), true)
+				UI.fill(self, Rect2(card.position.x + room + 12, card.position.y, w - 12, card.size.y), Color(UI.INK, 0.66 * k))
+				UI.outline(self, card, Color(MythicCatalog.about("banner", banner.id)["color"], 0.9 * k), 1.0)
 			UI.fill(self, Rect2(c.x - w * 0.5 * k, c.y + 8, w * k, 2), Color(ink if p["id"] == MatchManager.local_id else UI.team_color(p["side"]) if not UI.solo() else UI.TEXT, k))
-			UI.draw_text_sh(self, "head", Vector2(c.x - 200, c.y - 20), Motion.scramble(name, k), s, Color(ink, k), HORIZONTAL_ALIGNMENT_CENTER, 400)
+			var high := int(s * fit[i])
+			UI.draw_text_sh(self, "head", Vector2(c.x - 200, c.y - 20 - (s - high) * 0.35), Motion.scramble(name, k), high, Color(ink, k), HORIZONTAL_ALIGNMENT_CENTER, 400)
 			UI.draw_num(self, "num", Vector2(c.x - 50, c.y + 1), str(int(p["kills"])), 20, Color(UI.TEXT, k), HORIZONTAL_ALIGNMENT_CENTER, 100)
 			Icons.draw(self, "skull", Vector2(c.x - 38, c.y - 6), 15, Color(UI.TEXT, 0.7 * k))
 			if int(p["tier"]) >= 0:

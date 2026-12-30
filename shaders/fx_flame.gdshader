@@ -8,7 +8,7 @@ render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_p
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform bool bed = false;
 uniform float now = 0.0;
-uniform float bright = 1.15;
+uniform float bright = 1.0;
 
 varying float v_seed;
 varying float v_k;
@@ -38,10 +38,11 @@ void vertex() {
 }
 
 vec3 heat_colour(float t) {
-	// soot red, deep red, orange, yellow; never plain white
-	vec3 c = mix(vec3(0.20, 0.02, 0.0), vec3(0.85, 0.10, 0.01), smoothstep(0.0, 0.3, t));
-	c = mix(c, vec3(1.0, 0.27, 0.02), smoothstep(0.25, 0.6, t));
-	return mix(c, vec3(1.0, 0.62, 0.14), smoothstep(0.55, 0.95, t));
+	// soot, blood red, deep orange, amber, and white only where it burns hardest: the lens washes out anything paler
+	vec3 c = mix(vec3(0.012, 0.007, 0.005), vec3(0.30, 0.018, 0.0), smoothstep(0.05, 0.25, t));
+	c = mix(c, vec3(0.95, 0.13, 0.004), smoothstep(0.22, 0.48, t));
+	c = mix(c, vec3(1.9, 0.60, 0.05), smoothstep(0.48, 0.74, t));
+	return mix(c, vec3(4.2, 2.6, 0.95), smoothstep(0.76, 1.0, t));
 }
 
 void fragment() {
@@ -53,29 +54,31 @@ void fragment() {
 		float n3 = texture(noise_tex, UV * 2.2 - vec2(now * 0.21, now * 0.09) + v_seed).r;
 		// ragged rim: patches from neighbouring spots run together
 		float disc = smoothstep(1.0, 0.55, r + (n1 - 0.5) * 0.9);
-		// burnt black where the fuel is, glowing where it is still burning, with fire running over it
-		float glow = smoothstep(0.62, 0.84, n2 * 0.6 + n3 * 0.6 - r * 0.2) * disc;
-		vec3 fire = heat_colour(glow * (0.55 + 0.45 * n3)) * glow * bright * 0.6;
-		float a = disc * 0.9 * v_k;
-		ALBEDO = (vec3(0.012, 0.010, 0.008) * (1.0 - glow) * a + fire * v_k);
+		// burnt black where the fuel is, cracked with embers, with fire running over it
+		float glow = smoothstep(0.62, 0.86, n2 * 0.6 + n3 * 0.6 - r * 0.2) * disc;
+		float crack = smoothstep(0.90, 0.99, 1.0 - abs(n2 * 2.0 - 1.0)) * disc * n3;
+		vec3 fire = heat_colour(glow * (0.45 + 0.45 * n3)) * glow * bright + vec3(0.85, 0.10, 0.004) * crack * (1.0 - glow);
+		float a = disc * 0.92 * v_k;
+		ALBEDO = vec3(0.010, 0.008, 0.007) * (1.0 - glow) * a + fire * v_k;
 		ALPHA = a;
 	} else {
 		float h = 1.0 - UV.y;
 		float x = abs(UV.x - 0.5) * 2.0;
 		float speed = 0.75 + 0.45 * fract(v_seed * 3.1);
 		vec2 q = vec2(UV.x * 1.5 + v_seed * 7.3, h * 0.5 - now * speed * 0.8);
-		float n = texture(noise_tex, q).r * 0.62 + texture(noise_tex, q * 2.3 + vec2(0.37, -now * 0.35)).r * 0.38;
-		n = clamp((n - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+		float big = texture(noise_tex, q).r;
+		float lick = texture(noise_tex, q * vec2(2.0, 1.4) + vec2(0.37 + (big - 0.5) * 0.25, -now * 0.35)).r;
+		float grit = texture(noise_tex, q * vec2(5.0, 3.2) - vec2(0.0, now * 0.7)).r;
+		float n = clamp((big * 0.52 + lick * 0.37 + grit * 0.11 - 0.5) * 2.1 + 0.5, 0.0, 1.0);
 		// full at the foot, torn into tongues higher up, pinched at the sides
 		float edge = h * 0.95 + x * x * 0.75;
-		float a = smoothstep(edge - 0.05, edge + 0.28, n * 1.1 + (1.0 - h) * 0.42);
-		a *= smoothstep(0.0, 0.2, h) * smoothstep(1.0, 0.55, x);
-		float t = a * (1.0 - h * 0.6) * (0.5 + 0.65 * n) * (1.0 - x * 0.4);
-		// the foot of a fuel fire is dark red and half see-through, the body bright, the tips sooty
-		t *= mix(0.45, 1.0, smoothstep(0.0, 0.2, h));
-		vec3 c = heat_colour(clamp(t, 0.0, 1.0)) * bright * mix(0.5, 1.0, smoothstep(0.05, 0.4, t));
-		float alpha = a * mix(0.97, 0.5, h) * v_k;
-		ALBEDO = c * alpha;
-		ALPHA = alpha * mix(0.75, 1.0, smoothstep(0.1, 0.5, t));
+		float body = n * 1.1 + (1.0 - h) * 0.42 - edge;           // how far inside the flame this is
+		float a = smoothstep(-0.05, 0.20, body) * smoothstep(0.0, 0.14, h) * smoothstep(1.0, 0.55, x);
+		// hottest deep inside and low down; the rim of every tongue is red, the tips go out in soot
+		float t = clamp(body * 1.12 + (n - 0.5) * 0.45, 0.0, 1.0) * mix(1.0, 0.62, h) * (1.0 - x * 0.3);
+		t *= mix(0.5, 1.0, smoothstep(0.0, 0.22, h));
+		float alpha = a * mix(0.97, 0.55, h) * v_k;
+		ALBEDO = heat_colour(t) * bright * alpha;
+		ALPHA = alpha * mix(0.7, 1.0, smoothstep(0.05, 0.4, t));
 	}
 }

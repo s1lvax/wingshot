@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ch20ow16pt3wg"
-path.s3tc="res://.godot/imported/harrier_ember_harrier_ember_orm.jpg-abd0e417cfb15166af7e72a7974108b4.s3tc.ctex"
+path.bptc="res://.godot/imported/harrier_ember_harrier_ember_orm.jpg-abd0e417cfb15166af7e72a7974108b4.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "21b46ce9dbba302bf51688e1768fec84"
+"md5": "2edb1f2f2235bab30229232c43509ab9"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/harrier_ember_harrier_ember_orm.jpg"
-dest_files=["res://.godot/imported/harrier_ember_harrier_ember_orm.jpg-abd0e417cfb15166af7e72a7974108b4.s3tc.ctex"]
+dest_files=["res://.godot/imported/harrier_ember_harrier_ember_orm.jpg-abd0e417cfb15166af7e72a7974108b4.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

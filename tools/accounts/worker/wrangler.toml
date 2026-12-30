@@ -1,0 +1,15 @@
+name = "wingshot-api"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = true
+routes = [{ pattern = "api.wingshot.online", custom_domain = true }]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wingshot-accounts"
+database_id = "<your-d1-database-id>"
+
+[[r2_buckets]]
+binding = "COMMUNITY_BUCKET"
+bucket_name = "wingshot-community"
+

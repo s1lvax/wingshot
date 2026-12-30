@@ -23,11 +23,12 @@ const BASE_H := 900.0
 const BASE_W_MIN := 1600.0 # every screen is laid out for this much: a narrower window gets it smaller, with more height
 const EASE := 0.16 # seconds: every transition in the interface
 
-const OPERATORS := {"attack": ["veto", "diesel", "vertigo", "nitro"], "defense": ["radar", "eclipse", "tundra", "auditor"]}
+const OPERATORS := {"attack": ["veto", "vertigo"], "defense": ["radar", "tundra"]}
 const MAPS := [
 	{"id": "ribeira", "name": "Ribeira", "modes": ["snd", "ffa"]},
-	{"id": "freight", "name": "Drydock", "modes": ["snd", "ffa"]},
-	{"id": "sandgate", "name": "Kasbah", "modes": ["snd", "ffa"]},
+	{"id": "freight", "name": "Drydock", "modes": ["ffa"]},
+	{"id": "sandgate", "name": "Kasbah", "modes": ["ffa"]},
+	{"id": "aftermath", "name": "Aftermath", "modes": ["snd", "ffa"]},
 ]
 const MOLLY_ACTION := "grenade_frag" # the molly's throw key: the action keeps its old name in project.godot
 
@@ -98,7 +99,7 @@ static func surface(name: String) -> ShaderMaterial:
 		var m := ShaderMaterial.new()
 		m.shader = load("res://assets/ui/%s.gdshader" % name)
 		m.set_shader_parameter("ui_scale", scale)
-		m.set_shader_parameter("moving", 0.0 if UIPrefs.reduce_motion else 1.0)
+		m.set_shader_parameter("moving", 0.0 if UIPrefs.static_cosmetics else 1.0)
 		_surfaces[name] = m
 	return _surfaces[name]
 
@@ -186,7 +187,7 @@ static func most_used() -> String:
 	return best
 
 static func map_pic(id: String) -> Texture2D:
-	return icon("res://assets/ui/keyart.jpg" if id == "ribeira" else "res://assets/ui/maps/%s.jpg" % id)
+	return icon("res://assets/ui/maps/%s.jpg" % id)
 
 ## The finish the player carries on a weapon. The Shrike's lives in its own older setting.
 static func finish(id: String) -> String:
@@ -205,7 +206,7 @@ static func set_finish(id: String, f: String) -> void:
 static func freeplay() -> bool:
 	return MatchManager.mode == "freeplay"
 
-## Free for All sniper selection (strictly FFA, not One in the Chamber).
+## Free for All: a loadout for every life (not One in the Chamber).
 static func ffa_loadout() -> bool:
 	return MatchManager.mode == "ffa"
 

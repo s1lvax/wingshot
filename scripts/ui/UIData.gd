@@ -14,8 +14,8 @@ const MAX_LEVEL := 60
 const BUTTERFLY_LEVEL := 15
 const BUTTERFLY_FLYING_KILLS := 25
 const WEAPON_LEVELS := {"acor": 3, "estalo": 5, "kestrel": 8, "brecha": 12, "butterfly": 15, "harrier": 18, "fagulha": 22, "virote": 28}
-const RARITIES := ["common", "rare", "epic", "legendary"]
-const RARITY_COLORS := {"common": Color("#a9b0b4"), "rare": Color("#4c94dc"), "epic": Color("#a468e0"), "legendary": Color("#ffae2e")}
+const RARITIES := ["common", "rare", "epic", "legendary", "mythic"]
+const RARITY_COLORS := {"common": Color("#a9b0b4"), "rare": Color("#4c94dc"), "epic": Color("#a468e0"), "legendary": Color("#ffae2e"), "mythic": Color("#ff2e63")}
 const SKINS := {
 	"carbon": {"name": "Carbon", "rarity": "common", "source": "mastery", "base_color": Color("#2c2f33"), "accent_color": Color("#ffae2e")},
 	"gilt": {"name": "Gilt", "rarity": "rare", "source": "mastery", "base_color": Color("#c9a24a"), "accent_color": Color("#f4ead0")},
@@ -29,11 +29,17 @@ const SKINS := {
 	"azulejo": {"name": "Azulejo", "rarity": "legendary", "source": "pack", "base_color": Color("#e9e8e1"), "accent_color": Color("#265caa")},
 	"solar": {"name": "Solar", "rarity": "legendary", "source": "pack", "base_color": Color("#e08a1c"), "accent_color": Color("#fff0b8")},
 	"aurora": {"name": "Aurora", "rarity": "legendary", "source": "pack", "base_color": Color("#1b5660"), "accent_color": Color("#8ff0c2")},
+	"void": {"name": "Dark Matter", "rarity": "mythic", "source": "pack", "base_color": Color("#0d0818"), "accent_color": Color("#a64dff"), "universal": true},
+	"kintsugi": {"name": "Kintsugi Azulejo", "rarity": "mythic", "source": "pack", "base_color": Color("#efe8d6"), "accent_color": Color("#1c4aa6"), "universal": true},
+	"reactive": {"name": "Reactive Core", "rarity": "mythic", "source": "pack", "base_color": Color("#3b4048"), "accent_color": Color("#35dcff"), "universal": true},
+	"damascus": {"name": "Liquid Damascus", "rarity": "mythic", "source": "pack", "base_color": Color("#141316"), "accent_color": Color("#e0a63c"), "universal": true},
+	"prismatic": {"name": "Prismatic Titanium", "rarity": "mythic", "source": "pack", "base_color": Color("#c9d2e4"), "accent_color": Color("#8fe3ff"), "universal": true},
 }
 const PACKS := {
 	"field": {"name": "Field", "accent": Color("#8fae7a"), "weights": {"common": 70, "rare": 24, "epic": 5, "legendary": 1}},
 	"tactical": {"name": "Tactical", "accent": Color("#4c94dc"), "weights": {"common": 40, "rare": 42, "epic": 14, "legendary": 4}},
-	"apex": {"name": "Apex", "accent": Color("#c2497a"), "weights": {"common": 0, "rare": 45, "epic": 38, "legendary": 17}},
+	"apex": {"name": "Apex", "accent": Color("#c2497a"), "weights": {"common": 0, "rare": 89, "epic": 76, "legendary": 32, "mythic": 3}},
+	"vault": {"name": "Prestige Vault", "accent": Color("#ff2e63"), "weights": {"common": 0, "rare": 0, "epic": 15, "legendary": 55, "mythic": 30}},
 }
 const ATTACHMENTS := {
 	"fast_mag": {"name": "Fast Mag", "slot": "mag", "unlock_kills": 25, "mag_mult": 0.80, "reload_mult": 0.65, "ads_mult": 1.0, "recoil_mult": 1.0},
@@ -128,7 +134,9 @@ static func pack_count(tier: String) -> int:
 
 ## The pack a level brings; "" for the levels that bring none.
 static func pack_at(lvl: int) -> String:
-	return "apex" if lvl % 10 == 0 else ("tactical" if lvl % 5 == 0 else ("field" if lvl % 2 == 0 else ""))
+	if script_of("progression") != null:
+		return str(script_of("progression").call("pack_at", lvl))
+	return "apex" if lvl % 20 == 0 else ("tactical" if lvl % 10 == 0 else ("field" if lvl % 5 == 0 else ""))
 
 ## {tier, level, share}: the next pack on the way up, {} at the top.
 static func next_pack(info: Dictionary = level()) -> Dictionary:
@@ -285,6 +293,32 @@ static func wear(wid: String, skin_id: String) -> void:
 	p["weapon_skins"][wid] = skin_id
 	GameConfig.settings_changed.emit() # the others are told what this player wears
 	MatchManager.save_profile()
+
+## One skin on everything there is to carry: a Mythic one is for all of them.
+static func wear_all(skin_id: String) -> void:
+	var p := profile()
+	if not p.get("weapon_skins") is Dictionary:
+		p["weapon_skins"] = {}
+	for wid: String in WeaponDB.WEAPONS:
+		p["weapon_skins"][wid] = skin_id
+	GameConfig.settings_changed.emit()
+	MatchManager.save_profile()
+
+static func universal(skin_id: String) -> bool:
+	return skins().get(skin_id, {}).get("universal", false)
+
+## Something Mythic of the player's: a skin, a trail, a kill effect, a reticle or a banner.
+static func mythic_open(kind: String, id: String) -> bool:
+	return MythicCatalog.owns(profile(), kind, id)
+
+## The trail, the kill effect or the banner that is on, "" for none.
+static func mythic_on(kind: String) -> String:
+	return MythicCatalog.worn(profile()).get(kind, "")
+
+static func wear_mythic(kind: String, id: String) -> void:
+	if MythicCatalog.equip(profile(), kind, id):
+		GameConfig.settings_changed.emit()
+		MatchManager.save_profile()
 
 ## What came from a pack comes off a weapon, and its finish shows.
 static func take_off(wid: String) -> void:

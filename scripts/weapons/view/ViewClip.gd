@@ -19,8 +19,11 @@ extends RefCounted
 #   stay    parts that are left standing where they are, until the next reload; {"gone": 1}: out of sight
 #   hold    seconds the last pose is kept when the move is over, for a step of a reload the match has yet to follow up
 #   mix     seconds in which whatever was going on before is blended away
+#   index   how many pockets the move turns the part "drum" on: its r begins 45 degrees short for each, and ends at 0
 #   glow    how brightly a part shines, 1 = as it is painted: {"fins": keys} (only the parts named in the set's GLOW)
 #   beats   names for moments, for others: {"bolt_back": 0.24}
+#   prime   (of a throw) what is done to a throwable that waits in the hand, on a clock of its own: "L" and "do" as above, and
+#           "hand": what the hand that holds it does besides, letters as in gun
 # A key is [time, value] (it comes to rest there) or [time, value, 1] (it passes through at speed).
 # `<move>_dry` is the same move with the last round gone; shot_quick follows another shot at once, from the hip.
 # CHARGE: a weapon that is charged by holding the trigger: gun, parts and finger as above and glow (keys for every part in
@@ -28,6 +31,7 @@ extends RefCounted
 # A weapon fed round by round has reload_start (or reload_port), reload_shell and reload_end in reload's place; there
 # `_dry` is the step taken with the action still open, and the one that follows a reload_port.
 # PROPS: things a hand brings to the weapon: parts like its own ("round"), out of sight until a move shows them.
+# THERMAL: the part "thermal" is a housing that stands open, and shuts over the optic while the weapon is at the eye (Tormenta).
 
 const BODY := preload("res://scripts/weapons/view/sets/Body.gd")            # moves that are the same whatever is in the hands
 const SETS := {

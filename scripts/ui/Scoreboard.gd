@@ -257,7 +257,8 @@ func refresh() -> void:
 		for i in 2:
 			var team: String = ["attack", "defense"][i]
 			var rows := ranked.filter(func(r: Dictionary) -> bool: return r["team"] == team)
-			_tables[i].fill(rows, UI.team_name(team), UI.team_color(team), 1, "CASH" if team == mine or _mode == "end" else "", maxi(5, rows.size()))
+			var show_loadout := team == mine or _mode == "end"
+			_tables[i].fill(rows, UI.team_name(team), UI.team_color(team), 1, "CASH" if show_loadout else "", maxi(5, rows.size()), show_loadout)
 	_rounds.history = history
 	_rounds.queue_redraw()
 	_earned.queue_redraw()
@@ -480,6 +481,7 @@ class Table extends Control:
 	var first := 1
 	var last := "" # the title of the last column: CASH, SCORE, LIVES or none
 	var places := 5
+	var show_weapons := true
 	var shown := 1.0:
 		set(v):
 			shown = v
@@ -492,13 +494,14 @@ class Table extends Control:
 		add_child(_glass)
 		UI.full(_glass)
 
-	func fill(p_rows: Array, p_title: String, p_color: Color, p_first: int, p_last: String, p_places: int) -> void:
+	func fill(p_rows: Array, p_title: String, p_color: Color, p_first: int, p_last: String, p_places: int, p_weapons: bool = true) -> void:
 		rows = p_rows
 		title = p_title
 		color = p_color
 		first = p_first
 		last = p_last
 		places = p_places
+		show_weapons = p_weapons
 		queue_redraw()
 
 	func row_h() -> float:
@@ -556,13 +559,16 @@ class Table extends Control:
 			else:
 				UI.draw_text(self, "num", Vector2(x + 22, base), str(first + i), big - 6, Color(UI.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, 40)
 			var name := str(row["name"])
-			UI.draw_text(self, "bold", Vector2(x + 78, base), name, int(minf(23.0, rh * 0.42)), Color(UI.ACCENT if me else UI.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, 236)
+			var name_sz := int(minf(23.0, rh * 0.42))
+			UI.draw_text(self, "bold", Vector2(x + 78, base), name, name_sz, Color(UI.ACCENT if me else UI.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, 236)
+			var after_name := x + 84.0 + minf(UI.text_w("bold", name, name_sz), 236.0)
 			if not here:
-				Icons.draw(self, "skull", Vector2(x + 90 + UI.text_w("bold", name, int(minf(23.0, rh * 0.42))), y + rh * 0.5), rh * 0.30, Color(UI.DANGER, 0.85 * k))
-			var gun := str(row.get("weapon_id", ""))
-			if Icons.on_sheet(gun):
-				var tall := minf(rh * 0.44, 104.0 / Icons.width(gun, 1.0))
-				Icons.draw(self, gun, Vector2(medals - 72 - Icons.width(gun, tall), y + rh * 0.5), tall, Color(UI.TEXT, 0.72 * a))
+				Icons.draw(self, "skull", Vector2(after_name + 8.0, y + rh * 0.5), rh * 0.30, Color(UI.DANGER, 0.85 * k))
+			if show_weapons:
+				var gun := str(row.get("weapon_id", ""))
+				if Icons.on_sheet(gun):
+					var tall := minf(rh * 0.44, 104.0 / Icons.width(gun, 1.0))
+					Icons.draw(self, gun, Vector2(medals - 72 - Icons.width(gun, tall), y + rh * 0.5), tall, Color(UI.TEXT, 0.72 * a))
 			var n := Badges.count(str(row["id"]))
 			var cells: Array = [[medals, str(n) if n > 0 else "", UI.MUTED], [killed, str(int(row["kills"])), UI.TEXT], [died, str(int(row["deaths"])), UI.MUTED]]
 			match last:

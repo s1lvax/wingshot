@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Turns the downloaded Poly Haven models (tools/dress/polyhaven_get.py, into $HOME/.cache/wingshot-lab/g/dress-tmp/ph/src) into game props.
+# Turns the downloaded Poly Haven models (tools/dress/polyhaven_get.py, into /home/ravn/.cache/wingshot-lab/g/dress-tmp/ph/src) into game props.
 # One Blender at a time, at low priority.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
-src=$HOME/.cache/wingshot-lab/g/dress-tmp/ph/src
+src=/home/ravn/.cache/wingshot-lab/g/dress-tmp/ph/src
 out="$here/../../assets/models/props"
-bl=$HOME/.cache/wingshot-lab/tools-ext/blender/blender
+bl=/home/ravn/.cache/wingshot-lab/tools-ext/blender/blender
 only="${1:-}"
 one() {
   [ -z "$only" ] || [[ " $only " == *" $1 "* ]] || return 0 # <name> <asset> [finish options]

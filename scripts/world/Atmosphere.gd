@@ -11,30 +11,34 @@ extends Node3D
 # Quality: GameConfig.graphics_quality, one of GameConfig-independent QUALITY_LEVELS below.
 # Changing it and emitting GameConfig.settings_changed re-applies everything live.
 
+const AftermathTune := preload("res://scripts/world/AftermathTune.gd")
 const QUALITY_LEVELS: Array[String] = ["low", "medium", "high", "ultra"]
 
 # Brightness convention: a white wall facing the sun gets `sun.energy`, level ground under open sky about 1.
 const LOOKS := {
-	# Soft hazy morning: sun low in the south-east over the river, mist in the valley, warm light, and shade that
-	# stays warm too ("fill" is the colour mixed into the sky's light where the sun does not reach).
+	# Cold Atlantic overcast: a pale slate sun low over the river, silver mist in the valley, shade that stays cold too
+	# ("fill" is the colour mixed into the sky's light where the sun does not reach). Lighter and mistier than Aftermath.
 	"ribeira": {
-		"sun_bearing": 160.0, "sun_elevation": 25.0, "sun_color": Color(1.0, 0.81, 0.55), "sun_energy": 3.8,
-		"sun_angle": 2.0, "sun_disc": 2.5, "sun_glow": 1.25,
-		"zenith": Color(0.58, 0.64, 0.68), "horizon": Color(0.94, 0.89, 0.77), "haze": Color(1.0, 0.91, 0.72),
-		"ground": Color(0.30, 0.29, 0.24), "haze_height": 0.20, "sky_energy": 1.0,
-		"cloud_cover": 0.34, "cloud_lit": Color(1.0, 0.97, 0.88), "cloud_dark": Color(0.80, 0.79, 0.76),
-		"ridges": 1.0, "ridge_color": Color(0.36, 0.40, 0.36),
-		"ambient": 1.15, "fill": Color(0.96, 0.86, 0.70), "fog_color": Color(0.93, 0.87, 0.73), "fog_density": 0.0036, "fog_sun": 0.5,
-		"vol_density": 0.0030, "vol_albedo": Color(0.94, 0.90, 0.80), "vol_sun": 0.22,
-		"exposure": 1.22, "white": 6.0, "glow": 0.40,
-		"grade": {"contrast": 1.06, "saturation": 0.97, "greens": 0.25, "shadow_tint": Color(0.53, 0.50, 0.45),
-			"highlight_tint": Color(1.0, 0.93, 0.79), "tint_amount": 0.34, "vignette": 0.20},
-		"dust": Color(1.0, 0.90, 0.72), "birds": 16, "wetness": 0.55,
+		"sun_bearing": 160.0, "sun_elevation": 25.0, "sun_color": Color(0.86, 0.92, 1.0), "sun_energy": 2.6,
+		"sun_angle": 2.0, "sun_disc": 0.8, "sun_glow": 0.40,
+		"zenith": Color(0.40, 0.47, 0.54), "horizon": Color(0.70, 0.76, 0.80), "haze": Color(0.74, 0.80, 0.84),
+		"ground": Color(0.23, 0.26, 0.27), "haze_height": 0.20, "sky_energy": 1.08,
+		"cloud_cover": 0.70, "cloud_lit": Color(0.85, 0.89, 0.93), "cloud_dark": Color(0.55, 0.60, 0.65),
+		"ridges": 1.0, "ridge_color": Color(0.27, 0.32, 0.35),
+		"ambient": 1.18, "fill": Color(0.76, 0.85, 0.93), "fog_color": Color(0.69, 0.76, 0.81), "fog_density": 0.0036, "fog_sun": 0.15,
+		"vol_density": 0.0030, "vol_albedo": Color(0.83, 0.89, 0.94), "vol_sun": 0.22,
+		"exposure": 1.26, "white": 6.0, "glow": 0.32,
+		"grade": {"contrast": 1.07, "saturation": 0.92, "greens": -0.32, "shadow_tint": Color(0.39, 0.50, 0.59),
+			"highlight_tint": Color(0.94, 0.98, 1.0), "tint_amount": 0.33, "vignette": 0.20},
+		"dust": Color(0.84, 0.89, 0.94), "birds": 16, "wetness": 0.55,
+		"far_ground": Color(0.25, 0.27, 0.26), "far_roof": Color(0.33, 0.235, 0.20), "far_scrub": Color(0.15, 0.18, 0.15),
 		# fog off the river: full up to `top` metres (the quay and Rua de Baixo lie at 0, the upper town at 3.2),
 		# gone `soft` x 5 above that; `sight` is where a body is lost at eye height (still readable at 60 m);
 		# the quarter metre right over the water and the wet stone is thicker again
 		"river_fog": {"top": 2.3, "soft": 0.45, "sight": 75.0},
 	},
+	# Overcast and cold after the fire, ash still in the air. The numbers are with the rest of what makes this map.
+	"aftermath": AftermathTune.LOOK,
 	# Dead port under a low sky: cold, wet, grey, sea mist between the stacks, almost no shadows.
 	"freight": {
 		"sun_bearing": 131.0, "sun_elevation": 40.0, "sun_color": Color(0.94, 0.96, 1.0), "sun_energy": 0.9,
@@ -46,24 +50,25 @@ const LOOKS := {
 		"ambient": 1.15, "fog_color": Color(0.66, 0.71, 0.74), "fog_density": 0.0050, "fog_sun": 0.15,
 		"vol_density": 0.006, "vol_albedo": Color(0.86, 0.90, 0.92), "vol_sun": 0.3,
 		"exposure": 1.05, "white": 5.0, "glow": 0.30,
-		"grade": {"contrast": 1.08, "saturation": 0.82, "greens": 0.10, "shadow_tint": Color(0.42, 0.52, 0.56),
+		"grade": {"contrast": 1.10, "saturation": 0.82, "greens": -0.12, "shadow_tint": Color(0.42, 0.52, 0.56),
 			"highlight_tint": Color(0.95, 0.98, 1.0), "tint_amount": 0.32, "vignette": 0.24},
 		"dust": Color(0.85, 0.90, 0.95), "birds": 22, "wetness": 0.9,
 	},
-	# Desert ruin: a high white sun in dry dusty air, bleached walls, hard shadows.
+	# Dry fortress under a cold high haze: bleached ash daylight on sandstone, dusty slate distance, hard shadows. No damp here.
 	"sandgate": {
-		"sun_bearing": 235.0, "sun_elevation": 54.0, "sun_color": Color(1.0, 0.95, 0.85), "sun_energy": 3.9,
-		"sun_angle": 0.5, "sun_disc": 16.0, "sun_glow": 0.45,
-		"zenith": Color(0.26, 0.45, 0.74), "horizon": Color(0.70, 0.77, 0.84), "haze": Color(0.88, 0.80, 0.64),
-		"ground": Color(0.50, 0.40, 0.28), "haze_height": 0.07, "sky_energy": 1.0,
-		"cloud_cover": 0.10, "cloud_lit": Color(1.0, 0.98, 0.94), "cloud_dark": Color(0.62, 0.66, 0.74),
-		"ridges": 0.6, "ridge_color": Color(0.46, 0.36, 0.26),
-		"ambient": 0.95, "fog_color": Color(0.84, 0.78, 0.66), "fog_density": 0.0018, "fog_sun": 0.4,
-		"vol_density": 0.002, "vol_albedo": Color(0.95, 0.88, 0.74), "vol_sun": 0.3,
-		"exposure": 0.78, "white": 7.0, "glow": 0.26,
-		"grade": {"contrast": 1.07, "saturation": 0.90, "greens": 0.08, "shadow_tint": Color(0.46, 0.50, 0.62),
-			"highlight_tint": Color(1.0, 0.96, 0.86), "tint_amount": 0.28, "vignette": 0.18},
-		"dust": Color(1.0, 0.88, 0.66), "birds": 5,
+		"sun_bearing": 235.0, "sun_elevation": 54.0, "sun_color": Color(0.88, 0.93, 0.98), "sun_energy": 3.6,
+		"sun_angle": 0.5, "sun_disc": 5.0, "sun_glow": 0.35,
+		"zenith": Color(0.36, 0.43, 0.51), "horizon": Color(0.67, 0.71, 0.74), "haze": Color(0.73, 0.74, 0.73),
+		"ground": Color(0.39, 0.37, 0.34), "haze_height": 0.09, "sky_energy": 1.0,
+		"cloud_cover": 0.38, "cloud_lit": Color(0.86, 0.88, 0.90), "cloud_dark": Color(0.55, 0.59, 0.64),
+		"ridges": 0.6, "ridge_color": Color(0.37, 0.36, 0.35),
+		"ambient": 0.95, "fog_color": Color(0.70, 0.72, 0.73), "fog_density": 0.0018, "fog_sun": 0.2,
+		"vol_density": 0.002, "vol_albedo": Color(0.87, 0.88, 0.88), "vol_sun": 0.3,
+		"exposure": 0.79, "white": 7.0, "glow": 0.26,
+		"grade": {"contrast": 1.10, "saturation": 0.72, "greens": -0.32, "shadow_tint": Color(0.42, 0.50, 0.58),
+			"highlight_tint": Color(0.88, 0.95, 1.0), "tint_amount": 0.45, "vignette": 0.18},
+		"dust": Color(0.86, 0.87, 0.87), "birds": 5,
+		"far_ground": Color(0.50, 0.47, 0.42), "far_roof": Color(0.52, 0.48, 0.42), "far_scrub": Color(0.40, 0.38, 0.33),
 	},
 }
 
@@ -774,6 +779,9 @@ func _build_camp_lights() -> void:
 
 	var idx := 0
 	for site: Dictionary in _data.get("bombSites", []):
+		if map_id == "aftermath" and not str(site["id"]) in AftermathTune.WORK_LAMP_SITES:
+			idx += 1
+			continue
 		var mn := _v3(site.get("min", {}))
 		var mx := _v3(site.get("max", {}))
 		var c := (mn + mx) * 0.5
@@ -781,6 +789,8 @@ func _build_camp_lights() -> void:
 		# Site A: old halogen work lamps, warm. Site B: a colder battery flood. Told apart at a glance from far off.
 		var warm := idx % 2 == 0
 		var col := Color(1.0, 0.74, 0.46) if warm else Color(0.80, 0.92, 1.0)
+		if map_id == "aftermath":
+			col = AftermathTune.WORK_LAMP
 		var corners := [Vector3(mn.x + 0.5, mn.y, mn.z + 0.5), Vector3(mx.x - 0.5, mn.y, mx.z - 0.5)]
 		for ci in range(corners.size()):
 			var p: Vector3 = corners[ci]
@@ -791,7 +801,7 @@ func _build_camp_lights() -> void:
 			root.add_child(spot)
 			spot.look_at_from_position(head_pos + (aim - head_pos).normalized() * 0.15, aim, Vector3.UP)
 			spot.light_color = col
-			spot.light_energy = 14.0
+			spot.light_energy = AftermathTune.WORK_LAMP_ENERGY if map_id == "aftermath" else 14.0
 			spot.light_indirect_energy = 1.4
 			spot.light_volumetric_fog_energy = 0.5
 			spot.spot_range = 17.0
@@ -815,7 +825,7 @@ func _build_camp_lights() -> void:
 			var spill := OmniLight3D.new()
 			spill.position = head_pos + Vector3(0, 0.1, 0)
 			spill.light_color = col
-			spill.light_energy = 1.6
+			spill.light_energy = AftermathTune.WORK_LAMP_SPILL if map_id == "aftermath" else 1.6
 			spill.omni_range = 5.0
 			spill.omni_attenuation = 1.6
 			spill.light_cull_mask = 1
@@ -879,7 +889,7 @@ func _camp_tripod(root: Node3D, body: StaticBody3D, p: Vector3, head_pos: Vector
 	glass.albedo_color = Color(0.1, 0.1, 0.1)
 	glass.emission_enabled = true
 	glass.emission = col
-	glass.emission_energy_multiplier = 9.0
+	glass.emission_energy_multiplier = AftermathTune.WORK_LAMP_LENS if map_id == "aftermath" else 9.0
 	for sx: float in [-0.2, 0.2]:
 		var housing := MeshInstance3D.new()
 		var hm := BoxMesh.new()
@@ -1182,6 +1192,9 @@ func _far_height(backdrop: String, x: float, z: float, b: AABB) -> float:
 	var n2 := _hn.get_noise_2d(x * 3.1 + 40.0, z * 3.1) * 0.5 + 0.5
 	match backdrop:
 		"river":
+			if map_id == "aftermath" and x > b.end.x:
+				# The retaining wall has gone. Continue the ravine beyond the playable edge.
+				return -21.0 + smoothstep(6.0, 148.0, d) * (45.0 + n * 68.0)
 			var south := z - b.end.z
 			if south > -1.0:
 				# the river, then the far bank climbing to the dead city
@@ -1214,10 +1227,10 @@ func _build_far_world() -> void:
 	root.name = "FarWorld"
 	add_child(root)
 
-	var ground_col := Color(0.30, 0.30, 0.22)
+	var ground_col := AftermathTune.FAR_GROUND if map_id == "aftermath" else Color(0.30, 0.30, 0.22)
 	var palette := [Color(0.72, 0.68, 0.60), Color(0.66, 0.56, 0.46), Color(0.60, 0.62, 0.58), Color(0.74, 0.70, 0.56),
 		Color(0.56, 0.50, 0.46), Color(0.68, 0.60, 0.52)]
-	var roof := Color(0.42, 0.24, 0.17)
+	var roof := AftermathTune.FAR_ROOF if map_id == "aftermath" else Color(0.42, 0.24, 0.17)
 	if backdrop == "desert":
 		ground_col = Color(0.62, 0.50, 0.34)
 		palette = [Color(0.74, 0.64, 0.48), Color(0.68, 0.58, 0.44), Color(0.78, 0.70, 0.56)]
@@ -1226,6 +1239,8 @@ func _build_far_world() -> void:
 		ground_col = Color(0.28, 0.29, 0.28)
 		palette = [Color(0.46, 0.30, 0.22), Color(0.26, 0.36, 0.42), Color(0.50, 0.48, 0.44), Color(0.34, 0.40, 0.30)]
 		roof = Color(0.30, 0.31, 0.32)
+	ground_col = look.get("far_ground", ground_col)
+	roof = look.get("far_roof", roof)
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1337,7 +1352,8 @@ func _build_far_world() -> void:
 	mat.shader = preload("res://shaders/atmo/far_world.gdshader")
 	mat.set_shader_parameter("noise_tex", _noise_tex)
 	mat.set_shader_parameter("roof_color", roof)
-	mat.set_shader_parameter("scrub_color", Color(0.15, 0.21, 0.10) if backdrop != "desert" else Color(0.50, 0.42, 0.28))
+	mat.set_shader_parameter("scrub_color", AftermathTune.FAR_SCRUB if map_id == "aftermath" else
+		look.get("far_scrub", Color(0.15, 0.21, 0.10) if backdrop != "desert" else Color(0.50, 0.42, 0.28)))
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED

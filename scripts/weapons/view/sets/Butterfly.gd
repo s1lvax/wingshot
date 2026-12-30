@@ -17,5 +17,5 @@ const SPEC := {
 }
 const VIEW := {
 	"fov": 54.0, "hip": Vector3(.085, -.100, -.390), "hip_rot": Vector3.ZERO, "weight": .35,
-	"two_handed": true, "draw_sound": "butterfly_draw", "sprint_pos": Vector3.ZERO, "sprint_rot": Vector3.ZERO,
+	"two_handed": true, "draw_sound": "", "sprint_pos": Vector3.ZERO, "sprint_rot": Vector3.ZERO,
 }

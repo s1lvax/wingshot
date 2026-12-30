@@ -5,16 +5,25 @@ extends Node3D
 
 const SKINS := ["veto", "radar", "diesel", "vertigo", "nitro", "eclipse", "tundra", "auditor"]
 const SKIN_BULK := {"vertigo": 0.022, "tundra": 0.020, "eclipse": 0.018, "nitro": 0.018, "auditor": 0.014}
+## Each kit's cloth: the roughness its texture has (from, to), what that is made into (from, to), and how bright the kit is. The
+## textures came wet, 0.25 to 0.4 over whole suits, and the pale kits had the colour of the walls they stand in front of.
+const CLOTH := {
+	"veto": [Vector4(0.26, 0.90, 0.45, 0.92), 1.1], "radar": [Vector4(0.32, 0.66, 0.55, 0.90), 0.72],
+	"diesel": [Vector4(0.34, 0.45, 0.55, 0.88), 1.1], "vertigo": [Vector4(0.27, 0.40, 0.50, 0.85), 1.1],
+	"nitro": [Vector4(0.46, 0.72, 0.55, 0.88), 1.1], "eclipse": [Vector4(0.30, 0.39, 0.55, 0.88), 0.72],
+	"tundra": [Vector4(0.58, 0.86, 0.62, 0.92), 0.72], "auditor": [Vector4(0.23, 0.31, 0.55, 0.88), 0.78],
+}
 const ZONES := ["head", "chest", "stomach", "arm", "leg"]
 const HEAD_HEIGHT := 1.611
 const TEAM_COLORS := {"attack": Color("#38b6c9"), "defense": Color("#e8873a"), "ffa": Color("#c9c2ae")}
-const BODY_SHADER := preload("res://shaders/char_body.gdshader")
+const BODY_SHADER := preload("res://shaders/operator_body.gdshader")
 const REVEAL_SHADER := preload("res://shaders/char_reveal.gdshader")
+const THERMAL_SHADER := preload("res://shaders/operator_thermal.gdshader")
 const JET_SHADER := preload("res://shaders/fx_jet.gdshader")
 # how quick a person's steps are: [metres a second, whole cycles (two steps) a second]
 const STEPS := [[0.0, 0.95], [1.4, 1.05], [3.0, 1.48], [4.9, 1.70], [6.85, 1.95], [10.0, 2.6]]
 const SIDEWAYS := 0.40     # radians from straight to a side within which a body steps sideways; diagonals are runs with the hips turned
-const SINKS := 0.9         # m/s the hips go down with when a body sets off or stops
+const SINKS := 0.65        # m/s the hips go down with when a body sets off or stops
 const SHIFTS := 60.0       # m/s a second the blend of the steps moves: from one side over to the other
 const EVEN := 0.06         # seconds: how slowly the legs take a new speed, so what jitters on the network does not reach them
 const STUMBLE := 0.12      # seconds: a stop shorter than this was none, and the body goes on with the step it was in
@@ -44,6 +53,8 @@ var _pivot: Node3D
 var _model: Node3D
 var _skeleton: Skeleton3D
 var _mesh: MeshInstance3D
+var _reveal_on: bool = false
+var _thermal_amt: float = 0.0
 var _tree: AnimationTree
 var _pose: AvatarPose
 var _ragdoll := AvatarRagdoll.new()
@@ -86,14 +97,14 @@ var _axis: float = 0.0            # the speed of the steps, below zero backwards
 var _steps := Vector3.ZERO        # and as a velocity (world): the body's, evened out
 var _place := Vector2.ZERO        # where that is in the blend (see AvatarAnims.place)
 var _crouch: float = 0.0
+var _sinks: float = 0.0           # how much of the time it takes to get there is over
 var _knelt: bool = false
 var work_at := Vector3.ZERO       # where on the ground it sets the bomb down or works on it, and the way it faces for that (world)
 var work_yaw: float = 0.0
 var _busy: bool = false
 var _work: float = 0.0            # 0..1 bent over it
 var _vel_was := Vector3.ZERO
-var _push := Vector3.ZERO         # the body thrown forward and back by its own starts and stops, metres (world)
-var _push_v := Vector3.ZERO
+var _push := Spring3.new(2.36, 0.573)      # the body thrown forward and back by its own starts and stops, metres (world)
 var _was_on_floor: bool = true
 var _fall_speed: float = 0.0
 var _recoil: float = 0.0
@@ -104,8 +115,7 @@ var _nod := Spring3.new(2.6, 0.8)        # the head, the same
 var _give := Spring3.new(2.0, 0.9)       # the hips: to the left, down, ahead, metres
 var _nade_type: String = ""
 var _mantle: float = 0.0
-var _dip: float = 0.0             # knees giving under a landing, metres, and how fast
-var _dip_v: float = 0.0
+var _dip := Vector2.ZERO          # knees giving under a landing, metres, and how fast
 const WALL_ROLL := 0.52             ## 30 degrees away from the wall
 const ROLL_AT := 0.95               ## metres above the feet
 const SLIDE_LEAN := 0.75             ## a slide sits on one leg; the chest is over the weapon, radians
@@ -116,8 +126,8 @@ var _anim_dt: float = 0.0
 var _frame_sec: float = 1.0 / 60.0     # how long a drawn frame really takes, however slowly the game goes, evened out
 var _no_shadow: bool = false
 var _wall: float = 0.0
-var _roll: float = 0.0
-var _lean: float = 0.0
+var _roll := Vector2.ZERO         # how far it banks away from a wall and how far its chest leans ahead, radians, and how fast
+var _lean := Vector2.ZERO
 var _ik: float = 1.0
 var _slide_fx: float = 0.0
 var _jet_power: float = 0.0
@@ -150,9 +160,12 @@ const GLINT_CONE := deg_to_rad(25.0)
 
 static var _scene_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
+static var _glow_cache: Dictionary = {}   # and what the thermal sight sees on it
 static var _jet_mesh: Mesh
 static var _jet_mat: ShaderMaterial
-static var _reveal_mat: ShaderMaterial
+static var _reveal_mat := _over(REVEAL_SHADER)
+static var _warmed: bool = false
+var _warm: int = 0                        # frames left of being drawn wherever it stands (see _warm_up)
 
 static var movie_dt: float = -1.0         ## trailer renders only: the length of one drawn frame, instead of the clock's
 
@@ -261,15 +274,55 @@ func set_team(p_team: String) -> void:
 	if _mesh != null:
 		_mesh.set_instance_shader_parameter(&"team_color", TEAM_COLORS.get(team, TEAM_COLORS["ffa"]))
 
-## Draws the body's outline through walls (Eyrie). `color` is how the viewer should see this player.
+## Draws the body's outline through walls (Tracker). `color` is how the viewer should see this player.
 func set_revealed(on: bool, color: Color = Color("#ff5b45")) -> void:
 	if _mesh == null:
 		return
-	if on and _reveal_mat == null:
-		_reveal_mat = ShaderMaterial.new()
-		_reveal_mat.shader = REVEAL_SHADER
-	_mesh.material_overlay = _reveal_mat if on else null
+	_reveal_on = on
 	_mesh.set_instance_shader_parameter(&"reveal_color", color)
+	_sync_overlay()
+
+## Glaz-style thermal highlight (M95 .50): draws over smoke puffs, occluded by solid walls.
+func set_thermal(strength: float) -> void:
+	if _mesh == null:
+		return
+	_thermal_amt = clampf(strength, 0.0, 1.0)
+	_mesh.set_instance_shader_parameter(&"thermal_strength", _thermal_amt)
+	_sync_overlay()
+
+func _sync_overlay() -> void:
+	if _mesh == null:
+		return
+	if _reveal_on:
+		_mesh.material_overlay = _reveal_mat
+	elif _thermal_amt > 0.01:
+		_mesh.material_overlay = _glow_cache[skin]
+	else:
+		_mesh.material_overlay = null
+
+static func _over(shader: Shader, above: int = 0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	m.render_priority = above
+	return m
+
+## The driver builds a shader the first time something is drawn with it, and that frame waits: the first sight of an enemy cost up to a second and
+## more. So in the first frames of a match, behind the loading picture, its first body is drawn wherever it stands, and on it, too faint to see, what
+## can come over it: the thermal sight and the outline through walls. All eight are made alike, so one does for them all.
+func _warm_up() -> void:
+	if first_person or _showcase or not is_visible_in_tree() or get_viewport().disable_3d:
+		return
+	if not _warmed:
+		_warmed = true
+		_warm = 3
+	_warm -= 1
+	for g: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+		g.custom_aabb = AABB(Vector3.ONE * -9999.0, Vector3.ONE * 19998.0) if _warm > 0 else AABB()
+	if _warm > 0:
+		_mesh.set_instance_shader_parameter(&"reveal_color", Color.BLACK)      # (it is added to the picture; the thermal sight is at nothing)
+		_mesh.material_overlay = _reveal_mat if _warm == 1 else _glow_cache[skin]
+	else:
+		_sync_overlay()
 
 static func _body_material(p_skin: String, mesh: MeshInstance3D) -> ShaderMaterial:
 	if _mat_cache.has(p_skin):
@@ -301,7 +354,12 @@ static func _body_material(p_skin: String, mesh: MeshInstance3D) -> ShaderMateri
 		head_keep.append(sk.find_bone(b))
 	m.set_shader_parameter(&"head_bones", head_keep)
 	m.set_shader_parameter(&"bulk", float(SKIN_BULK.get(p_skin, 0.0)))
+	m.set_shader_parameter(&"rough", CLOTH[p_skin][0])
+	m.set_shader_parameter(&"tone", CLOTH[p_skin][1])
 	_mat_cache[p_skin] = m
+	_glow_cache[p_skin] = _over(THERMAL_SHADER, 20)
+	for shape: StringName in [&"limb_bones", &"head_bones", &"bulk", &"unit"]:
+		_glow_cache[p_skin].set_shader_parameter(shape, m.get_shader_parameter(shape))
 	return m
 
 ## What the body has on it: the weapon in its hands and, on the back and at the hip, the others it owns.
@@ -368,6 +426,11 @@ func _apply(s: AvatarState) -> void:
 	if _dead:
 		respawn()
 	_carry(s.weapon_id, s.primary_id, s.secondary_id, s.weapon_finish, s.finishes)
+	if _warm > 0 or not _warmed:
+		_warm_up()
+	var kills: float = SkinCatalog.showcase(Time.get_ticks_msec() * 0.001) if _showcase else float(MatchManager.shown(combatant_id).get("kill_streak", 0))
+	for g in _arms.guns:
+		SkinCatalog.feed(g.node, kills)
 	var fresh := _fresh
 	_fresh = false
 	if fresh:
@@ -378,8 +441,7 @@ func _apply(s: AvatarState) -> void:
 		_recoil = 0.0
 		_recoil_v = 0.0
 		_unhurt()
-		_dip = 0.0
-		_dip_v = 0.0
+		_dip = Vector2.ZERO
 
 	# --- the legs: which way they go, and how long and how quick the steps are
 	var hv := Vector3(s.velocity.x, 0.0, s.velocity.z)
@@ -400,7 +462,7 @@ func _apply(s: AvatarState) -> void:
 		_braking = true
 		_braked = 0.0
 		stops = grounded
-		_dip_v += SINKS if grounded else 0.0
+		_dip.y += SINKS if grounded else 0.0
 	var sets_off := speed > 0.45 and not _braking and not stumbled and (_pose.standing or _paused > 0.25)
 	_steps = hv if fresh or sets_off else hv.lerp(_steps, exp(-dt / EVEN))
 	var pace := _steps.length()
@@ -444,7 +506,8 @@ func _apply(s: AvatarState) -> void:
 	_legs_world = s.aim_yaw + _legs_yaw
 	_pose.turns = wrapf(face - _legs_world, -PI, PI)
 	_knelt = busy or (_knelt and _crouch > 0.0)
-	_crouch = move_toward(_crouch, 1.0 if busy or ((grounded or airborne) and s.stance == AvatarState.CROUCH) else 0.0, dt / (0.28 if _knelt else 0.17))
+	_sinks = move_toward(_sinks, 1.0 if busy or ((grounded or airborne) and s.stance == AvatarState.CROUCH) else 0.0, dt / (0.28 if _knelt else 0.17))
+	_crouch = smoothstep(0.0, 1.0, _sinks)      # (its weight leaves from rest and comes to rest)
 	# to the right and ahead of the hips as they are; the steps are turned by what these are not round yet
 	var now := _steps.rotated(Vector3.UP, -_legs_world)
 	var along := Vector2(now.x, -now.z)
@@ -516,7 +579,7 @@ func _apply(s: AvatarState) -> void:
 		# slide the leg that is stretched ahead
 		var first := _pose.first_step(_steps / pace, _aside, covered)
 		if grounded and _pose.feet_ik > 0.9:
-			_dip_v += SINKS
+			_dip.y += SINKS
 		if _pose.hanging or slid:
 			first = 0.86 if _pose.lead() == 0 else 0.36
 		cuts = true
@@ -530,13 +593,13 @@ func _apply(s: AvatarState) -> void:
 	if not s.on_floor:
 		_fall_speed = maxf(_fall_speed, -s.velocity.y)
 	elif not _was_on_floor:
-		_dip_v += clampf(_fall_speed - 3.0, 0.0, 14.0) * 0.65      # the knees give, deeper for a harder landing, and push up again
+		_dip.y += clampf(_fall_speed - 3.0, 0.0, 14.0) * 0.47      # the knees give, deeper for a harder landing, and push up again
 		if FXManager.instance != null and _fall_speed > 3.0:
 			FXManager.instance.land_dust(global_position, _pose.ground_look_l, clampf(_fall_speed / 12.0, 0.25, 1.0))
 		_fall_speed = 0.0
 	_was_on_floor = s.on_floor
-	_dip_v += (-_dip * 81.0 - _dip_v * 18.0) * dt
-	_dip = clampf(_dip + _dip_v * dt, -0.03, 0.42)
+	_dip = AvatarPose._fades(_dip, 9.0, dt)
+	_dip.x = clampf(_dip.x, -0.03, 0.42)
 
 	# --- timers
 	var hold: Dictionary = _arms.gun.hold
@@ -577,7 +640,7 @@ func _apply(s: AvatarState) -> void:
 	_hold_nade(s.nade if _arms.throw_at < 0.0 or _arms.throw_at > 0.2 else _nade_type)
 	var give := _give.step(Vector3.ZERO, dt)
 	_mantle = move_toward(_mantle, 1.0 if s.mantling else 0.0, dt * (12.0 if s.mantling else 5.0))
-	_roll = lerpf(_roll, -WALL_ROLL * s.wall_run, minf(1.0, dt * 9.0))
+	_roll = AvatarPose._eases(_roll, -WALL_ROLL * s.wall_run, 15.0, dt)
 	# posture: a fighter's on the ground, never a parade stand. The clips stand upright; every lean is added here
 	var sprint := s.sprinting and speed > 6.0
 	_combat = move_toward(_combat, (0.45 if s.stance == AvatarState.CROUCH else (0.6 if sprint else 1.0)) if grounded else 0.0, dt * 5.0)
@@ -598,7 +661,7 @@ func _apply(s: AvatarState) -> void:
 		lean_target = 0.24
 	elif airborne:
 		lean_target += clampf(-s.velocity.y * 0.012, -0.08, 0.15)
-	_lean = lerpf(_lean, lean_target, minf(1.0, dt * 8.0))
+	_lean = AvatarPose._eases(_lean, lean_target, 13.0, dt)
 	_ik = move_toward(_ik, 1.0 if grounded or airborne or on_wall else 0.0, dt * 6.0)
 	# how the weapon is held: flat out, on the move, at rest, or up when there is a reason for it
 	var working := s.reloading or s.charge > 0.0 or s.ads > 0.0 or _since_fire < 1.6 or _arms.shot >= 0.0 or _arms.swap < _arms.swap_sec + 0.4      # both hands are needed
@@ -626,8 +689,8 @@ func _apply(s: AvatarState) -> void:
 		_pose.mantle_edge = Vector3.ZERO
 	elif _pose.mantle_edge == Vector3.ZERO or (speed > 0.5 and not s.mantling):
 		_pose.mantle_edge = _find_edge(s)
-	_pose.steady = lerpf(_pose.steady, {"up": 0.45, "work": 0.4, "ready": 0.2}.get(use, 0.15 if not _arms.one_hand else 0.0), minf(1.0, dt * 8.0))
-	_arms.quick = float(hold["quick"][0 if use == "up" or use == "work" else 1])
+	_pose.steady = lerpf(_pose.steady, {"up": 0.45, "work": 0.4, "ready": 0.2}.get(use, 0.15 if not _arms.one_hand else 0.0), 1.0 - exp(-dt * 8.0))
+	_arms.quick = float(hold["quick"][0 if working else 1])      # (it snaps up to be fired, not because its owner ducks or slides)
 	_arms.one_hand = hold.has("one") and not busy and use == "sprint"
 	_arms.going = move_toward(_arms.going, clampf(speed / 4.9, 0.0, 1.0) * (1.5 if flat_out else 1.0) if _walking else 0.0, dt * 5.0)
 
@@ -635,25 +698,25 @@ func _apply(s: AvatarState) -> void:
 	var acc := ((hv - _vel_was) / dt).limit_length(35.0) if grounded and not fresh else Vector3.ZERO
 	_vel_was = hv
 	if fresh:
-		_push = Vector3.ZERO
-		_push_v = Vector3.ZERO
-	else:
-		_push_v += ((acc * 0.0042 - _push) * 220.0 - _push_v * 17.0) * dt
-		_push += _push_v * dt
+		_push.snap(Vector3.ZERO)
+	var push := _push.step(acc * 0.0042, dt)
 
 	# --- hand the numbers to the pose solver
-	_pivot.global_basis = Basis(Vector3.UP, s.aim_yaw + _legs_yaw) * Basis(Vector3(0, 0, -1), _roll)
+	_pivot.global_basis = Basis(Vector3.UP, s.aim_yaw + _legs_yaw) * Basis(Vector3(0, 0, -1), _roll.x)
 	# the lean on a wall turns about the hips, which stay where the player is: the feet swing out to the wall
 	_pivot.position = Vector3(0, ROLL_AT, 0) - _pivot.basis * Vector3(0, ROLL_AT, 0)
 	_pose.at_work = smoothstep(0.0, 1.0, _work)
-	_pose.twist = -_legs_yaw * (1.0 - _pose.at_work)
+	# where it aims as its own body has it: banked away from a wall it turns and raises everything for that
+	var aim := Basis(Vector3.FORWARD, -_roll.x) * Basis(Vector3.UP, -_legs_yaw) * Basis(Vector3.RIGHT, clampf(s.aim_pitch, -1.35, 1.35)) * Vector3.FORWARD
+	_pose.twist = (wrapf(atan2(-aim.x, -aim.z) + _legs_yaw, -PI, PI) - _legs_yaw) * (1.0 - _pose.at_work)
+	_pose.pitch = asin(clampf(aim.y, -1.0, 1.0))
+	_pose.bank = _roll.x
 	_arms.bench = (_skeleton.global_transform.affine_inverse() * work_at) * _unit
 	_pose.clock += minf(dt, 0.05)
 	_pose.dt = _anim_dt + dt
-	_pose.pitch = clampf(s.aim_pitch, -1.35, 1.35)
 	_pose.ads = s.ads
-	_pose.lean = _lean + deg_to_rad(hold["stand"][1]) * _combat + _push.dot(fwd) * 1.7 + _dip * 1.2
-	_pose.side_lean = _push.dot(right) * 1.7
+	_pose.lean = _lean.x + deg_to_rad(hold["stand"][1]) * _combat + push.dot(fwd) * 1.7 + _dip.x * 1.2
+	_pose.side_lean = push.dot(right) * 1.7
 	_pose.grounded = grounded
 	_pose.feet_ik = _ik
 	# what a wall or a second push does to a body in the air at once its legs do a moment later
@@ -668,9 +731,9 @@ func _apply(s: AvatarState) -> void:
 	_pose.stride = stride
 	_pose.lift = lerpf(1.0, clampf(stride, 0.8, 1.1), 0.6)
 	# the clips have the hips where they belong; whoever stands has his knees soft
-	_pose.drop = lerpf(0.06 - 0.02 * _crouch, 0.0, going) * _ik + 0.06 * absf(_wall) + _dip + float(hold["stand"][2]) * _combat + give.y - KNEE_UP * _work * (1.0 - _ik)
+	_pose.drop = lerpf(0.06 - 0.02 * _crouch, 0.0, going) * _ik + 0.06 * absf(_wall) + _dip.x + float(hold["stand"][2]) * _combat + give.y - KNEE_UP * _work * (1.0 - _ik)
 	_pose.back = -lerpf(0.15, 0.22, going) * _crouch
-	_pose.shift = Basis(Vector3.UP, -(s.aim_yaw + _legs_yaw + PI)) * _push + Vector3(sin(_pose.clock * 0.9) * 0.018 * _still, 0.0, -0.05 * _still) \
+	_pose.shift = Basis(Vector3.UP, -(s.aim_yaw + _legs_yaw + PI)) * push + Vector3(sin(_pose.clock * 0.9) * 0.018 * _still, 0.0, -0.05 * _still) \
 		+ Basis(Vector3.UP, -_legs_yaw) * Vector3(give.x, 0.0, give.z)
 	_pose.recoil = _recoil
 	_pose.hurt = _hurt.step(Vector3.ZERO, dt)
@@ -1111,6 +1174,9 @@ func _fall_for(way: float, what: Array, chance: int) -> String:
 func _drop_weapon(v: Vector3) -> void:
 	_arms.held = false
 	if not is_instance_valid(_weapon) or first_person:
+		return
+	if MatchManager.active and MatchManager.mode != "oitc" and state.weapon_id != "knife" and state.weapon_id != "butterfly":
+		_weapon.visible = false
 		return
 	var xf := _weapon.global_transform
 	_weapon.top_level = true

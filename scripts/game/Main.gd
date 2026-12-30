@@ -89,6 +89,7 @@ func _ready() -> void:
 	add_child(ui)
 
 	ui.before_match = player.viewmodel.warm_up.bind(true)
+	ui.before_play = map_builder.draw_ahead
 	ui.deploy_requested.connect(_on_deploy)
 	ui.buy_item_requested.connect(_on_buy_item)
 	ui.resume_requested.connect(_toggle_pause)
@@ -173,7 +174,7 @@ func _quit() -> void:
 	get_tree().quit(0)
 
 ## A server with no screen and no player of its own. The match starts when the first player joins, or with --lobby when
-## all who are in it are ready.
+## the lobby's seconds have run out.
 func _start_dedicated() -> void:
 	_server_only = true
 	Engine.max_fps = 120 # no screen to wait for: the match needs its steps and no more
@@ -184,7 +185,8 @@ func _start_dedicated() -> void:
 	var port := int(_arg("--port", str(NetManager.DEFAULT_PORT)))
 	MatchManager.config["mode"] = _arg("--mode", "snd") if _arg("--mode", "snd") in ["ffa", "oitc"] else "snd"
 	MatchManager.config["map_id"] = _arg("--map", "ribeira")
-	MatchManager.config["bot_difficulty"] = _arg("--difficulty", "easy")
+	MatchManager.config["bot_difficulty"] = _arg("--difficulty", "medium")
+	GameConfig.bot_difficulty = MatchManager.config["bot_difficulty"]
 	if "--rounds" in _args: MatchManager.config["rounds_to_win"] = int(_arg("--rounds"))
 	if "--kills" in _args: MatchManager.config["ffa_kills"] = int(_arg("--kills"))
 	if "--buy-time" in _args: MatchManager.config["buy_time"] = float(_arg("--buy-time"))
@@ -205,7 +207,44 @@ func _start_dedicated() -> void:
 	Boot.menu_up()
 
 var _dir_http: HTTPRequest
+var _match_http: HTTPRequest
 var _dir_last_sent := -10.0
+var _dir_match_started_ms := 0
+
+## Builds a match history payload for POST /api/matches; returns {} for freeplay or bot-only matches.
+static func build_match_report_payload(winner: String, summary: Array, mode_id: String, map_name: String, duration_s: int, server_id: String) -> Dictionary:
+	if not mode_id in ["snd", "ffa", "oitc"]:
+		return {}
+	var humans := []
+	var bots := []
+	for row: Variant in summary:
+		if not row is Dictionary:
+			continue
+		var entry := {
+			"name": str(row.get("name", "")).left(24),
+			"kills": maxi(0, int(row.get("kills", 0))),
+			"deaths": maxi(0, int(row.get("deaths", 0))),
+			"assists": maxi(0, int(row.get("assists", 0))),
+			"score": maxi(0, int(row.get("kills", 0)) * 100),
+			"team": str(row.get("team", "")).left(16),
+		}
+		if entry["name"] == "":
+			continue
+		if bool(row.get("is_bot", false)):
+			bots.append(entry)
+		else:
+			humans.append(entry)
+	if humans.is_empty():
+		return {}
+	var players := (humans + bots).slice(0, 20)
+	return {
+		"mode": mode_id,
+		"map_id": map_name,
+		"winner": winner.left(32),
+		"duration_s": clampi(duration_s, 0, 7200),
+		"server_id": server_id.left(48),
+		"players": players,
+	}
 
 func _start_directory_heartbeat(dir_url: String, dir_key: String, port: int) -> void:
 	var raw_id := _arg("--server-id", "%s-%d" % [_arg("--region", "EU").to_lower(), port])
@@ -218,13 +257,18 @@ func _start_directory_heartbeat(dir_url: String, dir_key: String, port: int) -> 
 		sid = "srv-%d" % port
 	var sname := _arg("--server-name", "WINGSHOT %s %s" % [_arg("--region", "EU").to_upper(), str(MatchManager.config["mode"]).to_upper()])
 	var region := _arg("--region", "EU").to_upper()
-	var pub_addr := _arg("--public-addr", "eu.wingshot.cesario.sh")
+	var pub_addr := _arg("--public-addr", "eu.wingshot.online")
 	var endpoint := dir_url.trim_suffix("/") + "/api/servers/heartbeat"
+	var match_endpoint := dir_url.trim_suffix("/") + "/api/matches"
 	var headers := PackedStringArray(["Content-Type: application/json", "X-Server-Key: " + dir_key])
 	_dir_http = HTTPRequest.new()
 	_dir_http.timeout = 6.0
 	_dir_http.use_threads = true
 	add_child(_dir_http)
+	_match_http = HTTPRequest.new()
+	_match_http.timeout = 8.0
+	_match_http.use_threads = true
+	add_child(_match_http)
 	var send := func(force: bool) -> void:
 		var now := Time.get_ticks_msec() * 0.001
 		if not force and now - _dir_last_sent < 1.5:
@@ -234,11 +278,15 @@ func _start_directory_heartbeat(dir_url: String, dir_key: String, port: int) -> 
 		_dir_last_sent = now
 		var humans := 0
 		var bots := 0
+		var human_names: Array[String] = []
 		for id: String in MatchManager.combatants:
 			if MatchManager.combatants[id].get("is_bot", false):
 				bots += 1
 			else:
 				humans += 1
+				var pname := str(MatchManager.combatants[id].get("name", "")).strip_edges().left(24)
+				if pname != "" and human_names.size() < 64:
+					human_names.append(pname)
 		if humans == 0 and not NetManager.connected_peers.is_empty():
 			humans = NetManager.connected_peers.size()
 		var body := {
@@ -254,6 +302,7 @@ func _start_directory_heartbeat(dir_url: String, dir_key: String, port: int) -> 
 			"max_players": NetManager.MAX_CLIENTS,
 			"status": "live" if MatchManager.active else str(MatchManager.lobby_state.get("status", "waiting")),
 			"version": NetManager.version,
+			"player_names": human_names,
 		}
 		_dir_http.request(endpoint, headers, HTTPClient.METHOD_POST, JSON.stringify(body))
 	var timer := Timer.new()
@@ -263,7 +312,16 @@ func _start_directory_heartbeat(dir_url: String, dir_key: String, port: int) -> 
 	add_child(timer)
 	NetManager.peer_list_changed.connect(func() -> void: send.call(false))
 	MatchManager.lobby_changed.connect(func(_s: Dictionary) -> void: send.call(false))
-	MatchManager.match_started.connect(func(_m: String, _map: String) -> void: send.call(true))
+	MatchManager.match_started.connect(func(_m: String, _map: String) -> void:
+		_dir_match_started_ms = Time.get_ticks_msec()
+		send.call(true)
+	)
+	MatchManager.match_ended.connect(func(winner: String, summary: Array) -> void:
+		var dur_s := int((Time.get_ticks_msec() - _dir_match_started_ms) / 1000) if _dir_match_started_ms > 0 else 0
+		var payload := build_match_report_payload(winner, summary, MatchManager.mode, MatchManager.map_id, dur_s, sid)
+		if not payload.is_empty() and _match_http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+			_match_http.request(match_endpoint, headers, HTTPClient.METHOD_POST, JSON.stringify(payload))
+	)
 	send.call(true)
 
 func _process(delta: float) -> void:
@@ -281,6 +339,8 @@ func _process(delta: float) -> void:
 		return
 	_sync_actors()
 	_draw_grenades()
+	if fx_manager.has_method("sync_dropped_weapons"):
+		fx_manager.sync_dropped_weapons(MatchManager.dropped_weapons)
 	ui.update_world_markers(player.camera, map_builder)
 	var blind: float = MatchManager.local_combatant().get("flash_blind", 0.0)
 	if blind > _last_blind + 0.05:
@@ -526,7 +586,7 @@ func _on_shot_fired(shooter_id: String, weapon_id: String, from: Vector3, to: Ve
 		muzzle = (_ghosts if info.get("replay", false) else _actors)[shooter_id].muzzle_position(muzzle)
 	if fx_manager.has_method("shot"):
 		var up := Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP
-		fx_manager.call("shot", weapon_id, Transform3D(Basis.looking_at(dir, up), muzzle), to, mine)
+		fx_manager.call("shot", weapon_id, Transform3D(Basis.looking_at(dir, up), muzzle), to, mine, shooter_id)
 	else:
 		fx_manager.spawn_tracer(muzzle, to, spec["tracer_color"])
 	# Every wall it went through: a mark going in, a puff coming out

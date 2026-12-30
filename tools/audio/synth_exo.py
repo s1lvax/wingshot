@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Renders the exo-suit and throwable sounds the recorded set does not have, from oscillators, noise and filters.
-Nothing is downloaded. Run from the project root:  python3 tools/audio/synth_exo.py
+Nothing is downloaded. Run from the project root:  python3 tools/audio/synth_exo.py [name...]      (only those, or all)
 Writes assets/audio/sfx/<name>_01.ogg (needs numpy and ffmpeg). Fixed seed: the same files every run."""
-import os, subprocess, tempfile, wave
+import os, subprocess, sys, tempfile, wave
 import numpy as np
 
 SR = 44100
@@ -39,6 +39,8 @@ def clank(sec, base, decay, partials=(1.0, 2.76, 5.4, 8.93, 13.3)):
 
 
 def save(name, x, peak=0.8, take=1):
+    if len(sys.argv) > 1 and name not in sys.argv[1:]:
+        return
     x = x / max(1e-9, np.max(np.abs(x))) * peak
     pcm = (x * 32767).astype("<i2")
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
@@ -92,14 +94,8 @@ c = clank(0.1, 1450, 0.02)
 latch[int(0.15 * SR):int(0.15 * SR) + len(c)] += c
 save("exo_servo_stop", down * 0.8 + latch * 0.6)
 
-# Thruster burst: valves open with a crack, a jet of air that drops in pitch, a low thump from the pack
-x = t(0.42)
-jet = np.zeros_like(x)
-for lo, hi, d in ((900, 7000, 0.10), (300, 2200, 0.16), (60, 400, 0.20)):
-    jet += noise(0.42, lo, hi) * env(len(x), 0.006, d)
-thump = np.sin(2 * np.pi * np.cumsum(120 * np.exp(-x / 0.05) + 42) / SR) * env(len(x), 0.003, 0.09)
-whine = servo(700 * np.exp(-x / 0.2) + 200, x) * env(len(x), 0.01, 0.12) * 0.12
-save("exo_burst", jet / 2.2 + thump * 0.9 + whine, 0.85)
+# (the noise of the thrusters that were made here: the sounds below keep the draws they had. The thrusters are at the end)
+rng.standard_normal(3 * int(SR * 0.42))
 
 # Meter nearly empty: a short two-tone warning tick
 x = t(0.07)
@@ -144,3 +140,53 @@ for _ in range(70):
     n = rng.integers(40, 300)
     crackle[i:i + n] += rng.standard_normal(n) * np.exp(-np.arange(n) / (n / 4)) * rng.uniform(0.3, 1.0)
 save("fire_loop", roar / np.max(np.abs(roar)) + flutter / np.max(np.abs(flutter)) * 0.4 + band(crackle, 1500, 10000) * 0.5, 0.7)
+
+
+# ---- The thrusters: a seed of their own, so that working on them leaves every sound above as it is
+rng = np.random.default_rng(36)
+
+
+def put(x, at, part):
+    """Adds a part that begins `at` seconds in."""
+    i = int(at * SR)
+    x[i:i + len(part)] += part[:len(x) - i]
+    return x
+
+
+def glide(hz):
+    """A pure tone that follows a frequency, one value a sample."""
+    return np.sin(2 * np.pi * np.cumsum(hz) / SR)
+
+
+# Ignition: a magnet snaps the valve open, its plunger stops with a tock, and right behind them the pack pushes once, low
+# and short. A puff of air leaves as the coils come up. Little is left between 250 and 800 Hz, where a thruster is mud.
+for take, (low, high) in enumerate(((1.0, 1.0), (0.95, 1.05), (1.04, 0.96)), 1):
+    x = t(0.24)
+    y = noise(0.24, 1500, 6500) * env(len(x), 0.003, 0.022) * 0.36
+    y += noise(0.24, 700, 2600) * env(len(x), 0.012, 0.050) * 0.12
+    y += glide(420 + 520 * (1 - np.exp(-x / 0.05))) * env(len(x), 0.018, 0.035) * 0.05
+    put(y, 0.0, clank(0.05, 1900 * high, 0.0055, (1.0, 1.79, 2.74, 4.1)) * env(int(SR * 0.05), 0.0002, 0.012) * 0.70)
+    put(y, 0.0065, clank(0.06, 930 * high, 0.009, (1.0, 1.83, 3.4)) * env(int(SR * 0.06), 0.0003, 0.020) * 0.55)
+    put(y, 0.004, np.tanh(1.8 * glide(low * (52 + 96 * np.exp(-x / 0.022))) * env(len(x), 0.0015, 0.044)) * 0.95)
+    save("exo_burst", np.tanh(1.2 * y) * np.minimum(1, (x[-1] - x) / 0.03), 0.8, take)      # (pressed a little: body, not peaks)
+
+# Burn, a loop: air drawn through a small turbine, whose note is just heard under it. It falls off above 1 kHz, so it
+# whispers and does not hiss, and nothing in it beats faster than a breath. Every rate is a whole number of cycles in the
+# loop, and the loop a whole number of packets: the encoder cuts an odd tail off, and the end would miss the start.
+n = 84 * 1024
+x = np.arange(n) / SR
+L = n / SR
+y = sum(band(rng.standard_normal(n), lo, hi) * g / np.sqrt((hi - lo) / (SR / 2)) for lo, hi, g in
+        ((110, 420, 0.55), (380, 1100, 0.62), (900, 2300, 0.36), (2000, 5200, 0.12)))
+y *= 1 + 0.05 * np.sin(2 * np.pi * x / L) + 0.03 * np.sin(2 * np.pi * 3 * x / L + 1.0)
+for hz, g in ((198, 0.22), (199, 0.22), (396, 0.16), (397.5, 0.16), (594, 0.10), (596, 0.10), (990, 0.04)):
+    y += np.sin(2 * np.pi * round(hz * L) / L * x + rng.uniform(0, 6)) * g
+save("exo_thrust_loop", y, 0.7)
+
+# Release: the valve drops shut with a click, what is left in the line hisses out, the coils run down.
+x = t(0.22)
+y = noise(0.22, 3200, 8000) * env(len(x), 0.002, 0.016) * 0.46 + noise(0.22, 1500, 4200) * env(len(x), 0.004, 0.034) * 0.40
+put(y, 0.0, clank(0.05, 1480, 0.006, (1.0, 1.72, 2.9)) * env(int(SR * 0.05), 0.0002, 0.014) * 0.62)
+y += glide(210 + 560 * np.exp(-x / 0.035)) * env(len(x), 0.003, 0.028) * 0.12
+y += glide(88 + 90 * np.exp(-x / 0.012)) * env(len(x), 0.0015, 0.018) * 0.40
+save("exo_thrust_stop", y * np.minimum(1, (x[-1] - x) / 0.03), 0.7)

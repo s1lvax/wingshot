@@ -14,10 +14,10 @@ const MEDALS := {
 	"quickscope": ["Quickscope", UI.ACCENT], "longshot": ["Longshot", UI.ACCENT], "headshot": ["Headshot", UI.DANGER],
 	"one_shot": ["One Shot", UI.TEXT],
 }
-## Kills in one life, name, colour.
+## Kills in one life, name, colour. The last is for every kill after the thirtieth. (The first six are the career's ranks too.)
 const TIERS := [
 	[5, "Fledgling", Color("#8c8672")], [10, "Talon", Color("#b08a5a")], [15, "Raptor", STEEL],
-	[20, "Stoop", Color("#e3dccb")], [25, "Apex", UI.ACCENT], [30, "Wingshot", Color("#ff7a3d")],
+	[20, "Stoop", Color("#e3dccb")], [25, "Apex", UI.ACCENT], [30, "Wingshot", Color("#ff7a3d")], [31, "Unstoppable", Color("#ff4d2e")],
 ]
 
 ## Medals earned this match: combatant id -> {medal id: count}. The HUD fills it, the scoreboard reads it.
@@ -61,8 +61,10 @@ static func medal_name(id: String) -> String:
 static func medal_color(id: String) -> Color:
 	return MEDALS[id][1] if MEDALS.has(id) else UI.ACCENT
 
-## The match names a tier by its kills (5 to 30). -1 = not a tier.
+## The match names a tier by its kills (5 to 30, more than that is the last one). -1 = not a tier.
 static func tier_index(kills: int) -> int:
+	if kills > 30:
+		return TIERS.size() - 1
 	for i in TIERS.size():
 		if kills == int(TIERS[i][0]):
 			return i

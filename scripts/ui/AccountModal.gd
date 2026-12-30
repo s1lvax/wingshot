@@ -1,7 +1,7 @@
 class_name AccountModal
 extends Control
-## The account, over whatever page is open: sign in or make one; or, once in, how it stands and the way out. The game
-## never waits for it: "Play offline" is always there.
+## The account, over whatever page is open: sign in or make one; or, once in, how it stands and the way out. Where it is
+## `required` it stays until somebody is signed in, with "Quit game" as the only other way out.
 
 signal closed
 
@@ -9,7 +9,14 @@ const WIDE := 520.0
 const NAME_RULE := "^[A-Za-z0-9_-]{3,18}$" # as the server's
 const SECRET_LEAST := 6
 const PATIENCE := 12.0 # seconds without an answer until it says so
+const WHY := "Sign in or create a free account to play and sync your career."
 
+var required := false: # nobody plays without one
+	set(v):
+		required = v
+		if is_node_ready():
+			_refresh()
+var is_open := false # `visible` lasts a little longer, while it fades
 var making := false # a new account, not an old one
 var user := LineEdit.new()
 var secret := LineEdit.new()
@@ -23,6 +30,11 @@ var _held := UI.vbox(12)
 var _tab_in := Tile.SubTab.new("Sign in")
 var _tab_new := Tile.SubTab.new("Register")
 var _go := Tile.new("Sign in", true)
+var _title := UI.label("ACCOUNT REQUIRED", "h2")
+var _offline := Tile.new("Play offline")
+var _quit := Tile.new("Quit game")
+var _hints := UI.key_hints(["TAB", "Next", "ESC", "Close"])
+var _hints_held := UI.key_hints(["TAB", "Next", "ENTER", "Submit"]) # while it cannot be closed
 var _card := Card.new()
 var _sync := Tile.new("Sync now", true)
 var _waiting := 0.0 # seconds left for an answer, 0 = none is expected
@@ -48,15 +60,13 @@ func _ready() -> void:
 	mid.add_child(col)
 	_panel.custom_minimum_size.x = WIDE
 	col.add_child(_panel)
-	var hints := UI.key_hints(["TAB", "Next", "ESC", "Close"])
-	hints.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_child(hints)
+	for h: HBoxContainer in [_hints, _hints_held]:
+		h.alignment = BoxContainer.ALIGNMENT_CENTER
+		col.add_child(h)
 	var inside := UI.vbox(8)
 	_panel.add_child(inside)
-	inside.add_child(_form)
-	inside.add_child(_held)
-	inside.add_child(banner)
-	inside.move_child(banner, 0)
+	for c: Control in [_title, banner, _form, _held]:
+		inside.add_child(c)
 	var tabs := UI.hbox(8)
 	_form.add_child(tabs)
 	for t: Array in [[_tab_in, false], [_tab_new, true]]:
@@ -74,10 +84,11 @@ func _ready() -> void:
 	_go.add_theme_font_size_override("font_size", 32)
 	_go.pressed.connect(submit)
 	_form.add_child(_go)
-	var offline := Tile.new("Play offline")
-	offline.custom_minimum_size.y = 52
-	offline.pressed.connect(close)
-	_form.add_child(offline)
+	_offline.pressed.connect(close)
+	_quit.pressed.connect(func() -> void: get_tree().quit(0))
+	for t: Tile in [_offline, _quit]:
+		t.custom_minimum_size.y = 52
+		_form.add_child(t)
 	_held.add_child(_card)
 	_sync.custom_minimum_size.y = 66
 	_sync.add_theme_font_size_override("font_size", 32)
@@ -92,6 +103,7 @@ func _ready() -> void:
 		a.connect("auth_changed", _on_auth)
 		a.connect("sync_finished", _on_answer)
 	_turn(false)
+	_refresh()
 	UI.only_when_shown(self)
 
 ## A line to write on: its name small over it, what it takes while it is empty.
@@ -141,7 +153,12 @@ func _write(edit: LineEdit) -> void:
 
 # ---------- in and out ----------
 
+## It has to be answered: signed out where an account is required.
+func holds() -> bool:
+	return required and not UIData.signed_in()
+
 func open() -> void:
+	is_open = true
 	banner.say("")
 	_expect(0.0) # it may have been closed before an answer came
 	_refresh()
@@ -151,8 +168,9 @@ func open() -> void:
 	_focus_first.call_deferred()
 
 func close() -> void:
-	if not visible:
+	if not is_open or holds():
 		return
+	is_open = false
 	secret.clear()
 	_waiting = 0.0
 	AudioManager.play_2d("ui_close", -10.0)
@@ -176,6 +194,13 @@ func _refresh() -> void:
 	var inside := UIData.signed_in()
 	_form.visible = not inside
 	_held.visible = inside
+	var held := holds()
+	_title.visible = held
+	banner.idle = WHY if held else ""
+	_offline.visible = not required
+	_quit.visible = held
+	_hints.visible = not held
+	_hints_held.visible = held
 	_card.queue_redraw()
 
 func _process(delta: float) -> void:
@@ -219,7 +244,7 @@ func submit() -> void:
 func sync_now() -> void:
 	if _waiting <= 0.0 and UIData.signed_in():
 		_ask("Syncing")
-		UIData.account().call("save_cloud")
+		UIData.account().call("load_cloud")
 
 func log_out() -> void:
 	if UIData.signed_in():
@@ -247,18 +272,24 @@ func _on_auth(inside: bool, _who: String) -> void:
 	if inside:
 		secret.clear()
 	_refresh()
-	if visible:
+	if required and inside:
+		close() # on to the menu
+	elif is_open:
 		_answered("Not signed in" if refused else ("Signed in" if inside else "Logged out"), not refused)
 		_focus_first.call_deferred()
 
 func _on_answer(good: bool, what: String) -> void:
-	if visible:
+	if is_open:
 		_answered(what if what != "" else ("Synced" if good else "Not synced"), good)
 
 # ------------------------------------------------------------------ one line that says how it went
 class Banner extends Control:
 	var words := ""
 	var mood := 0 # -1 = no, 0 = wait, 1 = yes
+	var idle := "": # what stands there while there is nothing to say; "" = the window's name
+		set(v):
+			idle = v
+			queue_redraw()
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		custom_minimum_size.y = 40 # its place is kept, so nothing moves when it speaks
@@ -278,6 +309,9 @@ class Banner extends Control:
 			queue_redraw()
 	func _draw() -> void:
 		var h := size.y
+		if words == "" and idle != "":
+			UIData.draw_fit(self, "body", Vector2(2, h * 0.5 + 2), idle, 17, UI.MUTED, size.x - 4)
+			return
 		if words == "":
 			UI.draw_text(self, "head", Vector2(2, h * 0.5 + 10), "ACCOUNT", 28, UI.TEXT)
 			return

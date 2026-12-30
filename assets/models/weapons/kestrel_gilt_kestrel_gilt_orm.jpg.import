@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://o0orf7k8rooe"
-path.s3tc="res://.godot/imported/kestrel_gilt_kestrel_gilt_orm.jpg-9f2654d624f2196abfc3daecf90fa601.s3tc.ctex"
+path.bptc="res://.godot/imported/kestrel_gilt_kestrel_gilt_orm.jpg-9f2654d624f2196abfc3daecf90fa601.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "4b85ebd7233ba3bd830a7eb6776432e2"
+"md5": "91e5419098b91843184114d604a44df6"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/kestrel_gilt_kestrel_gilt_orm.jpg"
-dest_files=["res://.godot/imported/kestrel_gilt_kestrel_gilt_orm.jpg-9f2654d624f2196abfc3daecf90fa601.s3tc.ctex"]
+dest_files=["res://.godot/imported/kestrel_gilt_kestrel_gilt_orm.jpg-9f2654d624f2196abfc3daecf90fa601.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

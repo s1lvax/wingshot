@@ -650,7 +650,7 @@ def to_weapon(M, p):
 
 
 def export_glb(path, nodes, ratio=None):
-    """nodes: list of dicts {name, parent, pivot (Blender coords), geo (optional), extras}. Writes geometry, UVs,
+    """nodes: list of dicts {name, parent, pivot and turn (Blender coords, turn optional), geo (optional), extras}. Writes geometry, UVs,
     normals, node names and extras; materials and textures are added afterwards by pack.py."""
     s = bpy.context.scene
     col = bpy.data.collections.new('_export'); s.collection.children.link(col)
@@ -678,6 +678,8 @@ def export_glb(path, nodes, ratio=None):
             ob.location = Vector(piv - ppiv)
         else:
             ob.location = Vector(piv)
+        if nd.get('turn'):
+            ob.rotation_euler = nd['turn']
     bpy.context.view_layer.update()
     only(*[m[0] for m in made.values()])
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, export_apply=bool(ratio), export_yup=True,

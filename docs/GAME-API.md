@@ -93,7 +93,7 @@ get_alive_counts() -> Dictionary      # {"attack": n, "defense": n}
 are_enemies(id_a, id_b) -> bool
 get_view_pos(id) -> Vector3           # where to draw a player this frame (smooth at any frame rate, on host and client)
 get_body(id) -> MoveBody              # the raw movement state (land_impact, land_age, boost ...)
-get_active_weapon(c) -> String        # the weapon out of its holster: a rifle, a sidearm or "knife"
+get_active_weapon(c) -> String        # the weapon out of its holster: a rifle, a sidearm or a blade
 rounds(c, slot) -> Array              # [magazine, reserve] of the gun in "primary" or "secondary", in the hand or not
 smoke_blocks(from, to) -> bool
 team_ids(team) -> Array[String]
@@ -101,7 +101,7 @@ tick_fraction() -> float
 
 start_match(mode, map_id, opts := {})     # offline or host. opts overrides `config`, e.g. {"bot_difficulty": "hard"}
 stop_match()
-try_buy(id, item_id) -> Dictionary        # {ok, msg}; on a client the real answer comes by `buy_result`
+try_buy(id, item_id) -> Dictionary        # {ok, msg}; on a client the real answer comes by `buy_result`. A blade costs nothing, but has to be unlocked
 skip_local_killcam()                      # free for all: respawn now
 activate_streak(id) -> String
 place(id, pos); give_weapon(id, weapon)   # screenshot tools and tests only (host/offline)
@@ -120,7 +120,8 @@ fire; `phase` stays `live`, or `bomb_planted` while a bomb ticks).
   Bots are the other side (`team` `defense`), the player is `attack`.
 - **Money**: never drops. The HUD state carries `unlimited_money: true` and `mode: "freeplay"`: show no price, or "FREE".
 - **Armory**: `B` opens it anywhere, any time (Main already allows it). `try_buy` never refuses for money or phase;
-  buying a throwable fills it to its limit, buying the held rifle refills its ammunition, anyone can take the defuse kit.
+  buying a throwable fills it to its limit, buying the held rifle refills its ammunition, a blade is in the hand at once,
+  anyone can take the defuse kit.
   Three more items exist here only: `streak_kite`, `streak_stoop`, `streak_eyrie` (puts that streak in hand).
 - **Dying**: back in 1.2 s with the same kit, where you fell (`config["freeplay_respawn"] = "here"`, default) or at
   the spawn (`"spawn"`). `MatchManager.freeplay_reset(id, "here" | "spawn")` does it at once, alive or dead (a
@@ -334,13 +335,17 @@ Numbers live in `WeaponDB` (`TRICK_BONUS`, `SCOPE`, `MASTERY`, `muzzle_speed`), 
 ## Throwables
 
 Its key (`grenade_flash`, `grenade_smoke`, `grenade_frag` = molly) brings the throwable into the hand: `combatants[id].nade`
-is `"flash"`, `"smoke"`, `"molly"` or `""`, and `hud_updated` carries `throwable` and `throwable_count`. A **right click**
+is `"flash"`, `"smoke"`, `"molly"` or `""`, and `hud_updated` carries `throwable` and `throwable_count`. A **left click**
 throws it, once, in full: `throw_started(id, type)` fires on every machine at the click and the throwable leaves
-the hand `MatchManager.THROW_RELEASE_SEC` (0.20 s) later, when `grenade_thrown` fires and the count drops. The left
-click does nothing while a throwable is in the hand (no shot, no throw). The same key or a weapon key puts it away
-unspent. After the throw the weapon held before is back; the click that threw does not turn into aiming until the
+the hand `MatchManager.THROW_RELEASE_SEC` (0.20 s) later, when `grenade_thrown` fires and the count drops. The right
+click does nothing while a throwable is in the hand (no aim, no throw). The same key or a weapon key puts it away
+unspent. After the throw the weapon held before is back; the click that threw does not turn into a shot until the
 button has come up. It is the same overhand throw at any look angle (19.5 m/s, smoke 16): looking down throws it down.
 Fuses run from the moment it leaves the hand. Bots throw with their key alone, with the same 0.20 s.
+
+`MatchManager.predict_throw(id, type)` is the flight it would have if it left the hand now, by the same sums and the same
+steps: `points` (one a tick), `bounces` (`pos`, `normal`, and `at`, the point it comes before), `end_pos`, `end_normal`,
+`airburst` and `radius`. `GrenadeArc` draws it for the local player while a throwable is in the hand, and hides at the click.
 
 For ARMS: `ViewmodelRig` has three small hooks made by GAME: `hold_throw(type)` (the throw action held at 0.10 s, the
 throwable shown in the hand), `release_throw(false)` (its flag means nothing any more; it runs on: the release frame at 0.30 s is 0.20 s later, which is
@@ -396,7 +401,7 @@ never shoot into smoke, so the defuse becomes free (it took the defenders from 4
 
 Host decides, everyone hears: `medal_earned(id: String, player: String)` and `milestone_reached(tier: int, player: String)`.
 `player` is the combatant id; `tier` is the kills in ONE life (`MatchManager.MILESTONES`: 5 Fledgling, 10 Talon, 15 Raptor,
-20 Stoop, 25 Apex, 30 Wingshot), so it can come again in the next life. The local player's are counted in `profile.medals` (`{id: count}`) and `profile.milestones`
+20 Stoop, 25 Apex, 30 Wingshot, and 31 Unstoppable for every kill after the thirtieth), so it can come again in the next life. The local player's are counted in `profile.medals` (`{id: count}`) and `profile.milestones`
 (`{kills: count}`), never in freeplay.
 
 | id (`MatchManager.MEDALS`) | given for |
@@ -412,7 +417,7 @@ Host decides, everyone hears: `medal_earned(id: String, player: String)` and `mi
 | `clutch` | Search and Destroy: left alone against two or more, and the round won. Comes at round end |
 
 One kill can give several, sent in the order of `MEDALS`. Sound: a stinger on your milestone; MAJOR says "WINGSHOT!" at 30,
-the only existing recording that names a tier. The other five tiers have no line until new ones are recorded.
+the only existing recording that names a tier. The other six tiers have no line until new ones are recorded.
 
 ## The rifles (G4)
 
@@ -443,23 +448,24 @@ unchanged. No general health change.
 | `primary` (1) | `sniper` | `merlin` Pilum, `kestrel` Velox, `harrier` Tormenta, `peregrine` Kairos |
 | `primary` (1) | `precision` | `acor` Açor, `brecha` Brecha, `virote` Virote |
 | `secondary` (2) | `sidearm` | `shrike` Shrike, `estalo` Estalo, `fagulha` Fagulha |
-| `melee` (3) | `melee` | `knife` Karambit |
+| `melee` (3) | `melee` | `knife` Karambit, `butterfly` Butterfly Knife (level 15 or 25 flying kills). The one worn is `c["melee"]`; swapped for nothing in the shop |
 
 Everybody starts with the Shrike and an empty slot 1. A rifle never replaces the sidearm and the other way round; a death
 costs both (back to the Shrike), surviving a round keeps both, full. A bought rifle comes into the hand; a sidearm bought
 behind a rifle stays on the belt (in free play everything taken comes into the hand). Each gun keeps its own rounds. The key
-of an empty slot does nothing. Free for all has the Kairos and no sidearm, one in the chamber the Shrike.
+of an empty slot does nothing. Free for all hands out the guns of the chosen class (the Kairos and the Shrike without
+one), one in the chamber the Shrike.
 
 | | Açor | Brecha | Virote | Estalo | Fagulha | Fagulha, charged |
 |---|---|---|---|---|---|---|
-| cost, kill reward | 1800, 350 | 2000, 350 | 2400, 300 | 400, 500 | 600, 450 | |
-| `damage_head` / `body` / `leg` | 220 / 100 / 58 | 260 / 120 / 75 | 350 / 115 / 75 | 115 / 58 / 42 | 85 / 40 / 30 | 140 / 75 / 50 |
-| `falloff` | body to 82, 12 to 28 m | head 115 past 35 m; body to 55 and leg to 35, 15 to 35 m | | | | |
-| `cycle_time`, `ads_time` | 0.62, 0.18 | 0.78, 0.22 | 0.20, 0.24 | 0.32, 0.15 | 0.28, 0.17 | 0.65 |
-| magazine, reserve | 6, 24 | 5, 20 | 1, 12 | 2, 16 | 6, 24 | takes 2 |
-| reload (s) | 0.42 + 0.40 a round + 0.32 | 0.45 + 0.44 a round + 0.35 | 1.15, by itself | 1.55 | 2.1 | |
-| `muzzle_speed`, `range_m` | 820, 160 | 520, 90 | 135, 150 | lands at once, 60 | lands at once, 110 | |
-| `wall_penetration` | 0.15 | 0.40 | 0 | 0 | 0 | 0.35 |
+| cost, kill reward | 1800, 350 | 2200, 350 | 2400, 300 | 400, 500 | 600, 450 | |
+| `damage_head` / `body` / `leg` | 220 / 100 / 58 | 210 / 105 / 65 | 350 / 115 / 75 | 115 / 58 / 42 | 85 / 40 / 30 | 140 / 75 / 50 |
+| `falloff` | body to 82, 12 to 28 m | head to 85, 18 to 32 m; body to 42 and leg to 28, 8 to 22 m | | | | |
+| `cycle_time`, `ads_time` | 0.62, 0.18 | 0.96, 0.29 | 0.20, 0.24 | 0.32, 0.15 | 0.28, 0.17 | 0.65 |
+| magazine, reserve | 6, 24 | 4, 16 | 1, 12 | 2, 16 | 6, 24 | takes 2 |
+| reload (s) | 0.42 + 0.40 a round + 0.32 | 0.45 + 0.46 a round + 0.47 | 1.15, by itself | 1.55 | 2.1 | |
+| `muzzle_speed`, `range_m` | 820, 160 | 520, 65 | 135, 150 | lands at once, 60 | lands at once, 110 | |
+| `wall_penetration` | 0.15 | 0.22 | 0 | 0 | 0 | 0.35 |
 
 - **Karambit**: left click is the quick slash (55 to the body, 0.50 s between two). Right click is the heavy cut,
   `WEAPONS["knife"]["heavy"]`: the blade lands 0.355 s after the click, 1.05 s between two, 95 / 85 / 65 (head, body, leg)
@@ -473,7 +479,7 @@ of an empty slot does nothing. Free for all has the Kairos and no sidearm, one i
   to 1 in 0.55 s and waits there, for every player on every machine. The reload key, a sprint, another weapon, a throwable or
   the bomb lets the charge go without a shot.
 - **Rounds one by one** (Açor, Brecha): `reload_stage` is `start`, then `shell` for each round, then `end`; an empty Brecha begins
-  with `port` (the first round straight into the chamber, 0.45 s; empty to full 2.56 s). `reload_progress` runs 0 to 1 within the
+  with `port` (the first round straight into the chamber, 0.45 s; empty to full 2.30 s). `reload_progress` runs 0 to 1 within the
   stage. A trigger pull stops it as soon as there is a round to fire, and that shot leaves at once. A magazine is one
   stage, `""`.
 - **Virote**: `info.silent`: no bot hears it, no bird lifts, no flash, no crack past the ear. Its bolt falls as
@@ -528,7 +534,7 @@ gets `viewmodel.aim_punch(deg, dir)` at the hit. Bots are not kicked.
 ## Over the wire
 
 `tests/test_net.gd` is a dedicated host and two players in their own processes over real sockets, 40 ms each way and 2 % of
-packets lost: buying, double jump and tank, wall-run refuel, right-click throwables, Q and the draw lock, the four rifles'
+packets lost: buying, double jump and tank, wall-run refuel, left-click throwables, Q and the draw lock, the four rifles'
 damage, aim punch, medals, milestones and the profile. It takes about a minute and uses two ports between 7860 and 7869.
 `tests/test_net_arsenal.gd` does the same for the Virote's bolt, the Fagulha's charge and a reload by rounds.
 What a player holds (`nade`) is in the snapshot, so a spectator on another machine sees it too.

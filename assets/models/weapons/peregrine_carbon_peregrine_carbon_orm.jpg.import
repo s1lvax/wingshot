@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bo53h1xl7k88l"
-path.s3tc="res://.godot/imported/peregrine_carbon_peregrine_carbon_orm.jpg-a2700d9345178fe8c693b35959be2b51.s3tc.ctex"
+path.bptc="res://.godot/imported/peregrine_carbon_peregrine_carbon_orm.jpg-a2700d9345178fe8c693b35959be2b51.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "baac586677fe07b4c343e03e30a365d2"
+"md5": "4d8cd19d23885be111c79cb8eafeee49"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/peregrine_carbon_peregrine_carbon_orm.jpg"
-dest_files=["res://.godot/imported/peregrine_carbon_peregrine_carbon_orm.jpg-a2700d9345178fe8c693b35959be2b51.s3tc.ctex"]
+dest_files=["res://.godot/imported/peregrine_carbon_peregrine_carbon_orm.jpg-a2700d9345178fe8c693b35959be2b51.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

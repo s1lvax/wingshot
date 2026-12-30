@@ -27,15 +27,18 @@ void fragment() {
 const SMOKE_SHADER := "
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_never, shadows_disabled, diffuse_lambert_wrap, specular_disabled;
+varying flat float seed;       // every puff has an outline of its own: all alike they look like leaves
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+	seed = float(INSTANCE_ID);
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
-	float wob = sin(atan(p.y, p.x) * 3.0 + COLOR.r * 20.0) * 0.12;
+	float a = atan(p.y, p.x);
+	float wob = sin(a * 2.0 + seed * 2.4) * 0.08 + sin(a * 3.0 + seed * 4.1 + COLOR.r * 4.0) * 0.04;
 	ALBEDO = vec3(0.62, 0.60, 0.57);
 	ALPHA = smoothstep(1.0, 0.15, r + wob) * COLOR.a * 0.34;
 }
@@ -92,8 +95,9 @@ func _ready() -> void:
 	_smoke.gravity = Vector3(0, 0.22, 0)
 	_smoke.damping_min = 1.6
 	_smoke.damping_max = 2.6
-	_smoke.scale_amount_min = 0.05
-	_smoke.scale_amount_max = 0.11
+	_smoke.scale_amount_min = 0.09                       # (wide enough to run into each other, and so thin that they hide no more than small ones)
+	_smoke.scale_amount_max = 0.17
+	_smoke.color = Color(1, 1, 1, 0.42)
 	var grow := Curve.new()
 	grow.add_point(Vector2(0, 0.35)); grow.add_point(Vector2(1, 1.9))
 	_smoke.scale_amount_curve = grow
@@ -110,13 +114,15 @@ func _ready() -> void:
 	_smoke.layers = LAYER
 	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_smoke)
+	_build_sparks()
 	_build_rag()
 
-# ---- the molly's burning rag: the fire's own flame shader on one small sheet, and a warm glow without shadows ------
+# ---- the molly's burning rag and the lighter: the fire's own flame shader on a small sheet, and a warm glow without shadows ------
 
 var _rag_mat: ShaderMaterial
 var _rag_glow: OmniLight3D
-var _rag_t := 0.0
+var _rag_t := 0.0                                        # the flames' clock
+var _rag_from := 0.0                                     # when the rag caught
 
 func _build_rag() -> void:
 	var fn := FastNoiseLite.new()
@@ -131,10 +137,10 @@ func _build_rag() -> void:
 	_rag_mat = ShaderMaterial.new()
 	_rag_mat.shader = load("res://shaders/fx_flame.gdshader")
 	_rag_mat.set_shader_parameter("noise_tex", noise)
-	_rag_mat.set_shader_parameter("bright", 0.85)
+	_rag_mat.set_shader_parameter("bright", UtilityTunables.FLAME_BRIGHT)
 
-# Hung on the bottle, so both are hidden and freed with it
-func light_rag(bottle: Node3D) -> void:
+# A small flame, its foot at `at`. It hangs on `on`, so it is hidden and freed with it. `ago`: how long it has burned already
+func flame(on: Node3D, called: String, at: Vector3, size: Vector2, ago: float) -> void:
 	var quad := QuadMesh.new()
 	quad.material = _rag_mat
 	var sheet := MultiMesh.new()                         # one sheet; the shader reads its times from the instance
@@ -142,34 +148,47 @@ func light_rag(bottle: Node3D) -> void:
 	sheet.use_custom_data = true
 	sheet.mesh = quad
 	sheet.instance_count = 1
-	sheet.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(0.062, 0.115, 1.0)), Vector3.ZERO))
-	sheet.set_instance_custom_data(0, Color(0.37, 0.06, 60000.0, 0.0))     # seed, catches at, dies at
-	var flame := MultiMeshInstance3D.new()
-	flame.name = "RagFlame"
-	flame.multimesh = sheet
-	flame.position = Vector3(0.004, 0.128, 0.0)
-	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	bottle.add_child(flame)
+	sheet.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(size.x, size.y, 1.0)), Vector3.ZERO))
+	sheet.set_instance_custom_data(0, Color(0.37, _rag_t - ago, _rag_t + 60000.0, 0.0))     # seed, catches at, dies at
+	var mi := MultiMeshInstance3D.new()
+	mi.name = called
+	mi.multimesh = sheet
+	mi.position = at
+	mi.layers = LAYER
+	mi.extra_cull_margin = 1.0
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	on.add_child(mi)
+
+# Flame and sparks, as a throwable will want them, on a speck that is drawn once (ViewmodelRig.warm_up)
+func warm_up(speck: Node3D) -> void:
+	flame(speck, "Flame", Vector3.ZERO, Vector2.ONE * 0.1, 0.3)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _sparks.mesh
+	mi.layers = LAYER
+	speck.add_child(mi)
+
+func light_rag(bottle: Node3D) -> void:
+	flame(bottle, "RagFlame", UtilityTunables.RAG_AT, Vector2(0.062, 0.115), 0.14)
 	_rag_glow = OmniLight3D.new()
 	_rag_glow.name = "RagGlow"
-	_rag_glow.position = Vector3(-0.02, 0.15, 0.0)
+	_rag_glow.position = UtilityTunables.RAG_AT + Vector3(-0.024, 0.022, 0.0)
 	_rag_glow.light_color = Color(1.0, 0.50, 0.16)
 	_rag_glow.omni_range = 0.27
 	_rag_glow.light_energy = 0.0
 	_rag_glow.light_cull_mask = LAYER
+	_rag_glow.layers = LAYER
 	bottle.add_child(_rag_glow)
-	_rag_t = 0.0
+	_rag_from = _rag_t
 
-func _burn(delta: float) -> void:
-	_rag_t += delta
-	_rag_mat.set_shader_parameter("now", _rag_t)
-	_rag_glow.light_energy = 0.6 * smoothstep(0.06, 0.5, _rag_t) * (0.78 + 0.14 * sin(_rag_t * 21.0) * sin(_rag_t * 8.3 + 1.0) + 0.08 * sin(_rag_t * 37.0))
+func _burn() -> void:
+	_rag_glow.light_energy = 0.6 * smoothstep(0.0, 0.3, _rag_t - _rag_from) * (0.78 + 0.14 * sin(_rag_t * 21.0) * sin(_rag_t * 8.3 + 1.0) + 0.08 * sin(_rag_t * 37.0))
 
 func attach(muzzle: Node3D) -> void:
 	_muzzle = muzzle
 
-# `aside`: metres to the right of the muzzle's middle; `lit`: how much of its light falls on weapon and hands
-func flash(power: float, aside: float = 0.0, lit: float = 1.0) -> void:
+# `aside`: metres to the right of the muzzle's middle; `lit`: how much of its light falls on weapon and hands, from `ahead`
+# metres in front of the muzzle (over the end of a barrel; between open rails that burns their faces white)
+func flash(power: float, aside: float = 0.0, lit: float = 1.0, ahead: float = -0.02) -> void:
 	if _muzzle == null or not is_instance_valid(_muzzle) or power <= 0.0:
 		return
 	_power = power
@@ -188,7 +207,7 @@ func flash(power: float, aside: float = 0.0, lit: float = 1.0) -> void:
 			b = Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.BACK, randf_range(-0.4, 0.4))
 		mi.transform = at * Transform3D(b.scaled(Vector3.ONE * size), Vector3(0, 0, -0.05 * power if i < 2 else -0.02))
 		_flash_mat[i].set_shader_parameter("seed", randf() * 10.0)
-	_light.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, 0.03, 0.02))
+	_light.transform = at * Transform3D(Basis.IDENTITY, Vector3(0, 0.03, -ahead))
 	_smoke.transform = at
 	_smoke.amount = int(10 + 8 * power)
 	_smoke.restart()
@@ -284,40 +303,15 @@ func vent(at: Transform3D, how: float) -> void:
 		_steam.gravity = Vector3(0, 0.5, 0)
 		_steam.damping_min = 0.7
 		_steam.damping_max = 1.4
-		_steam.scale_amount_min = 0.028
+		_steam.scale_amount_min = 0.045
 		_steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-		_sparks = CPUParticles3D.new()
-		_sparks.emitting = false
-		_sparks.one_shot = true
-		_sparks.amount = 16
-		_sparks.lifetime = 0.34
-		_sparks.explosiveness = 0.95
-		_sparks.local_coords = false
-		_sparks.direction = Vector3(0, 1, 0)
-		_sparks.spread = 80.0
-		_sparks.initial_velocity_min = 0.7
-		_sparks.initial_velocity_max = 2.3
-		_sparks.gravity = Vector3(0, -6.0, 0)
-		_sparks.particle_flag_align_y = true
-		_sparks.scale_amount_min = 0.5
-		var q := QuadMesh.new()
-		q.size = Vector2(0.0016, 0.011)
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.albedo_color = Color(1.0, 0.72, 0.30)
-		q.material = m
-		_sparks.mesh = q
-		_sparks.layers = LAYER
-		_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_steam)
-		add_child(_sparks)
 	# never so thick that the hands' work is lost behind it
 	_steam.transform = at
 	_steam.amount = int(6 + 22 * how)
 	_steam.lifetime = 0.42 + 0.28 * how
-	_steam.spread = 30.0 + 30.0 * how
-	_steam.scale_amount_max = 0.040 + 0.032 * how
+	_steam.spread = 16.0 + 32.0 * how
+	_steam.scale_amount_max = 0.060 + 0.045 * how
 	_steam.color = Color(1, 1, 1, 0.45 + 0.2 * how)
 	_steam.emission_box_extents = Vector3(0.010, 0.006, 0.010 + 0.03 * how)
 	_steam.initial_velocity_min = 0.10 + 0.15 * how
@@ -325,9 +319,41 @@ func vent(at: Transform3D, how: float) -> void:
 	_steam.restart()
 	_steam.emitting = true
 	if how >= 1.0:                                       # (a wisp has no sparks in it)
-		_sparks.transform = at
-		_sparks.restart()
-		_sparks.emitting = true
+		spark(at)
+
+func _build_sparks() -> void:
+	_sparks = CPUParticles3D.new()
+	_sparks.emitting = false
+	_sparks.one_shot = true
+	_sparks.amount = 16
+	_sparks.lifetime = 0.34
+	_sparks.explosiveness = 0.95
+	_sparks.local_coords = false
+	_sparks.direction = Vector3(0, 1, 0)
+	_sparks.spread = 80.0
+	_sparks.gravity = Vector3(0, -6.0, 0)
+	_sparks.particle_flag_align_y = true
+	_sparks.scale_amount_min = 0.5
+	var q := QuadMesh.new()
+	q.size = Vector2(0.0016, 0.011)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.0, 0.72, 0.30)
+	q.material = m
+	_sparks.mesh = q
+	_sparks.layers = LAYER
+	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_sparks)
+
+# `at`: in the weapon pivot's space
+func spark(at: Transform3D, count: int = 16, hard: float = 1.0) -> void:
+	_sparks.transform = at
+	_sparks.amount = count
+	_sparks.initial_velocity_min = 0.7 * hard
+	_sparks.initial_velocity_max = 2.3 * hard
+	_sparks.restart()
+	_sparks.emitting = true
 
 static var _case_mesh: Dictionary[String, Mesh] = {}
 
@@ -361,8 +387,10 @@ func update(delta: float) -> void:
 			n.queue_free()
 	if not _brass.is_empty():
 		_brass = _brass.filter(func(b: Dictionary) -> bool: return b["t"] <= 1.1)
+	_rag_t += delta
+	_rag_mat.set_shader_parameter("now", _rag_t)
 	if is_instance_valid(_rag_glow):
-		_burn(delta)
+		_burn()
 
 # ---- the lens' own environment: the world's light and sky without the passes a weapon at arm's length cannot use --
 

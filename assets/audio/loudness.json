@@ -111,10 +111,10 @@
    "volume": 0.78
   },
   "sfx/death": {
-   "lufs": -10.6,
-   "momentary": -8.5,
+   "lufs": -13.7,
+   "momentary": -11.5,
    "category": "confirm",
-   "volume": 0.3
+   "volume": 0.42
   },
   "sfx/dry_fire": {
    "lufs": -17.5,
@@ -183,10 +183,10 @@
    "volume": 0.95
   },
   "sfx/hit": {
-   "lufs": -18.6,
-   "momentary": -20.2,
+   "lufs": -15.6,
+   "momentary": -17.2,
    "category": "confirm",
-   "volume": 1.15
+   "volume": 0.81
   },
   "sfx/impact": {
    "lufs": -17.9,
@@ -207,10 +207,10 @@
    "volume": 1.06
   },
   "sfx/kill": {
-   "lufs": -16,
-   "momentary": -15.3,
+   "lufs": -15.8,
+   "momentary": -15.1,
    "category": "confirm",
-   "volume": 0.65
+   "volume": 0.64
   },
   "sfx/kill_chain_2": {
    "lufs": -14.7,
@@ -261,10 +261,10 @@
    "volume": 1.16
   },
   "sfx/land_heavy": {
-   "lufs": -21.4,
-   "momentary": -20.7,
+   "lufs": -19.4,
+   "momentary": -18.7,
    "category": "world",
-   "volume": 1.22
+   "volume": 0.97
   },
   "sfx/last_alive": {
    "lufs": -19.2,
@@ -387,10 +387,10 @@
    "volume": 0.71
   },
   "sfx/slide": {
-   "lufs": -15.6,
-   "momentary": -12.5,
+   "lufs": -20.1,
+   "momentary": -17,
    "category": "world",
-   "volume": 0.47
+   "volume": 0.79
   },
   "sfx/smoke": {
    "lufs": -23.5,
@@ -504,10 +504,10 @@
    "volume": 0.34
   },
   "sfx/swap_knife": {
-   "lufs": -16.3,
-   "momentary": -16.2,
+   "lufs": -19.4,
+   "momentary": -19.2,
    "category": "weapon",
-   "volume": 0.72
+   "volume": 1.02
   },
   "sfx/swap_rifle": {
    "lufs": -23.8,
@@ -735,9 +735,9 @@
    "dur": 0.43
   },
   "sfx/death_01.mp3": {
-   "lufs": -10.6,
-   "momentary": -8.5,
-   "peak": -1.3,
+   "lufs": -13.7,
+   "momentary": -11.5,
+   "peak": -4.3,
    "dur": 1.29
   },
   "sfx/explosion_bomb_01.mp3": {
@@ -885,9 +885,9 @@
    "dur": 0.92
   },
   "sfx/hit_01.mp3": {
-   "lufs": -16.1,
-   "momentary": -18.2,
-   "peak": -0.8,
+   "lufs": -14.9,
+   "momentary": -17.1,
+   "peak": -1.5,
    "dur": 0.24
   },
   "sfx/impact_01.mp3": {
@@ -897,15 +897,15 @@
    "dur": 0.37
   },
   "sfx/hit_02.mp3": {
-   "lufs": -21.3,
-   "momentary": -22.2,
-   "peak": -0.9,
+   "lufs": -16.4,
+   "momentary": -17.3,
+   "peak": -1.4,
    "dur": 0.33
   },
   "sfx/hit_03.mp3": {
-   "lufs": -18.3,
-   "momentary": -20.1,
-   "peak": -1.1,
+   "lufs": -15.4,
+   "momentary": -17.2,
+   "peak": -1.4,
    "dur": 0.26
   },
   "sfx/impact_02.mp3": {
@@ -945,15 +945,15 @@
    "dur": 0.48
   },
   "sfx/kill_01.mp3": {
-   "lufs": -14,
-   "momentary": -13.2,
-   "peak": -1.1,
+   "lufs": -15.5,
+   "momentary": -14.7,
+   "peak": -2.6,
    "dur": 0.48
   },
   "sfx/kill_03.mp3": {
-   "lufs": -17.7,
-   "momentary": -17.5,
-   "peak": -1.3,
+   "lufs": -15.6,
+   "momentary": -15.4,
+   "peak": -1.9,
    "dur": 0.41
   },
   "sfx/kill_chain_2_01.mp3": {
@@ -1035,9 +1035,9 @@
    "dur": 0.47
   },
   "sfx/land_heavy_02.mp3": {
-   "lufs": -23.4,
-   "momentary": -22.7,
-   "peak": -1.5,
+   "lufs": -19.4,
+   "momentary": -18.7,
+   "peak": -1.3,
    "dur": 0.47
   },
   "sfx/mag_in_01.mp3": {
@@ -1209,9 +1209,9 @@
    "dur": 1.39
   },
   "sfx/slide_01.mp3": {
-   "lufs": -15.6,
-   "momentary": -12.5,
-   "peak": -1.1,
+   "lufs": -20.1,
+   "momentary": -17,
+   "peak": -5.6,
    "dur": 1
   },
   "sfx/shot_peregrine_02.mp3": {
@@ -1371,9 +1371,9 @@
    "dur": 0.11
   },
   "sfx/swap_knife_01.mp3": {
-   "lufs": -16.3,
-   "momentary": -16.2,
-   "peak": -0.1,
+   "lufs": -19.4,
+   "momentary": -19.2,
+   "peak": -3.1,
    "dur": 0.4
   },
   "sfx/ui_back_01.mp3": {

@@ -33,6 +33,8 @@ var wall_chain: int = 0
 var last_wall_nx: float = 0.0
 var last_wall_nz: float = 0.0
 var last_wall_offset: float = 0.0
+## Where along that wall the run left it (z on a wall that faces x, x on one that faces z): see MoveSim._past_gap.
+var last_wall_at: float = 0.0
 ## A bumped head or the flight ceiling cuts the thrusters until jump is let go.
 var thrust_cut: bool = false
 ## Seconds left of a ledge climb (0 when not climbing), its length, and where it runs from and to.
@@ -51,7 +53,7 @@ var land_age: float = 10.0
 var land_slow: float = 0.0
 ## Thruster work done since the feet last touched the ground (in the units of one jump's allowance).
 var air_burn: float = 0.0
-## Momentum kept by a chain made in time: the speed this airtime may carry (0 = the usual). See MoveSim.CHAIN_*.
+## Momentum kept by a chain made in time or a jump off a wall: the speed this airtime may carry (0 = the usual). See MoveSim.CHAIN_*.
 var carry: float = 0.0
 ## The chain made on this very step (0 none, 1 slide into jump, 2 wall kick, 3 landing into slide).
 var chain: int = 0
@@ -91,7 +93,7 @@ func to_array() -> Array:
 	return [px, py, pz, vx, vy, vz, state, boost, wnx, wnz, slide_timer, crouching, wallrun_cooldown, wallrun_timer,
 		boost_regen_delay, last_wall_box, was_thrusting, coyote, jump_buffer, wall_chain, last_wall_nx, last_wall_nz,
 		last_wall_offset, thrust_cut, mantle_time, mantle_dur, mfx, mfy, mfz, mtx, mty, mtz, land_impact, land_age,
-		land_slow, snap_y, air_burn, carry, chain]
+		land_slow, snap_y, air_burn, carry, chain, last_wall_at]
 
 func from_array(a: Array) -> void:
 	px = a[0]; py = a[1]; pz = a[2]; vx = a[3]; vy = a[4]; vz = a[5]
@@ -101,9 +103,9 @@ func from_array(a: Array) -> void:
 	last_wall_nx = a[20]; last_wall_nz = a[21]; last_wall_offset = a[22]; thrust_cut = a[23]
 	mantle_time = a[24]; mantle_dur = a[25]; mfx = a[26]; mfy = a[27]; mfz = a[28]
 	mtx = a[29]; mty = a[30]; mtz = a[31]; land_impact = a[32]; land_age = a[33]; land_slow = a[34]; snap_y = a[35]
-	air_burn = a[36]; carry = a[37]; chain = a[38]
+	air_burn = a[36]; carry = a[37]; chain = a[38]; last_wall_at = a[39]
 
-## The same 39 values as exact doubles in one block: what the network sends a player about their own body.
+## The same 40 values as exact doubles in one block: what the network sends a player about their own body.
 func to_packed() -> PackedFloat64Array:
 	var out := PackedFloat64Array()
 	for v: Variant in to_array():
@@ -111,7 +113,7 @@ func to_packed() -> PackedFloat64Array:
 	return out
 
 func from_packed(p: PackedFloat64Array) -> void:
-	if p.size() < 39:
+	if p.size() < 40:
 		return
 	var a: Array = Array(p)
 	for i: int in [6, 15, 19, 38]:

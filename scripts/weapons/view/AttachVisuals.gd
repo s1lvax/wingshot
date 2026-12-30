@@ -110,7 +110,8 @@ func _quad(spot: bool) -> MeshInstance3D:
 
 func _active() -> bool:
 	return is_visible_in_tree() and is_instance_valid(_rig._world_cam) and is_instance_valid(_rig._vm_cam) \
-			and _rig._act not in ["away", "throw", "bomb", "inspect"] and not _rig._act.begins_with("reload")
+			and _rig._act not in ["away", "throw", "bomb", "inspect", "draw", "shot", "dry"] and not _rig._act.begins_with("reload") \
+			and _rig._sprint <= 0.12 and _rig._stance == "" and _rig._ads <= 0.55
 
 func _physics_process(_delta: float) -> void:
 	if not _active():
@@ -133,20 +134,26 @@ func _process(_delta: float) -> void:
 	var lens := vm.to_local(_source.global_position)
 	if lens.z > -.025:
 		return
-	# Match the emitter's screen projection across the two fields of view.
+	var em_fwd := (vm.global_basis.inverse() * (-_source.global_basis.z)).normalized()
+	if em_fwd.dot(Vector3.FORWARD) < 0.90:
+		return
+	# Match the emitter's screen projection across the two fields of view onto a close near plane.
 	# Redraw to the current sightline between physics steps, without another ray.
+	const ORIGIN_Z := 0.22
+	var depth := -lens.z
 	var ratio := tan(deg_to_rad(cam.fov) * .5) / tan(deg_to_rad(vm.fov) * .5)
-	var origin := cam.to_global(lens * Vector3(ratio, ratio, 1))
+	var s := ORIGIN_Z / depth
+	var origin := cam.to_global(Vector3(lens.x * ratio * s, lens.y * ratio * s, -ORIGIN_Z))
 	var target := cam.global_position - cam.global_basis.z * _distance
 	if _contact:
 		var width := clampf(.021 + .014 * _distance, .021, 1.2)
 		_dot.global_transform = Transform3D(cam.global_basis.scaled(Vector3.ONE * width), target + cam.global_basis.z * .004)
 		_dot.visible = true
-	if _distance <= -lens.z:
+	if _distance <= ORIGIN_Z + 0.04:
 		return
 	var line := target - origin
 	var side := line.cross(cam.global_position - origin).normalized()
 	if side.is_zero_approx():
 		return
-	_beam.global_transform = Transform3D(Basis(side * .005, line, side.cross(line).normalized()), (origin + target) * .5)
+	_beam.global_transform = Transform3D(Basis(side * .0026, line, side.cross(line).normalized()), (origin + target) * .5)
 	_beam.visible = true

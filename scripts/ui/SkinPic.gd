@@ -3,7 +3,8 @@ extends Control
 ## A weapon from the side in any of its skins. The three mastery finishes have pictures of their own; a pack skin is the
 ## carbon picture under skin.gdshader. With `close` it is a piece of the weapon that fills the box: a sample.
 
-const PATTERNS := ["hazard", "ivory", "cobalt", "relic", "obsidian", "crimson", "azulejo", "solar", "aurora"]
+const PATTERNS := ["hazard", "ivory", "cobalt", "relic", "obsidian", "crimson", "azulejo", "solar", "aurora",
+	"void", "kintsugi", "reactive", "damascus", "prismatic"] # the last five are Mythic: they move, unless the player wants less of that
 static var _paint: ShaderMaterial
 
 var weapon := "":
@@ -33,11 +34,16 @@ func _dress() -> void:
 	if _paint == null:
 		_paint = ShaderMaterial.new()
 		_paint.shader = load("res://scripts/ui/skin.gdshader")
+		GameConfig.settings_changed.connect(_hold_still)
+		_hold_still()
 	material = _paint
 	var s: Dictionary = UIData.skins()[skin]
 	set_instance_shader_parameter(&"base", UI.raw(s["base_color"]))
 	set_instance_shader_parameter(&"accent", UI.raw(s["accent_color"]))
 	set_instance_shader_parameter(&"pattern", float(PATTERNS.find(skin) + 1))
+
+static func _hold_still() -> void:
+	_paint.set_shader_parameter(&"motion_scale", 1.0)
 
 func _draw() -> void:
 	var pic := UIData.pic(weapon, skin)

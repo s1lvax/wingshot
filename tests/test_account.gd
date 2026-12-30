@@ -34,6 +34,8 @@ func test_the_account_goes_with_the_player() -> void:
 	await _started_again()
 	await _the_line_and_the_session()
 	_nonsense()
+	_the_blades()
+	_the_operators()
 	OS.kill(server)
 
 func _in_a_box() -> void:
@@ -99,6 +101,7 @@ func _without_an_account() -> void:
 
 func _a_new_account() -> void:
 	mm.profile["mastery"] = {"merlin": 30.25}
+	mm.profile["classes"][1]["melee"] = "butterfly"
 	mm.profile["milestones"] = {5: 2, 10: 1} # (whole numbers as keys: plain JSON would lose them)
 	gc.mouse_sensitivity = 0.0031
 	gc.crosshair_color = Color(0.1, 0.2, 0.3, 0.4)
@@ -131,6 +134,7 @@ func _two_machines() -> void:
 	var file := ConfigFile.new()
 	file.load("user://wingshot_profile.cfg")
 	eq([file.get_value("profile", "xp"), file.get_value("profile", "milestones")], [9000, {5: 2, 10: 1}], "and into this machine's own file")
+	eq([mm.profile["classes"][1]["melee"], file.get_value("profile", "classes")[1]["melee"]], ["butterfly", "butterfly"], "with the blade of each class")
 	await _elsewhere(9500)
 	eq([await _after(_play.bind(12000)), (await _up_there())["profile"]["xp"]], [[SYNCED], 12000], "both have played: the one that is further stays")
 	await _elsewhere(20000)
@@ -215,7 +219,31 @@ func _nonsense() -> void:
 		"settings": {"base_fov": "wide", "graphics_quality": "ultra", "nonsense": 1, "language": 4}, "ui_prefs": {"operators": 4, "crosshair": [], "keys": {"jump": [1, 2, 3], "reload": ["mouse", MOUSE_BUTTON_XBUTTON1]}}})
 	eq([mm.profile["xp"], mm.profile["kills"], mm.profile["mastery"], mm.profile["classes"].size(), mm.profile.has("cheat")], [0, 12, {}, 5, false], "of a broken bundle only what makes sense")
 	eq([gc.base_fov, gc.language], [before, "en"], "settings too")
-	eq(InputMap.action_get_events("reload").map(func(e: InputEvent) -> int: return e.button_index), [MOUSE_BUTTON_XBUTTON1], "a mouse button")
+	var pad: Array = UIPrefs._defaults["reload"].filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton)
+	var now := InputMap.action_get_events("reload")
+	eq([now.size(), now[0] is InputEventMouseButton, now[0].button_index], [2, true, MOUSE_BUTTON_XBUTTON1], "a mouse button")
+	ok(pad.size() == 1 and now[1].is_match(pad[0]), "and the controller's button is still there")
 	ok(InputMap.action_get_events("jump").size() > 0, "and no action is left without a key")
 	am.import_bundle({"ui_prefs": {"keys": {}}})
-	eq(InputMap.action_get_events("reload")[0].physical_keycode, UIPrefs._defaults["reload"][0].physical_keycode, "none given: all where they were")
+	now = InputMap.action_get_events("reload")
+	eq([now.size(), now[0].physical_keycode], [2, UIPrefs._defaults["reload"][0].physical_keycode], "none given: all where they were")
+	ok(now[1].is_match(pad[0]), "the controller's button too, and once")
+
+func _the_blades() -> void:
+	mm.profile["unlock_all"] = true
+	for cls: Dictionary in mm.profile["classes"]:
+		cls["melee"] = "butterfly"
+	var sent: String = JSON.stringify(JSON.from_native(am.export_bundle())) # (as it goes to the server and comes back)
+	am.import_bundle({"profile": {}})
+	eq(mm.profile["classes"].map(func(cls: Dictionary) -> String: return cls["melee"]), ["knife", "knife", "knife", "knife", "knife"], "a new career has the Karambit")
+	am.import_bundle(JSON.to_native(JSON.parse_string(sent)))
+	eq(mm.profile["classes"].map(func(cls: Dictionary) -> String: return cls["melee"]), ["butterfly", "butterfly", "butterfly", "butterfly", "butterfly"], "the blade of every class goes along")
+
+func _the_operators() -> void:
+	eq(UI.OPERATORS, {"attack": ["veto", "vertigo"], "defense": ["radar", "tundra"]}, "four flagship operators, two per side")
+	eq([UIMap.operator_callsign("veto"), UIMap.operator_callsign("vertigo"), UIMap.operator_callsign("radar"), UIMap.operator_callsign("tundra")],
+		["REAPER", "PHANTOM", "PROPHET", "ZERO"], "Orwellian callsigns resolved from manifest")
+	eq([UIPrefs.normalize_operator("attack", "diesel"), UIPrefs.normalize_operator("attack", "nitro"),
+		UIPrefs.normalize_operator("defense", "eclipse"), UIPrefs.normalize_operator("defense", "auditor"),
+		UIPrefs.normalize_operator("defense", "vertigo")],
+		["veto", "vertigo", "radar", "tundra", ""], "retired IDs migrate per side and cross-team IDs reject")

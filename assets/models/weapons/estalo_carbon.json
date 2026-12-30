@@ -1,38 +1,17 @@
 {
  "id": "estalo",
- "finish": "carbon",
- "source": "estalo-carbon.blend",
- "triangles": {
-  "body": 13204,
-  "part_barrel": 19612,
-  "part_ejector": 206,
-  "part_latch": 1666,
-  "part_shells": 2920,
-  "part_trigger": 340
- },
- "triangles_total": 37948,
- "triangles_source": 63080,
+ "source": "weapons_v4b.py",
+ "bake_size": 2048,
+ "triangles_source": 70670,
  "checks": {
-  "culling_shows_px": 327
+  "max_normal_error": 3.343820571899414e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.037,
-   -0.0884,
-   -0.1993
-  ],
-  [
-   0.037,
-   0.0741,
-   0.0406
-  ]
- ],
- "length_m": 0.2399,
  "anchors": {
   "grip": [
    0.0,
    -0.033,
-   -0.0
+   0.0
   ],
   "support": [
    0.0,
@@ -65,6 +44,10 @@
    -0.05683
   ]
  },
+ "atlas": {
+  "fill": 0.5861197600834456,
+  "texels_per_unit": 2907.6021776542866
+ },
  "parts": {
   "part_barrel": {
    "pivot": [
@@ -72,7 +55,7 @@
     0.00845,
     -0.11607
    ],
-   "note": "Rotate Y 0 to -46 deg to break down"
+   "note": "Break open: 46 degrees about the hinge."
   },
   "part_ejector": {
    "pivot": [
@@ -80,15 +63,8 @@
     0.04334,
     -0.06702
    ],
-   "note": "Slide X 0 to +0.014 m after opening"
-  },
-  "part_latch": {
-   "pivot": [
-    0.0,
-    0.043,
-    -0.03834
-   ],
-   "note": "Rotate Y 0 to +17 deg to lift catch"
+   "note": "Lifts both rims .014.",
+   "parent": "part_barrel"
   },
   "part_shells": {
    "pivot": [
@@ -96,7 +72,32 @@
     0.04369,
     -0.06598
    ],
-   "note": "Slide X 0 to +0.014 m with extractor, then to +0.060 m for ejection"
+   "note": "Two slugs.",
+   "parent": "part_barrel"
+  },
+  "part_latch": {
+   "pivot": [
+    0.0,
+    0.043,
+    -0.03834
+   ],
+   "note": "Thumbed over 17 degrees."
+  },
+  "part_hammer_l": {
+   "pivot": [
+    -0.017,
+    0.033,
+    -0.034
+   ],
+   "note": "Drawn cocked: falls forward 40 degrees on its striker."
+  },
+  "part_hammer_r": {
+   "pivot": [
+    0.017,
+    0.033,
+    -0.034
+   ],
+   "note": "Drawn cocked: falls forward 40 degrees on its striker."
   },
   "part_trigger": {
    "pivot": [
@@ -104,38 +105,64 @@
     0.00362,
     -0.05458
    ],
-   "note": "Rotate Y 0 to -14 deg"
+   "note": "Rotate -14 degrees about X to squeeze."
   }
  },
  "wear": {
   "lo": [
-   -0.144740741699934,
-   -0.037003885954618454,
-   -0.09226694703102112
+   -0.1996000111103058,
+   -0.03554000332951546,
+   -0.09079194813966751
   ],
   "hi": [
-   0.09525924175977707,
-   0.037003885954618454,
-   0.07047043461352587
+   0.04029896482825279,
+   0.03554000332951546,
+   0.07410000171512365
   ],
   "spots": [
    [
-    -0.011054185219109058,
+    -0.07047000527381897,
     0.0,
-    0.04007142037153244
+    0.04368999972939491
    ],
    [
-    -0.015890391543507576,
+    -0.0656300038099289,
     0.0,
-    0.04007142037153244
+    0.04368999972939491
+   ],
+   [
+    -0.05683000385761261,
+    0.0,
+    -0.008510001003742218
    ]
   ]
  },
- "atlas": {
-  "fill": 0.5524048924580084,
-  "texels_per_unit": 6979.305271638925
+ "finish": "carbon",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 39716,
+  "part_ejector": 580,
+  "part_shells": 2880,
+  "part_barrel": 21888,
+  "part_latch": 1620,
+  "part_hammer_l": 1444,
+  "part_hammer_r": 1444,
+  "part_trigger": 1052
  },
- "bake_size": 4096,
- "emission_peak": 0.0,
- "triangles_lod": 13993
+ "bounds": [
+  [
+   -0.03554,
+   -0.090792,
+   -0.1996
+  ],
+  [
+   0.03554,
+   0.0741,
+   0.040299
+  ]
+ ],
+ "length_m": 0.239899,
+ "triangles_total": 70624,
+ "triangles_lod": 13951,
+ "triangles_far": 1740
 }

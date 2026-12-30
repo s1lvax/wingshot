@@ -24,53 +24,62 @@ const ALIAS := {
 	"grenade_flash": "flashbang", "grenade_smoke": "smoke", "grenade_molly": "molly_break", "grenade_molly_fizzle": "smoke",
 	"bomb_explode": "explosion_bomb", "ui_buy": "buy_ok",
 	"footstep_stone": "footstep_concrete", "footstep_jump": "jump", "footstep_land": "land",
-	"exo_slide": "slide", "exo_boost": "exo_kick", "exo_wallrun": "wallrun_start",
+	"exo_slide": "slide", "exo_boost": "exo_burst", "exo_wallrun": "wallrun_start", "thrust": "exo_thrust_loop",
 	# Real recordings in place of the synthesised ones (tools/audio/real_sounds.sh); the old files stay in the folder
 	"birds_flush": "pigeons_flush", "birds_settle": "pigeons_settle", "bird_flap": "pigeon_flap", "bird_coo": "pigeon_coo",
 	"exo_servo_start": "wallrun_start", "exo_servo_loop": "wallrun_loop", "exo_servo_stop": "wallrun_stop",
-	"exo_burst": "exo_kick", "thrust": "exo_jet_loop",
 	# The bullet cam: its drop is made here (_make_drop), the rest is slowed down (see bullet_cam)
 	"bullet_air": "wind_loop", "bullet_pass": "whiz", "bullet_thud": "land_heavy",
+	# EMP reuses mastered Eyrie pulse audio until bespoke EMP recordings are added
+	"streak_emp": "streak_eyrie", "streak_emp_enemy": "streak_eyrie_enemy", "streak_ready_emp": "streak_ready_eyrie",
+	"streak_emp_loop": "streak_eyrie_loop", "streak_emp_end": "streak_eyrie_end",
 }
 ## Mix level of each recording in dB (the browser game's table, plus the new exo sounds). Others play at -12.
 const LEVEL := {
 	"gun_shrike": -12, "gun_merlin": -10, "gun_kestrel": -11, "gun_harrier": -9, "gun_peregrine": -13,
 	"gun_shrike_far": -4, "gun_merlin_far": 3, "gun_kestrel_far": 3, "gun_harrier_far": 0, "gun_peregrine_far": -2,
-	"gun_acor": -7.7, "gun_brecha": -10, "gun_virote": -11, "gun_estalo": -7.9, "gun_fagulha": -12, "gun_rail": -12.3,
+	"gun_acor": -7.7, "gun_brecha": -10, "gun_virote": -12.5, "gun_estalo": -7.9, "gun_fagulha": -12, "gun_rail": -12.3,
 	"gun_acor_far": 0, "gun_brecha_far": 1, "gun_estalo_far": -2, "gun_fagulha_far": -4, "gun_rail_far": -6,
-	"acor_lever": -9, "acor_shell": -14, "brecha_pump": -18, "brecha_shell": -14, "virote_crank": -12, "virote_bolt": -10,
+	"acor_lever": -13, "acor_shell": -14, "brecha_pump": -18, "brecha_shell": -14, "virote_crank": -12, "virote_bolt": -13,
 	"estalo_open": -11, "estalo_close": -12, "fagulha_cell_out": -19, "fagulha_cell_in": -15,
-	"coil_charge": -23, "rail_vent": -14, "bolt_stick": -4,
+	"coil_charge": -23, "rail_vent": -14, "bolt_stick": -7,
 	"bolt": -15, "shell": -24, "dry_fire": -14, "scope_in": -19, "scope_out": -21, "cloth": -24, "mag_out": -16, "mag_in": -14,
 	"swap_rifle": -17, "swap_knife": -17, "knife_swing": -11, "knife_hit": -8,
-	"hit": -9, "headshot": -6, "kill": -8, "kill_headshot": -6, "kill_style": -14, "damage": -8, "death": -6, "heartbeat": -13,
-	"footstep_concrete": -11, "footstep_metal": -10, "footstep_wall": -9, "land": -8, "land_heavy": -5, "slide": -11,
+	"hit": -9, "headshot": -8.5, "kill": -8, "kill_headshot": -8, "kill_style": -14, "damage": -8, "death": -7, "heartbeat": -13,
+	"kill_chain_2": -12.5, "kill_chain_3": -14, "kill_chain_4": -12, "kill_chain_5": -8.5, # (each a little louder than the one before)
+	"footstep_concrete": -11, "footstep_metal": -10, "footstep_wall": -9, "land": -10, "land_heavy": -10, "slide": -9.5,
 	"jump": -15, "boost_jump": -11,
-	"wind_loop": -12, "bell_toll": -7, "bell_toll_slow": -7, "bomb_siren": -9, "birds_flush": -4, "footstep_water": -6, "exo_burst": -9, "exo_tick": -16, "exo_servo_start": -11, "exo_servo_stop": -13, "exo_servo_loop": -15, "thrust": -14,
+	"wind_loop": -12, "bell_toll": -7, "bell_toll_slow": -7, "bomb_siren": -9, "birds_flush": -4, "footstep_water": -6, "exo_burst": -9, "exo_thrust_loop": -14, "exo_thrust_stop": -11, "exo_tick": -16, "exo_servo_start": -11, "exo_servo_stop": -13, "exo_servo_loop": -15,
 	"pigeons_flush": -5, "pigeons_settle": -8, "pigeon_flap": -9, "pigeon_coo": -16,
-	"wallrun_start": -10, "wallrun_loop": -17, "wallrun_stop": -11, "exo_kick": -13, "exo_jet_loop": -14,
-	"bomb_beep": -10, "bomb_beep_fast": -9, "bomb_key": -18, "bomb_planted": -9, "bomb_defuse": -15, "bomb_defused": -9, "bomb_alarm": -12,
+	"wallrun_start": -10, "wallrun_loop": -17, "wallrun_stop": -11,
+	"bomb_beep": -10, "bomb_beep_fast": -9, "bomb_key": -13, "bomb_planted": -9, "bomb_defuse": -9, "bomb_defused": -9, "bomb_alarm": -12,
 	"explosion_bomb": 0, "flashbang": -3, "smoke": -12, "molly_break": -6, "fire_loop": -12,
 	"grenade_bounce": -12, "grenade_throw": -16,
 	"whiz": -8, "impact": -12, "impact_flesh": -11,
 	"round_start": -14, "round_live": -12, "round_win": -12, "round_lose": -12, "match_win": -11, "match_lose": -11,
-	"halftime": -12, "match_point": -12, "first_blood": -12, "last_alive": -12, "clutch": -12,
-	"streak_ready": -12, "streak_kite": -11, "streak_stoop": -10, "streak_eyrie": -11, "streak_enemy": -11,
+	"halftime": -16, "match_point": -12, "first_blood": -12, "last_alive": -12, "clutch": -12,
+	"streak_ready": -12, "streak_kite": -16, "streak_stoop": -15, "streak_eyrie": -12, "streak_emp": -11, "streak_enemy": -11,
+	"streak_kite_enemy": -17, "streak_stoop_enemy": -14, "streak_eyrie_enemy": -13, "streak_ready_kite": -11, "streak_ready_stoop": -9, "streak_ready_eyrie": -16,
+	"streak_kite_end": -15, "streak_stoop_end": -15, "streak_eyrie_end": -13,
 	"buy_ok": -16, "buy_fail": -17, "ui_countdown": -16, "ambience": -26,
+	"pack_charge_vault": -12, "pack_open_vault": -12, "pack_card_mythic": -16,
 }
 
 ## The whole mix: every level above is added to this. Lower it to turn everything but the voices and the music down.
 const MIX := 8.0
 const VOICE_MIX := -4.0
+const FOE_FEET := 3.0 # everybody else's steps, slides and landings over your own: they are what you listen for
 ## Rifle and revolver shots go out through two buses: "Shots" (the crack and the body, its peaks clipped) and
 ## "ShotTail" (the same shot thrown back by the streets). The tail carries further than the crack, so a far shot is
 ## mostly its echo. SHOT_BOOST is added to every shot's own level.
 const SHOT_BOOST := 0.0
-const SHOT_BUS_DB := -2.5 # both shot buses: the one number for "guns louder / quieter"; keeps them under the limiter
+const SHOT_BUS_DB := -4.0 # both shot buses: the one number for "guns louder / quieter"; keeps them under the limiter
 const SHOT_TAIL := -1.0
 ## Metres over which another player's shot turns from the close recording into the distant one.
 const SHOT_NEAR_M := 35.0
 const SHOT_FAR_M := 80.0
+## No thruster is heard longer than this, whatever its player is said to be doing (0.7 s, in a killcam at 0.4 of the speed).
+const BURN_MAX := 2.5
 
 ## The announcer's sets, best first: a language a set does not have falls back to the next (Portuguese has only the
 ## old voice so far). GameConfig.announcer_dry picks the MAJOR set without its loudspeaker effect.
@@ -162,7 +171,7 @@ func _build_buses() -> void:
 		return
 	# Nothing leaves the game over full scale, however many shots land in one frame
 	var limit := AudioEffectHardLimiter.new()
-	limit.ceiling_db = -0.5
+	limit.ceiling_db = -1.5 # (of the samples: between them a crack still rises up to 1 dB higher)
 	AudioServer.add_bus_effect(0, limit)
 	var body := AudioEffectLowShelfFilter.new()
 	body.cutoff_hz = 120.0
@@ -288,6 +297,10 @@ func play_3d(event_key: String, world_pos: Vector3, volume_db: float = 0.0, max_
 	p.unit_size = unit
 	p.volume_db = _db(event_key, volume_db)
 	p.max_db = minf(3.0, p.volume_db - 2.0) if bus == "Shots" and not event_key.ends_with("_far") else 3.0 # a shot beside you never beats your own
+	# Distance dulls every sound but the bomb's: its last beeps are all treble and were gone at 12 m. Beside you it does not scream
+	var bomb := event_key.begins_with("bomb_")
+	p.attenuation_filter_cutoff_hz = 20500.0 if bomb else 5000.0
+	if bomb: p.max_db = minf(3.0, p.volume_db + 3.0)
 	p.max_distance = max_dist
 	p.pitch_scale = pitch * randf_range(0.95, 1.05)
 	p.global_position = world_pos
@@ -311,6 +324,7 @@ func loop(loop_name: String, event_key: String, on: bool, volume_db: float = 0.0
 	var stream := _pick_sfx(event_key, "loop " + loop_name)
 	if stream == null:
 		return
+	stream = stream.duplicate() # its own copy: the coils are also heard once, and would never stop there
 	stream.set("loop", true)
 	p = AudioStreamPlayer.new() if world_pos == null else AudioStreamPlayer3D.new()
 	add_child(p)
@@ -331,7 +345,7 @@ func bullet_cam(flying: bool, quiet: bool = false) -> void:
 		play_2d("bullet_drop", 0.0, 0.0)
 		play_2d("bullet_pass", 0.0, 0.0, "Master", 0.36) # the whistle of a round going by, drawn out
 	elif not quiet:
-		play_2d("bullet_thud", 4.0, 0.0, "Master", 0.72)
+		play_2d("bullet_thud", 7.0, 0.0, "Master", 0.72)
 		play_2d("bullet_drop", -4.0, 0.0, "Master", 1.7)
 
 ## The floor going out from under the picture: a low note that falls from 82 to 27 Hz and dies away.
@@ -462,6 +476,11 @@ func wire(mm: Node) -> void:
 	mm.birds_returned.connect(func(perch: int) -> void:
 		if mm.map != null and perch < mm.map.perches.size(): play_3d("birds_settle", mm.map.perches[perch], 0.0, 45.0))
 	mm.bomb_state_changed.connect(_on_bomb_state)
+	mm.weapon_picked_up.connect(func(id: String, _w: String) -> void:
+		if id == _who():
+			play_2d("swap_rifle", -6.0)
+		elif mm.combatants.has(id):
+			play_3d("swap_rifle", mm.combatants[id]["pos"], -10.0, 24.0))
 	mm.streak_used.connect(_on_streak_used)
 	mm.match_ended.connect(_on_match_ended)
 
@@ -575,7 +594,7 @@ func _on_shot_fired(shooter_id: String, weapon_id: String, from: Vector3, to: Ve
 		_say(mine, "rail_vent", from, 0.0, 30.0) # the coils blow off their heat (its hiss begins a moment into the recording)
 	var spec: Dictionary = WeaponDB.get_spec(weapon_id)
 	if not mine and spec.has("bolt_at") and from.distance_to(_ears()) < 22.0: # the lever or the pump of somebody near by; the local weapon plays its own
-		get_tree().create_timer(float(spec["bolt_at"])).timeout.connect(play_3d.bind(str(spec["sfx_bolt"]), from, 0.0, 22.0))
+		get_tree().create_timer(float(spec["bolt_at"])).timeout.connect(_hands.bind(str(spec["sfx_bolt"]), from))
 	if is_blade:
 		if str(info.get("hit_id", "")) != "" and not mine:
 			play_3d("butterfly_hit" if weapon_id == "butterfly" else "knife_hit", to, 0.0, 30.0)
@@ -619,8 +638,8 @@ func _on_explosion(type: String, pos: Vector3, _r: float) -> void:
 	if type == "bomb": play_3d("explosion_bomb", pos, 6.0, 160.0)
 	else: play_3d("grenade_" + type, pos, 0.0, 80.0)
 
-func _on_hit_confirmed(_target_id: String, _damage: int, _killed: bool, style: Dictionary) -> void:
-	play_2d("headshot" if style.get("headshot", false) else "hit")
+func _on_hit_confirmed(_target_id: String, _damage: int, killed: bool, style: Dictionary) -> void:
+	play_2d("headshot" if style.get("headshot", false) else "hit", -6.0 if killed else 0.0) # (a kill has its own confirm, on the same frame)
 
 func _on_kill_logged(entry: Dictionary) -> void:
 	var mm := MatchManager
@@ -634,7 +653,7 @@ func _on_kill_logged(entry: Dictionary) -> void:
 		# A headshot kill has its own, sharper sound; chains keep theirs
 		play_2d("kill_headshot" if entry.get("headshot", false) and _chain < 2 else ("kill" if _chain < 2 else "kill_chain_%d" % mini(5, _chain)))
 		if _chain >= 2:
-			play_announcer(["kill_double", "kill_triple", "kill_quad", "kill_ace"][mini(5, _chain) - 2])
+			play_announcer(["kill_double", "kill_triple", "kill_quad", "kill_ace" if mm.mode == "snd" else "wingshot"][mini(5, _chain) - 2]) # (an ace is a whole team down)
 		elif tags.has("MIDAIR"):
 			play_2d("wingshot")
 			play_announcer("wingshot")
@@ -672,22 +691,22 @@ func _on_bomb_state(state: String, pos: Vector3, site: String, _time_left: float
 	if state == "planted":
 		_beep_t = 0.0
 		_alarm = false
-		play_3d("bomb_planted", pos, 0.0, 120.0)
+		play_3d("bomb_planted", pos, 3.0, 120.0)
 		play_announcer("bomb_planted_" + site.to_lower())
 	elif state == "defused":
-		play_3d("bomb_defused", pos, 0.0, 120.0)
+		play_3d("bomb_defused", pos, -2.0, 120.0)
 		play_announcer("bomb_defused")
 	elif state == "exploded":
 		play_announcer("bomb_exploded")
 	elif state == "dropped" and _team() == "attack":
 		play_announcer("bomb_dropped")
 
-## Your milestone: a stinger, and MAJOR on the last one (the only recording that names a tier is "WINGSHOT!").
+## Your milestone: a stinger, and MAJOR at thirty (the only recording that names a tier is "WINGSHOT!").
 func _on_milestone(tier: int, player: String) -> void:
 	if player != MatchManager.local_id:
 		return
 	play_2d("kill_style")
-	if tier >= 30:
+	if tier == 30:
 		play_announcer("wingshot")
 
 func _on_streak_used(id: String, streak: String) -> void:
@@ -696,10 +715,12 @@ func _on_streak_used(id: String, streak: String) -> void:
 		return
 	if id == MatchManager.local_id or (MatchManager.mode == "snd" and c["team"] == _team()):
 		play_2d("streak_" + streak)
-		play_announcer("streak_" + streak)
+		if has_event("announcer/streak_" + streak):
+			play_announcer("streak_" + streak)
 	else:
 		play_2d("streak_%s_enemy" % streak)
-		play_announcer("enemy_" + streak)
+		if has_event("announcer/enemy_" + streak):
+			play_announcer("enemy_" + streak)
 
 func _process(delta: float) -> void:
 	if MatchManager.active and not MatchManager.dedicated:
@@ -749,23 +770,23 @@ func track(delta: float) -> void:
 		_beep_t -= delta
 		if _beep_t <= 0.0:
 			_beep_t = clampf(fuse / 40.0, 0.12, 1.0)
-			play_3d("bomb_beep_fast" if fuse < 10.0 else "bomb_beep", mm.bomb["pos"], 0.0, 70.0)
+			play_3d("bomb_beep_fast" if fuse < 10.0 else "bomb_beep", mm.bomb["pos"], -6.0 if fuse < 10.0 else -2.0, 70.0) # (up to eight a second)
 		if fuse < 5.0 and not _alarm:
 			_alarm = true
 			play_3d("bomb_alarm", mm.bomb["pos"], 0.0, 90.0)
 	# The clock
 	var timer: float = mm.phase_timer
+	# A hand-cranked siren somewhere in the town, rising to the end; it stops with the bomb
+	loop("siren", "bomb_siren", mm.mode == "snd" and mm.phase == "bomb_planted" and timer <= 10.0, -9.0)
 	if mm.mode == "snd":
 		if mm.phase == "live":
 			# The church bell over the roofs: once at thirty seconds, a slower, lower toll at ten
 			if _last_timer > 30.0 and timer <= 30.0:
 				play_announcer("time_30")
-				play_2d("bell_toll")
+				play_2d("bell_toll", -6.0)
 			elif _last_timer > 10.0 and timer <= 10.0:
 				play_announcer("time_10")
-				play_2d("bell_toll_slow")
-		elif mm.phase == "bomb_planted" and _last_timer > 10.0 and timer <= 10.0:
-			play_2d("bomb_siren") # a hand-cranked siren somewhere in the town, rising to the end
+				play_2d("bell_toll_slow", -6.0)
 		elif mm.phase == "buy" and timer < 3.05 and floorf(_last_timer) != floorf(timer) and _last_timer > timer:
 			play_2d("ui_countdown")
 		# The last five seconds of the round and of the bomb, counted out loud
@@ -780,14 +801,16 @@ func track(delta: float) -> void:
 	if ready != _ready_streak:
 		if ready != "":
 			play_2d("streak_ready_" + ready)
-			play_announcer("streak_ready_" + ready)
+			if has_event("announcer/streak_ready_" + ready):
+				play_announcer("streak_ready_" + ready)
 		_ready_streak = ready
 	var running: String = me.get("active_streak", "") if not me.is_empty() and me["alive"] else ""
 	if running != _streak_loop:
 		if _streak_loop != "":
 			loop("streak", "", false)
 			play_2d("streak_%s_end" % _streak_loop)
-			play_announcer(_streak_loop + "_end")
+			if has_event("announcer/" + _streak_loop + "_end"):
+				play_announcer(_streak_loop + "_end")
 		if running != "":
 			loop("streak", "streak_%s_loop" % running, true, -8.0)
 		_streak_loop = running
@@ -800,6 +823,15 @@ func _quiet(id: String) -> void:
 		loop("defuse", "", false)
 		loop("wind", "", false) # it whistled on over a body that had stopped
 
+## Somebody else's hands at work on a weapon. Beside you it is as loud and as bright as in your own (3 dB up: what a 3D sound
+## gives away to the two ears). Left alone it came up to +3 dB whatever its level: a mate's pump over your own shot.
+func _hands(key: String, pos: Vector3) -> void:
+	play_3d(key, pos, 0.0, 22.0)
+	if pos.distance_to(_ears()) < 4.0:
+		var p := _pool3[_idx3 - 1]
+		p.max_db = minf(3.0, p.volume_db + 3.0)
+		p.attenuation_filter_cutoff_hz = 20500.0 # (it dulls by level, not only by distance)
+
 func _say(mine: bool, key: String, pos: Vector3, db: float = 0.0, dist: float = 32.0) -> void:
 	if mine:
 		play_2d(key, db, 0.08)
@@ -809,7 +841,7 @@ func _say(mine: bool, key: String, pos: Vector3, db: float = 0.0, dist: float = 
 func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 	var t: Dictionary = _tracks.get(id, {})
 	if t.is_empty():
-		t = {"state": "grounded", "step": 0.0, "vy": 0.0, "thrust": false, "alive": false, "reloading": false, "held": "", "ammo": 0, "ads": 0.0, "key_t": 0.0, "bomb": false}
+		t = {"state": "grounded", "step": 0.0, "vy": 0.0, "thrust": false, "lit": 0.0, "burn": 0.0, "alive": false, "reloading": false, "held": "", "ammo": 0, "ads": 0.0, "key_t": 0.0, "bomb": false, "defusing": false, "defuse_t": 0.0}
 		_tracks[id] = t
 	if not c["alive"]:
 		if t["alive"]:
@@ -822,7 +854,9 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 	if not t["alive"]:
 		t["alive"] = true
 		t["state"] = state
-		t["thrust"] = false
+		t["thrust"] = c["thrusting"] # (a cut into the middle of a burn does not light it again)
+		t["lit"] = 0.0
+		t["burn"] = 0.0
 		t["reloading"] = c["reloading"]
 		t["step"] = 0.0
 	if not mine and pos.distance_squared_to(_ears()) > 60.0 * 60.0:
@@ -833,6 +867,7 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 	var wall := state.begins_with("wallrun")
 	var was: String = t["state"]
 	var was_wall := was.begins_with("wallrun")
+	var feet := 0.0 if mine else FOE_FEET
 
 	if state != was:
 		if wall and not was_wall:
@@ -842,25 +877,33 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 			if vel.y > 2.0:
 				_say(mine, "boost_jump", pos) # kicked off the wall
 		if state == "sliding":
-			_say(mine, "slide", pos)
+			_say(mine, "slide", pos, feet)
 		elif state == "airborne" and (was == "grounded" or was == "sliding") and vel.y > 2.0:
 			_say(mine, "jump", pos)
 		elif (state == "grounded" or state == "sliding") and was == "airborne":
 			# How hard: the speed the feet came down at, from the frame before
 			var impact: float = -float(t["vy"])
-			_say(mine, "land_heavy" if impact > 12.0 else "land", pos, clampf((impact - 8.0) * 0.5, -6.0, 4.0))
+			_say(mine, "land_heavy" if impact > 12.0 else "land", pos, feet + clampf((impact - 8.0) * 0.5, -6.0, 4.0))
 			t["step"] = 0.0
 		t["state"] = state
 	t["vy"] = vel.y
 	# The servo's whine for as long as the wall-run lasts
 	loop("servo:" + id, "exo_servo_loop", wall, 0.0, null if mine else pos)
 
-	# Thrusters: a burst as they light, the jet while they burn, a tick when the meter is nearly out
+	# Thrusters: a valve snaps open, the burn swells in behind it and follows the climb, the valve drops shut; a tick when
+	# the meter is nearly out. The burn fades by itself after BURN_MAX: the line may go dead in the middle of one
 	var thrusting: bool = c["thrusting"]
 	if thrusting and not t["thrust"]:
-		_say(mine, "exo_burst", pos, 0.0, 45.0)
+		t["lit"] = 0.0
+		_say(mine, "exo_burst", pos, 0.0 if mine else 5.0, 45.0) # (so short a sound needs it, to be heard as far off as it should)
+	elif t["thrust"] and not thrusting and t["lit"] > 0.08:
+		_say(mine, "exo_thrust_stop", pos, 0.0, 30.0)
 	t["thrust"] = thrusting
-	loop("thrust:" + id, "thrust", thrusting, 0.0, null if mine else pos)
+	t["lit"] += delta
+	var lit: bool = thrusting and t["lit"] < BURN_MAX
+	var burn := move_toward(t["burn"], lerpf(0.4, 1.0, clampf(vel.y / MoveSim.THRUST_TOP_VY, 0.0, 1.0)) if lit else 0.0, delta / (0.07 if lit else 0.12))
+	t["burn"] = burn
+	loop("thrust:" + id, "exo_thrust_loop", burn > 0.0 and GameConfig.sfx_volume > 0.0, linear_to_db(burn) + (0.0 if mine else 2.0), null if mine else pos, lerpf(0.86, 1.06, burn))
 	if mine:
 		# Wind past the ears, rising with the speed above a sprint
 		var fx := clampf((speed - MoveSim.SPRINT_SPEED) / (MoveSim.MAX_EXO_HORIZ_SPEED - MoveSim.SPRINT_SPEED), 0.0, 1.0)
@@ -884,10 +927,10 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 			var soft := -7.0 if c["crouching"] else clampf((speed - MoveSim.SPRINT_SPEED) * 2.2, -8.0, 0.0) # a walk is quiet
 			if not wall and float(MatchManager.map_state["tide"]) > 0.0 and MatchManager.map.water_depth(pos, float(MatchManager.map_state["tide"])) > 0.03:
 				# In the tide: loud, and crouching does not hide it
-				_say(mine, "footstep_water", pos, 0.0, 40.0)
+				_say(mine, "footstep_water", pos, -4.0 if mine else 0.0, 40.0)
 				wet_step.emit(pos)
 			else:
-				_say(mine, surface, pos, soft + float(LoadoutDB.perk(c["perks"], "footstep_db")), 28.0)
+				_say(mine, surface, pos, feet + soft + float(LoadoutDB.perk(c["perks"], "footstep_db")), 28.0)
 
 	# Reloads of the others (the local weapon plays its own, stage by stage): a magazine as it begins and, where the weapon
 	# has a sound for it, as it is done; a tube with every round that goes in
@@ -902,7 +945,7 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 		elif c["reloading"] and not t["reloading"] and not by_round:
 			key = str(spec["sfx_reload"])
 		if key != "":
-			play_3d(key, pos + Vector3(0, 1.2, 0), 0.0, 22.0)
+			_hands(key, pos + Vector3(0, 1.2, 0))
 	t["reloading"] = c["reloading"]
 	t["held"] = held
 	t["ammo"] = rounds
@@ -910,15 +953,37 @@ func _track_player(id: String, c: Dictionary, mine: bool, delta: float) -> void:
 	var charge: float = c["charge"]
 	loop("charge:" + id, "coil_charge", charge > 0.0, lerpf(-10.0, 0.0, charge), null if mine else pos, lerpf(0.8, 2.0, charge))
 
-	# The bomb's keys while planting or defusing
-	var working: float = maxf(c["planting"], c["defusing"])
+	# The bomb's keys while planting or defusing, plus a subtle defuse start cue and soft periodic hold tick
+	var defusing: float = float(c["defusing"])
+	var working: float = maxf(float(c["planting"]), defusing)
+	var sound_pos: Vector3 = MatchManager.bomb["pos"] if (MatchManager.bomb.get("status", "") == "planted" and defusing > 0.0) else pos
 	if working > 0.0:
 		t["key_t"] -= delta
 		if t["key_t"] <= 0.0:
 			t["key_t"] = 0.32
-			_say(mine, "bomb_key", pos, 0.0, 25.0)
-		if not t["bomb"] and float(c["defusing"]) > 0.0:
-			_say(mine, "bomb_defuse", pos, 0.0, 30.0)
+			if mine:
+				play_2d("bomb_key", 0.0, 0.08)
+			else:
+				play_3d("bomb_key", sound_pos, 0.0, 36.0, 9.0)
+	if defusing > 0.0:
+		if not t["defusing"]:
+			if mine:
+				play_2d("bomb_defuse", 0.0, 0.04)
+			else:
+				play_3d("bomb_defuse", sound_pos, -2.0, 48.0, 12.0)
+			t["defuse_t"] = 1.15
+		else:
+			t["defuse_t"] -= delta
+			if t["defuse_t"] <= 0.0:
+				t["defuse_t"] = 1.15
+				var pitch := lerpf(1.0, 1.18, defusing)
+				if mine:
+					play_2d("bomb_defuse", -4.0, 0.03, "Master", pitch)
+				else:
+					play_3d("bomb_defuse", sound_pos, -6.0, 42.0, 10.0, "Master", pitch)
+	else:
+		t["defuse_t"] = 0.0
+	t["defusing"] = defusing > 0.0
 	t["bomb"] = working > 0.0
 
 	if mine:

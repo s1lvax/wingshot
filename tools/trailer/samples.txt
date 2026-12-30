@@ -1,0 +1,33 @@
+vsco	Strings/Cello Section/spic	spic_(C1|D2|E1|G1|A2|B1|F2|C3|E3|G3)_v2_RR[12]
+vsco	Strings/Viola Section/spic	Violas_spic_(C2|E2|G2|B2|D3|F3|A3|C4|E4)_v2_rr[12]
+vsco	Strings/Violin Section/Spic	.*_v2_.*
+vsco	Strings/Violin Section/Trem	VlnEns_Trem_(D5|B4|A3|D3|E4)_v[12]
+vsco	Strings/Violin Section/susVib	VlnEns_susVib_(A2|D3|F#3|A3|C4|E4|G4|D5)_v2
+vsco	Strings/Cello Section/susvib	susvib_(C1|D2|E1|G1|A2|F2|C3|E3)_v3_1
+vsco	Strings/Solo Contrabass/SusNV	BKCtbss_SusNV_(D1|A#0|G0|C1|E1|F#0)_v3_rr1
+vsco	Strings/Solo Contrabass/Spic	BKCtbss_Spic_(D1|A#0|G0|C1|E1)_v3_rr[12]
+vsco	Brass/Tuba/sus	Tuba3_sus_(A#0|D#1|D2|F1|A#1)_v3_rr1_Mid
+vsco	Brass/Tuba/stac	.*_(A#0|D#1|D2|F1|A#1)_v[34]_rr1.*
+vsco	Brass/Tenor Trombone/sus	tenortbn_sus_(D2|A#1|F1|D#1|F2|C3)_v3_1
+vsco	Brass/Tenor Trombone/stac	tenortbn_stac_(A#1|D3|F1|A#2|F2|D2)_v4_r+[12]
+vsco	Brass/F Horn/sus	MOHorn_sus_(D2|A#1|F2|A2|C3|G1)_v[34]_1
+vsco	Brass/F Horn/stac	MOHorn_stac_(D2|A#1|F2|A2|C3|D4)_v3_rr[12]
+vsco	Percussion/Timpani	Timpani[1-5]_Hit_v4_rr1_Sum
+vsco	VSCO 1 Percussion/drums/other/ethnic/giant/mallet	EthnicLargeMallet_hit_(f_1|ff_1|ff_2|mf_1)
+vsco	VSCO 1 Percussion/drums/other/ethnic/giant/sticks	EthnicLargeSticks_hit_(f_1|f_2|fff_1|mf_1)
+vcsl	Membranophones/Struck Membranophones/Bass Drum 1	BDrumNew_hit_v[57]_rr[12]_Sum
+vcsl	Membranophones/Struck Membranophones/Bass Drum 2	bassdrum_(hit_ff|hit_f|hit_mp1|roll_ff|cresc_short)
+vcsl	Membranophones/Struck Membranophones/Frame Drum	HDrum[LS]_(Hit|HitMuted)_v[23]_rr[12]_Sum
+vcsl	Membranophones/Struck Membranophones/Tom 1/Mallet	TomH_HitM_v[34]_rr[12]_Mid
+vcsl	Membranophones/Struck Membranophones/Tom 2/Mallet	TomL_HitM_v[34]_rr[12]_Mid
+vcsl	Membranophones/Struck Membranophones/Snare Drum, Modern 1	Snare2_(HitSN_v[579]_rr[12]|rollSN_v5_rr2)_Mid
+vcsl	Idiophones/Struck Idiophones/Gong 1	gong_(fff|f)
+vcsl	Idiophones/Struck Idiophones/Suspended Cymbal 1	susCymb1_(cresc_1.5s|cresc_2s|cresc_4s|hit_fff1|bow_20|scrape_1)
+vcsl	Idiophones/Struck Idiophones/Clash Cymbals 1	cymbal_crash1_(ff2|ff3|short1)
+vcsl	Idiophones/Struck Idiophones/Hi-Hat Cymbal	HiHat_(HitC_v[34]_rr[12]|HitO_rr1)_Mid
+vcsl	Idiophones/Struck Idiophones/Claps	Clap_rr[1-6]
+vcsl	Idiophones/Struck Idiophones/Shaker, Small	Mid_ShakerHighFaster_(Down|Up)_rr[12]
+vcsl	Idiophones/Struck Idiophones/Anvil	Anvil_Hit[12]_v3_rr1_Mid
+vcsl	Idiophones/Struck Idiophones/Tubular Bells 1	chimes_(D3|D4)_(ff|pp|p)_rr[123]
+vcsl	Idiophones/Struck Idiophones/Brake Drum	BrakeDrum[12]_Hammer.*_v3_rr1_Mid
+vcsl	Chordophones/Zithers/Harpsichord, French/Sustains	Harpsi2_Normal_(D2|F#2|A#2|C3|D3|E3|F#3|G#3|A#3|C4|D4|E4|F#4)_rr1_Main

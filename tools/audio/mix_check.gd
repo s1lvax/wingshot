@@ -42,7 +42,7 @@ func _run() -> void:
 		for i in 4:
 			create_timer(0.35 * i).timeout.connect(func() -> void:
 				if dist == 0.0: am.play_2d("footstep_concrete")
-				else: am.play_3d("footstep_concrete", Vector3(0, 0, -dist), 0.0, 28.0))
+				else: am.play_3d("footstep_concrete", Vector3(0, 0, -dist), am.FOE_FEET, 28.0))
 	var cases := {}
 	for g in GUNS:
 		cases["own " + g] = shot.bind("me", g, 0.0)
@@ -71,7 +71,7 @@ func _run() -> void:
 	cases["own exo jet"] = func() -> void: am.loop("jet", "thrust", true)
 	cases["own wall-run"] = func() -> void: am.loop("servo", "exo_servo_loop", true)
 	cases["hit marker"] = func() -> void: am.play_2d("hit")
-	cases["bomb beep 10 m"] = func() -> void: am.play_3d("bomb_beep", Vector3(0, 0, -10), 0.0, 70.0)
+	cases["bomb beep 10 m"] = func() -> void: am.play_3d("bomb_beep", Vector3(0, 0, -10), -2.0, 70.0)
 	cases["mix: jet, announcer, own harrier at 1.2 s"] = func() -> void:
 		am.loop("jet", "thrust", true)
 		am.play_announcer("match_start", true)

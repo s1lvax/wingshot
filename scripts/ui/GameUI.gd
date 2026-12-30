@@ -24,6 +24,7 @@ var pause: PauseMenu
 var loading: LoadingScreen
 var outro: Outro # the end of a round and the killcams
 var before_match := Callable() # what is slow the first time: awaited behind the loading picture
+var before_play := Callable()  # the same once the map stands
 var _mode := "snd"
 var _map := "ribeira"
 var _bound_player: Node
@@ -227,6 +228,8 @@ func cover(mode: String, map_id: String) -> void:
 func uncover() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
+	if before_play.is_valid():
+		await before_play.call()
 	if not MatchManager.active and not menu.visible:
 		show_lobby()
 	loading.finish()

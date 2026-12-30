@@ -15,6 +15,7 @@ signal phase_changed(phase: String)
 signal announcement(title: String, subtitle: String, accent: String)
 signal kill_logged(entry: Dictionary)
 signal bomb_state_changed(state: String, pos: Vector3, site: String, time_left: float)
+signal weapon_picked_up(id: String, weapon_id: String)
 signal match_ended(winner: String, summary: Array)
 signal spawned(id: String)
 signal spawn_facing(yaw: float) # just before the local player's own `spawned`: where they look (their machine decides that)
@@ -57,7 +58,8 @@ signal dry_fired(id: String)
 signal medal_earned(id: String, player: String)       # everyone hears it; `player` is the combatant id. Ids: MEDALS
 signal profile_saved                                   # this machine only: the local profile was written (AccountManager)
 signal lobby_changed(state: Dictionary)                # `lobby_state`, host and guests alike
-signal milestone_reached(tier: int, player: String)   # `tier` is the kills in ONE life: 5, 10 ... 30 (MILESTONES); again in the next life
+signal team_order_issued(sender_id: String, team: String, order: String)
+signal milestone_reached(tier: int, player: String)   # `tier` is the kills in ONE life: 5, 10 ... 30 (MILESTONES), then 31 for each one more; again in the next life
 ## Feet leaving and meeting the ground, for anything that wants to move with them (arms, bodies). `impact` is the
 ## speed the feet came down at in m/s: about 8 for a plain jump, 14 for a full boost jump. Fired on the machine that
 ## simulates the player (the host for everyone, a client for its own player), not sent over the network.
@@ -88,14 +90,138 @@ const BOMB_FUSE_SEC := 40.0
 
 const BOT_NAMES: Array[String] = ["Vex", "Dusk", "Spectre", "Nova", "Razor", "Cipher", "Echo", "Volt",
 	"Aegis", "Warden", "Valkyrie", "Bastion", "Blitz", "Orion", "Apex", "Titan"]
+const BOT_PREFIXES: Array[String] = [
+	"Arctic", "Ash", "Blank", "Brick", "Brisk", "Chill", "Cobalt", "Crisp",
+	"Cyber", "Drift", "Dusk", "Frost", "Gale", "Glitch", "Grid", "Haze",
+	"Hyper", "Iron", "Jet", "Kilo", "Lunar", "Moss", "Neon", "Night",
+	"North", "Null", "Pixel", "Pulse", "Quick", "Quiet", "Rift", "Rust",
+	"Slate", "Solar", "Spark", "Static", "Storm", "Swift", "Turbo", "Zero",
+]
+const BOT_NOUNS: Array[String] = [
+	"Badger", "Bandit", "Byte", "Comet", "Coyote", "Crow", "Fox", "Gear",
+	"Hawk", "Jackal", "Koi", "Lynx", "Moth", "Nomad", "Otter", "Owl",
+	"Panda", "Pike", "Pilot", "Pine", "Puma", "Rider", "Ridge", "Rook",
+	"Rover", "Runner", "Shark", "Signal", "Sleet", "Spire", "Stag", "Strider",
+	"Surge", "Tiger", "Viper", "Wasp", "Wave", "Wolf", "Wren", "Zebra",
+]
+const BOT_HANDLES: Array[String] = [
+	"kuro", "milo", "n1ko", "vexo", "zayn", "kael", "ryze", "sola", "finn", "tako",
+	"luka", "noxa", "sova", "jynx", "kaze", "yumi", "remi", "enzo", "tomas", "diogo",
+	"martim", "tiago", "pedro", "miguel", "andre", "nuno", "bruno", "ines", "joao", "gabi",
+	"duda", "lucas", "sara", "clara", "hugo", "marco", "davi", "nico", "sami", "theo",
+	"axel", "kian", "noah", "liam", "mateo", "dante", "renzo", "tobi", "yuri", "soren",
+	"valen", "koda", "zora", "mira", "aria", "kyra", "tessa", "jade", "ruby", "mila",
+	"maya", "nina", "lana", "rafa", "kiko", "duarte", "vasco", "afonso", "simao", "fabi",
+	"alex", "miki", "paco", "biel", "caio", "igor", "ivan", "olaf", "emil", "erik",
+	"oskar", "filip", "janek", "tomek", "matej", "vini", "dani", "seba", "toni", "rory",
+]
+const BOT_REAL_TAGS: Array[String] = [
+	"coldbrew", "cafecito", "pastel_nata", "francesinha", "ping999", "zero_sleep", "aim_diff",
+	"just_vibin", "head_empty", "missed_again", "click_heads", "whiff_king", "touch_grass",
+	"afk_brb", "low_sens", "dpi800", "need_coffee", "midnight_tea", "spicy_ramen", "soft_aim",
+	"fast_hands", "oops_my_bad", "watch_mid", "rush_b_pls", "no_eco", "gg_next", "flick_shot",
+	"slide_cancel", "cloud_nine", "crispy_fries", "lucky_duck", "tiny_cactus", "cosmic_bean",
+	"frost_byte", "lunar_moth", "velvet_rain", "waffle_god", "sleepy_kuro", "no_scope_tim",
+	"churrasco", "bacalhau_pt", "sumol_ice", "tuga_aim", "lx_drift", "porto_rain", "tejo_wind",
+	"not_a_smurf", "warm_up_pls", "carry_me", "only_headies", "lagging_irl", "my_bad_bro",
+	"one_more_gm", "alt_tabbed", "mouse_broke", "desk_slam", "eco_warrior", "save_awp",
+	"drop_pls", "clutch_or_k", "plant_fast", "defuse_kit", "smoke_mid", "flash_out",
+	"peeking_mid", "hold_angle", "swing_now", "trade_me", "ez_round", "nice_try", "nt_boys",
+	"sry_lag", "wifi_gamer", "toast_pc", "potato_aim", "cracked_kid", "tryhard_pt",
+	"chill_vibes", "late_night", "insomnia_x", "breadstick", "tofu_boy", "mango_loko",
+	"iced_latte", "matcha_gg",
+]
+const BOT_HANDLE_PREFIXES: Array[String] = ["its", "not", "im", "real_", "lil_", "just_", "hey_", "x"]
+const BOT_HANDLE_SUFFIXES: Array[String] = ["_fps", "_pt", "_eu", "_tv", ".gg", ".exe", "_x", "_", "2k", "77", "99", "04", "07", "13", "21", "01", "88", "05"]
 const BOT_ROLES: Array[String] = ["site_a", "site_b", "mid", "site_a", "site_b"]
+const TEAM_ORDERS: Array[Dictionary] = [
+	{"id": "go_a", "label": "GO A", "ack": "Moving A"},
+	{"id": "go_b", "label": "GO B", "ack": "Moving B"},
+	{"id": "mid", "label": "TAKE MID", "ack": "Taking mid"},
+	{"id": "follow", "label": "FOLLOW ME", "ack": "On your six"},
+	{"id": "hold", "label": "HOLD", "ack": "Holding position"},
+	{"id": "eco", "label": "ECO", "ack": "Saving money"},
+	{"id": "half_buy", "label": "HALF BUY", "ack": "Half buying"},
+	{"id": "full_buy", "label": "FULL BUY", "ack": "Full buying"},
+]
+const TEAM_ORDER_IDS: Array[String] = ["go_a", "go_b", "mid", "follow", "hold", "eco", "half_buy", "full_buy"]
+const ECO_ORDER_IDS: Array[String] = ["eco", "half_buy", "full_buy"]
+var team_orders: Dictionary = {} # team -> {"order", "by", "tick"}
+var team_eco_orders: Dictionary = {} # team -> {"order", "by", "tick"}
+
+static func random_bot_name(used: Array[String]) -> String:
+	var taken := {"admin": true, "moderator": true, "system": true}
+	for u: String in used:
+		taken[u.to_lower()] = true
+	var domains := ["gg", "pt", "eu", "fps", "ttv"]
+	for _try in 80:
+		var cand := ""
+		var style := randi() % 20
+		if style < 7:
+			cand = BOT_REAL_TAGS[randi() % BOT_REAL_TAGS.size()]
+			if randi() % 4 == 0:
+				var num := str(randi_range(1, 99))
+				if cand.length() + num.length() <= 16:
+					cand += num
+		elif style < 16:
+			var h: String = BOT_HANDLES[randi() % BOT_HANDLES.size()]
+			match randi() % 6:
+				0: cand = h.capitalize() if randi() % 2 == 0 else h
+				1: cand = h + BOT_HANDLE_SUFFIXES[randi() % BOT_HANDLE_SUFFIXES.size()]
+				2:
+					var pre: String = BOT_HANDLE_PREFIXES[randi() % BOT_HANDLE_PREFIXES.size()]
+					cand = (pre + h.capitalize()) if pre == "x" else (pre + h)
+				3: cand = "%s%d" % [h, randi_range(2, 99)]
+				4: cand = "%s_%s" % [h, BOT_NOUNS[randi() % BOT_NOUNS.size()].to_lower()]
+				_: cand = "%s.%s" % [h, domains[randi() % domains.size()]]
+		else:
+			var p: String = BOT_PREFIXES[randi() % BOT_PREFIXES.size()]
+			var n: String = BOT_NOUNS[randi() % BOT_NOUNS.size()]
+			if randi() % 2 == 0:
+				cand = "%s%s%d" % [p, n, randi_range(10, 99)] if randi() % 3 == 0 else "%s%s" % [p, n]
+			else:
+				cand = "%s_%s" % [p.to_lower(), n.to_lower()]
+		if cand.length() < 4 or cand.length() > 16:
+			continue
+		var low := cand.to_lower()
+		if low.contains("bot") or taken.has(low):
+			continue
+		return cand
+	for base: String in BOT_HANDLES:
+		for k in range(10, 1000):
+			var fallback := "%s%d" % [base, k]
+			if fallback.length() >= 4 and fallback.length() <= 16 and not fallback.to_lower().contains("bot") and not taken.has(fallback.to_lower()):
+				return fallback
+	return "kuro%d" % randi_range(100, 999)
+
+func issue_team_order(sender_id: String, order: String) -> bool:
+	if not active or mode != "snd" or not (phase in ["buy", "live", "bomb_planted"]) or not (order in TEAM_ORDER_IDS):
+		return false
+	var c: Dictionary = combatants.get(sender_id, {})
+	if c.is_empty() or not c["alive"]:
+		return false
+	if not authority:
+		NetManager.send_team_order(order)
+		return true
+	var team: String = c["team"]
+	if order in ECO_ORDER_IDS:
+		team_eco_orders[team] = {"order": order, "by": sender_id, "tick": tick}
+		if phase == "buy":
+			_reapply_bot_buys(team, order)
+		_emit("team_order_issued", [sender_id, team, order])
+		state_changed.emit()
+		return true
+	team_orders[team] = {"order": order, "by": sender_id, "tick": tick}
+	BotBrain.apply_team_order(self, team, order, sender_id)
+	_emit("team_order_issued", [sender_id, team, order])
+	return true
 
 ## Rules of the match being played. Change through start_match(mode, map, {key: value}).
 var config := {
 	"mode": "snd", "map_id": "ribeira", "rounds_to_win": 7, "max_per_team": 5, "fill_bots": true,
 	"coop": false, "coop_friendly_bots": true,
 	"bot_difficulty": "easy", "buy_time": BUY_TIME_SEC, "round_time": LIVE_TIME_SEC, "bomb_fuse": 40.0, "friendly_fire": false,
-	"ffa_players": 15, "ffa_kills": 30, "ffa_prep_time": 15.0, "oitc_lives": 3, "oitc_time": 300.0,
+	"ffa_players": 15, "ffa_kills": 40, "ffa_prep_time": 15.0, "oitc_lives": 3, "oitc_time": 300.0,
 	"fog_after_sec": 300.0, "fog_roll_sec": 60.0, "fog_sight_m": 75.0, "tide_wins_left": 2, "tide_kills_left": 6, "replay": true,
 	"zone_after_sec": 480.0, "zone_close_sec": 180.0, "zone_final_radius": 12.5, "zone_dps": 8.0,
 	# Free play: what the bots do ("none", "targets" that stand still, "moving" that walk about, "fighting") and
@@ -125,8 +251,9 @@ var last_round_winner: String = ""
 var last_round_reason: String = ""
 var match_winner: String = ""
 var tick: int = 0
-## Seconds left of each side's shared streaks: intel["attack"]["kite"], intel["defense"]["eyrie"] ...
-var intel := {"attack": {"kite": 0.0, "eyrie": 0.0}, "defense": {"kite": 0.0, "eyrie": 0.0}, "ffa": {"kite": 0.0, "eyrie": 0.0}}
+## Seconds left of each side's shared streaks: intel["attack"]["kite"], intel["defense"]["emp"] ...
+var intel := {"attack": {"kite": 0.0, "emp": 0.0}, "defense": {"kite": 0.0, "emp": 0.0}, "ffa": {"kite": 0.0, "emp": 0.0}}
+var _last_bomb_carrier: String = ""
 ## status: carried, dropped, planted, defused, exploded, none
 var bomb := {"status": "none", "pos": Vector3.ZERO, "carrier_id": "", "site": "", "fuse": 0.0, "fuse_total": 40.0, "defuse_progress": 0.0, "defuser_id": ""}
 ## Every player in the match by id: see docs/GAME-API.md for the keys.
@@ -161,6 +288,12 @@ const BIRDS_RADIUS_M := 10.0
 const BIRDS_BACK_SEC := 20.0
 ## Rounds in the air: {id, owner, weapon, pos, vel, from, ...}. The host's decide; a client flies its own from `shot_fired`
 ## for the eye only, until `bullet_landed` says where they really stopped.
+const PICKUP_TIME_SEC := 0.45
+const PICKUP_RANGE_M := 2.4
+const PICKUP_MAX_DROPS := 16
+const PICKUP_FFA_TTL := 45.0
+var dropped_weapons: Array[Dictionary] = []
+var _round_last_kill: Dictionary = {}
 var bullets: Array[Dictionary] = []
 ## How the round (or the match) is going out: `step` of OUTRO_SEC or "" outside it, `t` of its `seconds` gone, and `info`:
 ## who won, why, and the kill that ended it (docs/GAME-API.md). The same on the host and on every client.
@@ -172,13 +305,13 @@ var _tide_on := false
 var playback := {"active": false, "kind": "", "watch_id": "", "t": 0.0, "duration": 0.0, "speed": 1.0}
 ## Whose eyes the local camera is behind right now ("" = the player's own). Set by PlayerController.
 var watched_id: String = ""
-## The bullet cam (BulletCam.gd): the camera has left the killer's eyes and goes along with the round that won the match.
+## The bullet cam (BulletCam.gd): the camera has left the killer's eyes and goes along with the round that decided it.
 var bullet_cam_active: bool = false
 ## What a playback runs at instead of its own speed; under 0 = its own.
 var playback_speed_override: float = -1.0
 ## The second of a playback it does not go past: nobody falls before the round the camera rides with has got there.
 var playback_hold_t: float = INF
-## Asked once when the last kill comes up again: (match_over, playback.shot) -> does this one get the bullet cam?
+## Asked once when the last kill comes up again: (match_over, playback.shot, mode) -> does this one get the bullet cam?
 ## BulletCam answers. Where there is none (a server, most tests) every final killcam is the plain one.
 var bullet_cam_takes: Callable
 ## The local player's profile (mastery and career), kept in user://wingshot_profile.cfg.
@@ -186,11 +319,13 @@ var profile: Dictionary = {}
 var profile_path := "" # "" = nothing is counted or saved (tests, servers, automated runs)
 var _life_tricks := 0
 var _match_stats := {} # what the local player has done in this match, for its XP (Progression.award_match_xp)
+var _match_saved_deaths := 0
+var _match_saved_assists := 0
 ## Tracker: enemies the local player has just hit -> seconds they still show through walls. See reveals().
 var reveal_timers := {}
 const MEDALS: Array[String] = ["one_shot", "headshot", "wallbang", "airborne", "longshot", "noscope", "quickscope", "double", "triple",
 	"through_smoke", "wallrun_kill", "first_blood", "clutch"]
-const MILESTONES := {5: "Fledgling", 10: "Talon", 15: "Raptor", 20: "Stoop", 25: "Apex", 30: "Wingshot"}
+const MILESTONES := {5: "Fledgling", 10: "Talon", 15: "Raptor", 20: "Stoop", 25: "Apex", 30: "Wingshot", 31: "Unstoppable"} # (31: and every kill after it)
 const LONGSHOT_MEDAL_M := 60.0
 const MULTI_KILL_SEC := 4.5
 ## Host: what the medals need to remember for the round. blood: first kill made; clutch: {team: id left alone against two or
@@ -252,16 +387,21 @@ func _ready() -> void:
 # ---------------------------------------------------------------------------------------------
 
 ## Starts a match on this machine (host or offline). `opts` overrides entries of `config`.
+static func maps_for_mode(p_mode: String) -> Array:
+	return ["ribeira", "aftermath"] if p_mode == "snd" else ["ribeira", "freight", "sandgate", "aftermath"]
+
 func start_match(p_mode: String, p_map_id: String, opts: Dictionary = {}) -> void:
 	if not authority:
 		return
 	config["mode"] = p_mode if MODES.has(p_mode) else "snd"
-	config["map_id"] = p_map_id
-	if not opts.has("bot_difficulty"):
+	if not opts.has("bot_difficulty") and not dedicated: # (a server keeps its --difficulty)
 		config["bot_difficulty"] = GameConfig.bot_difficulty
 	for k: String in opts.keys():
 		config[k] = opts[k]
 	mode = config["mode"]
+	if mode == "snd" and not p_map_id in maps_for_mode(mode):
+		p_map_id = "ribeira"
+	config["map_id"] = p_map_id
 	map_id = p_map_id
 	map = MapData.load_map(map_id)
 	active = true
@@ -271,9 +411,14 @@ func start_match(p_mode: String, p_map_id: String, opts: Dictionary = {}) -> voi
 	loss_streak_defense = 0
 	round_number = 0
 	_halftime_swapped = false
+	_last_bomb_carrier = ""
 	match_winner = ""
 	kill_feed.clear()
 	grenades.clear()
+	dropped_weapons.clear()
+	_round_last_kill = {}
+	team_orders.clear()
+	team_eco_orders.clear()
 	for id: String in combatants.keys():
 		if combatants[id]["is_bot"]:
 			_erase(id)
@@ -317,7 +462,11 @@ func start_match(p_mode: String, p_map_id: String, opts: Dictionary = {}) -> voi
 
 func stop_match() -> void:
 	if active:
+		_flush_match_kda()
 		save_profile()
+		var acct := get_node_or_null("/root/AccountManager")
+		if acct != null and acct.has_method("sync_now"):
+			acct.sync_now()
 	bullets.clear()
 	stop_playback()
 	_end_outro()
@@ -335,7 +484,11 @@ func stop_match() -> void:
 	fires.clear()
 	kill_feed.clear()
 	reveal_timers.clear()
+	team_orders.clear()
+	team_eco_orders.clear()
 	_match_stats = {}
+	_match_saved_deaths = 0
+	_match_saved_assists = 0
 	_close_lobby()
 	_pending.clear()
 	_snap_buf.clear()
@@ -350,13 +503,16 @@ func _reset_to_lobby() -> void:
 	phase = "lobby"
 	round_number = 0
 	grenades.clear()
+	dropped_weapons.clear()
+	_round_last_kill = {}
 	for id: String in combatants.keys():
 		if combatants[id]["is_bot"]:
 			_erase(id)
 	_roster_dirty = true
 	_emit("phase_changed", [phase])
 	if human_count() > (0 if dedicated else 1):
-		start_match(mode, next_rotation_map())
+		# A private S&D rematch keeps the selected map. Voted lobbies rotate above.
+		start_match(mode, map_id if mode == "snd" and not dedicated else next_rotation_map())
 
 # ---------------------------------------------------------------------------------------------
 # Players
@@ -377,7 +533,7 @@ func load_profile(path: String, count: bool = true) -> void:
 ## A career that has not begun.
 func new_profile() -> Dictionary:
 	var p := {"mastery": {}, "longest_shot_m": 0.0, "fastest_quickscope_s": 0.0, "best_chain": 0, "headshots": 0, "noscopes": 0,
-		"wallbangs": 0, "kills": 0, "kills_by_weapon": {}, "matches": {}, "wins": {}, "time_played_s": 0.0,
+		"wallbangs": 0, "kills": 0, "kda_kills": 0, "deaths": 0, "assists": 0, "kills_by_weapon": {}, "matches": {}, "wins": {}, "time_played_s": 0.0,
 		"medals": {}, "milestones": {}, "weapon_stats": {}, "unlock_all": false}
 	LoadoutDB.ensure_classes(Progression.ensure(p))
 	return p
@@ -404,6 +560,7 @@ func _profile_kill(e: Dictionary) -> void:
 	var by_weapon: Dictionary = _match_stats.get_or_add("weapon_kills", {})
 	by_weapon[w] = float(by_weapon.get(w, 0.0)) + counts
 	profile["kills"] += 1
+	profile["kda_kills"] = int(profile.get("kda_kills", 0)) + 1
 	profile["kills_by_weapon"][w] = int(profile["kills_by_weapon"].get(w, 0)) + 1
 	var all_ws: Dictionary = profile.get_or_add("weapon_stats", {})
 	var ws: Dictionary = all_ws.get_or_add(w, {})
@@ -449,17 +606,36 @@ func _profile_kill(e: Dictionary) -> void:
 	_life_tricks = _life_tricks + 1 if not tags.is_empty() else 0
 	profile["best_chain"] = maxi(int(profile["best_chain"]), _life_tricks)
 
+func _flush_match_kda() -> void:
+	var me: Dictionary = combatants.get(local_id, {})
+	if profile_path == "" or mode == "freeplay" or me.is_empty():
+		return
+	var d_now := int(me.get("deaths", 0))
+	var a_now := int(me.get("assists", 0))
+	var d_delta := maxi(0, d_now - _match_saved_deaths)
+	var a_delta := maxi(0, a_now - _match_saved_assists)
+	if d_delta > 0:
+		profile["deaths"] = int(profile.get("deaths", 0)) + d_delta
+	if a_delta > 0:
+		profile["assists"] = int(profile.get("assists", 0)) + a_delta
+	_match_saved_deaths = maxi(_match_saved_deaths, d_now)
+	_match_saved_assists = maxi(_match_saved_assists, a_now)
+
 func _profile_match(winner: String) -> void:
 	var me: Dictionary = combatants.get(local_id, {})
 	if profile_path == "" or mode == "freeplay" or me.is_empty():
 		return
 	profile["matches"][mode] = int(profile["matches"].get(mode, 0)) + 1
+	_flush_match_kda()
 	var won: bool = winner == (me["team"] if mode == "snd" else me["name"])
 	if won:
 		profile["wins"][mode] = int(profile["wins"].get(mode, 0)) + 1
 	Progression.award_match_xp(profile, _match_stats.merged({"match_complete": 1, "match_win": int(won)}))
 	_match_stats = {}
 	save_profile()
+	var acct := get_node_or_null("/root/AccountManager")
+	if acct != null and acct.has_method("sync_now"):
+		acct.sync_now()
 
 ## Everyone against everyone: free for all and one in the chamber
 func is_ffa() -> bool:
@@ -508,6 +684,7 @@ func _make_combatant(id: String, cname: String, team: String, is_bot: bool, peer
 		"id": id, "name": cname, "team": team, "is_bot": is_bot, "peer": peer,
 		"skin": "", "finishes": {}, # the operator ("" = the side's own), and weapon id -> finish or pack skin where it is not Carbon
 		"attachments": {}, "perks": [], "melee": "knife", "skins": {}, # the class worn (docs/CONTRACT-wave2.md); replaced, never changed in place
+		"mythic": {}, # {trail, kill, banner}: ids of MythicCatalog, only those that are on
 		"alive": true, "hp": 100, "money": int(WeaponDB.ECONOMY["starting_money"]),
 		"kills": 0, "deaths": 0, "assists": 0,
 		"kill_streak": 0, "best_streak": 0, # kills in this life, and in the best life of the match
@@ -523,7 +700,7 @@ func _make_combatant(id: String, cname: String, team: String, is_bot: bool, peer
 		"streak_score": 0, "streaks": [], "ready_streak": "", "active_streak": "", "overdrive": 0.0,
 		"spawn_shield": 0.0, "respawn_timer": 0.0, "last_seq": 0,
 		# ideas round
-		"score": 0, "lives": 0, "scope_time": 0.0, "glint": 0.0, "breath": 1.0, "breath_state": "", "wet": 0.0, "nade": "", "nade_wind": 0.0,
+		"score": 0, "lives": 0, "scope_time": 0.0, "glint": 0.0, "breath": 1.0, "breath_state": "", "thermal": 0.0, "round_buys": [], "wet": 0.0, "nade": "", "nade_wind": 0.0, "pickup_progress": 0.0,
 		"node": null,
 	}
 	return c
@@ -532,11 +709,13 @@ func _new_priv() -> Dictionary:
 	return {"fire_cd": 0.0, "reload_timer": 0.0, "reload_dur": 0.0, "ads_held": 0.0, "contributors": {},
 		"brain": null, "queue": [] as Array[MoveInput], "last_input": null, "bought": false,
 		"hist": [], "avatar_shapes": PackedFloat32Array(), "avatar_tick": -1, "landed_age": 10.0,
-		"sprint_out": 0.0, "fire_queued": false, "nade_fly": 0.0, "nade_type": "", "ads_was": false, "ads_block": false, "last_item": "",
+		"sprint_out": 0.0, "fire_queued": false, "nade_fly": 0.0, "nade_type": "", "fire_was": false, "fire_block": false, "ads_block": false, "last_item": "",
 		"charge": 0, # ticks the trigger of a charged weapon has been held
+		"bomb_drop_cd": 0.0, "round_buys": [],
+		"pickup_t": 0.0, "pickup_id": -1, "pickup_cd": 0.0,
 		"operators": {}, # side -> who the player is there
 		"loadout_class": {}, "class_due": false, "specs": {}, # the class chosen, whether it still has to be put on, and spec_of()'s sums
-		"level": 0, "lobby_ready": false,
+		"level": 0,
 		"away": {"primary": 0, "secondary": 0, "melee": 0}} # ticks until a weapon that was put away may fire
 
 ## Adds a human (host only). Takes a bot's seat when the side is full. Returns the player's entry.
@@ -584,7 +763,8 @@ func set_look(id: String, look: Dictionary) -> void:
 		return
 	for side: String in UI.OPERATORS:
 		var known: Array = UI.OPERATORS[side]
-		_priv[id]["operators"][side] = look[side] if look.get(side) in known else known[0]
+		var mapped := UIPrefs.normalize_operator(side, str(look.get(side, "")))
+		_priv[id]["operators"][side] = mapped if mapped != "" else known[0]
 	var asked: Variant = look.get("finishes")
 	var worn := {}
 	var skins := {}
@@ -597,6 +777,7 @@ func set_look(id: String, look: Dictionary) -> void:
 				skins[w] = asked[w]
 	combatants[id]["finishes"] = worn
 	combatants[id]["skins"] = skins
+	combatants[id]["mythic"] = MythicCatalog.known(look.get("mythic"))
 	_priv[id]["level"] = clampi(int(look["level"]), 0, Progression.MAX_LEVEL) if look.get("level") is int else 0
 	if look.get("class") is Dictionary and not look["class"].is_empty():
 		var cls := LoadoutDB.sanitize_class(look["class"], {}, false) # (what is unlocked is their own machine's to say)
@@ -667,11 +848,7 @@ func _add_bot(team: String, index: int) -> Dictionary:
 	var used: Array[String] = []
 	for c: Dictionary in combatants.values():
 		used.append(c["name"])
-	var bname := BOT_NAMES[(index + (8 if team == "defense" else 0)) % BOT_NAMES.size()]
-	var tries := 0
-	while used.has(bname) and tries < BOT_NAMES.size():
-		tries += 1
-		bname = BOT_NAMES[(index + tries + (8 if team == "defense" else 0)) % BOT_NAMES.size()]
+	var bname := MatchManager.random_bot_name(used)
 	var c := _make_combatant(id, bname, team, true, 0)
 	if mode == "oitc":
 		c["lives"] = int(config["oitc_lives"])
@@ -735,7 +912,7 @@ func _start_free_for_all() -> void:
 	if mode == "oitc":
 		_emit("announcement", ["ONE IN THE CHAMBER", "One bullet. A kill gives another. %d lives" % int(config["oitc_lives"]), ""])
 	elif prep > 0.0:
-		_emit("announcement", ["FREE FOR ALL", "Pick your sniper & sidearm — live in %ds" % roundi(prep), ""])
+		_emit("announcement", ["FREE FOR ALL", "Pick your loadout — live in %ds" % roundi(prep), ""])
 	else:
 		_emit("announcement", ["FREE FOR ALL", "Everyone is an enemy. First to %d kills wins" % int(config["ffa_kills"]), ""])
 
@@ -818,7 +995,7 @@ func _new_round_world() -> void:
 func _clear_intel() -> void:
 	for side: String in intel.keys():
 		intel[side]["kite"] = 0.0
-		intel[side]["eyrie"] = 0.0
+		intel[side]["emp"] = 0.0
 
 func _start_next_round() -> void:
 	_new_round_world()
@@ -826,9 +1003,12 @@ func _start_next_round() -> void:
 	stop_playback()
 	round_number += 1
 	grenades.clear()
+	dropped_weapons.clear()
+	_round_last_kill = {}
 	last_round_winner = ""
 	last_round_reason = ""
 	attack_target_site = "A" if randf() < 0.5 else "B"
+	team_orders.clear()
 	_clear_intel()
 
 	# Half-time: after rounds_to_win - 1 rounds the sides swap and the economy starts again
@@ -836,6 +1016,7 @@ func _start_next_round() -> void:
 	var halftime_after := maxi(1, rtw - 1)
 	if not _halftime_swapped and round_number == halftime_after + 1 and rtw >= 3:
 		_halftime_swapped = true
+		_last_bomb_carrier = ""
 		var tmp := score_attack
 		score_attack = score_defense
 		score_defense = tmp
@@ -863,10 +1044,10 @@ func _start_next_round() -> void:
 	# Bots share the round's plan: who takes which way, who holds where
 	BotBrain.plan_round(self, attackers, defenders)
 
-	# The bomb goes to a random attacker, a human first
+	# The bomb goes to a random attacker (humans and bots), avoiding the previous round's carrier when possible
 	var pool: Array[String] = []
-	for id in attackers:
-		if not combatants[id]["is_bot"]:
+	for id: String in attackers:
+		if attackers.size() <= 1 or id != _last_bomb_carrier:
 			pool.append(id)
 	if pool.is_empty():
 		pool = attackers
@@ -874,6 +1055,7 @@ func _start_next_round() -> void:
 		"fuse": float(config["bomb_fuse"]), "fuse_total": float(config["bomb_fuse"]), "defuse_progress": 0.0, "defuser_id": ""}
 	if not pool.is_empty():
 		var carrier: String = pool[randi() % pool.size()]
+		_last_bomb_carrier = carrier
 		combatants[carrier]["has_bomb"] = true
 		bomb["status"] = "carried"
 		bomb["carrier_id"] = carrier
@@ -918,11 +1100,21 @@ func _prepare_for_round(c: Dictionary, spawn_index: int) -> void:
 	c["glint"] = 0.0
 	c["breath"] = 1.0
 	c["breath_state"] = ""
+	c["thermal"] = 0.0
+	c["round_buys"] = []
+	pv["bomb_drop_cd"] = 0.0
+	pv["round_buys"] = []
+	c["pickup_progress"] = 0.0
+	pv["pickup_t"] = 0.0
+	pv["pickup_id"] = -1
+	pv["pickup_cd"] = 0.0
 	pv["sprint_out"] = 0.0
 	c["nade"] = ""
 	c["nade_wind"] = 0.0
 	pv["nade_fly"] = 0.0
 	pv["fire_queued"] = false
+	pv["fire_was"] = false
+	pv["fire_block"] = false
 	pv["fire_cd"] = 0.0
 	pv["away"] = {"primary": 0, "secondary": 0, "melee": 0}
 	pv["last_item"] = ""
@@ -947,7 +1139,7 @@ func _spawn(c: Dictionary, index: int) -> void:
 		sp = _pick_ffa_spawn(id)
 		c["yaw"] = atan2(sp.x, sp.z) # face the middle of the map
 	elif mode == "freeplay" and config["freeplay_respawn"] == "here" and int(c["deaths"]) > 0:
-		sp = c["pos"]
+		sp = _priv[id]["last_safe_pos"] if map.in_kill_zone(c["pos"]) else c["pos"]
 		sp.y = maxf(map.floor_below(sp + Vector3(0, 0.3, 0)), map.bmin.y)
 	else:
 		var list := map.defense_spawns if c["team"] == "defense" else map.attack_spawns
@@ -956,6 +1148,7 @@ func _spawn(c: Dictionary, index: int) -> void:
 	c["pitch"] = 0.0
 	var b: MoveBody = _bodies[id]
 	b.reset(sp)
+	_priv[id]["last_safe_pos"] = sp
 	_prev_pos[id] = sp
 	_sync_public(c, b)
 	_emit_to(id, "spawn_facing", [c["yaw"]])
@@ -1080,7 +1273,8 @@ func step(dt: float) -> void:
 		var brain: BotBrain = pv["brain"]
 		if brain != null and phase == "buy" and not pv["bought"] and not is_ffa():
 			pv["bought"] = true
-			for item: String in brain.choose_purchases(c):
+			var eco_ord: String = str(team_eco_orders.get(c["team"], {}).get("order", ""))
+			for item: String in brain.choose_purchases(c, eco_ord):
 				_buy(c, item)
 
 		_prev_pos[id] = c["pos"]
@@ -1138,10 +1332,17 @@ func step(dt: float) -> void:
 	if not birds.is_empty():
 		_step_birds(dt)
 	_step_grenades(dt)
+	if mode != "snd" and not dropped_weapons.is_empty():
+		var keep: Array[Dictionary] = []
+		for d: Dictionary in dropped_weapons:
+			d["ttl"] = float(d["ttl"]) - dt
+			if float(d["ttl"]) > 0.0:
+				keep.append(d)
+		dropped_weapons = keep
 	_age_fires(dt)
 	for side: String in intel.keys():
 		intel[side]["kite"] = maxf(0.0, intel[side]["kite"] - dt)
-		intel[side]["eyrie"] = maxf(0.0, intel[side]["eyrie"] - dt)
+		intel[side]["emp"] = maxf(0.0, intel[side]["emp"] - dt)
 	if mode == "snd" and (phase == "live" or phase == "bomb_planted"):
 		_check_win_conditions()
 
@@ -1229,7 +1430,7 @@ func _carries(c: Dictionary, item: String) -> bool:
 		return int(c[NADE_KEYS[item]]) > 0
 	return item == "melee" or (GUN_SLOTS.has(item) and c[item + "_weapon"] != "")
 
-## Down to what everybody starts with: the free revolver (in free for all the chosen sniper, Kairos by default, and chosen sidearm), no kit, no throwables.
+## Down to what everybody starts with: the free revolver (in free for all the chosen guns, by default the Kairos and the revolver), no kit, no throwables.
 func _strip(c: Dictionary) -> void:
 	if mode == "ffa":
 		var chosen: String = str(_priv.get(c["id"], {}).get("ffa_weapon", WeaponDB.FFA_WEAPON))
@@ -1277,6 +1478,18 @@ func _give_gun(c: Dictionary, weapon_id: String, in_hand: bool) -> void:
 	else:
 		c["stowed"] = full
 
+## The other blade in the sheath. In a hand that has the old one out it changes at once; `in_hand` takes it out as well.
+func _give_blade(c: Dictionary, weapon_id: String, in_hand: bool) -> void:
+	var pv: Dictionary = _priv[c["id"]]
+	c["melee"] = weapon_id
+	if not pv["loadout_class"].is_empty():
+		pv["loadout_class"]["melee"] = weapon_id # (the class is put on again for the second half)
+	if c["active_slot"] == "melee":
+		_hands_off(c, pv) # a heavy cut on its way was the other one's
+	elif in_hand:
+		pv["last_item"] = c["active_slot"]
+		_take_out(c, pv, "melee")
+
 ## One weapon away, another out. Each keeps its own rounds and its own bolt: the sidearm does not wait for the rifle's,
 ## and a rifle put away after a shot is no sooner ready than one kept in the hand.
 func _take_out(c: Dictionary, pv: Dictionary, slot: String) -> void:
@@ -1323,9 +1536,11 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 			want_item = SLOTS.filter(func(s: String) -> bool: return s != held and _carries(c, s))[0]
 	if not frozen and NADE_KEYS.has(want_item) and want_item != held and pv["nade_fly"] <= 0.0 and _carries(c, want_item):
 		c["nade"] = want_item
+		c["nade_wind"] = 0.0
 		_hands_off(c, pv)
 	elif SLOTS.has(want_item) and _carries(c, want_item):
 		c["nade"] = "" # a weapon key puts the throwable away
+		c["nade_wind"] = 0.0
 		if want_item != c["active_slot"]:
 			_take_out(c, pv, want_item)
 		if want_item != held:
@@ -1341,29 +1556,32 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 	var scoped := WeaponDB.is_scoped(wid)
 	# The bolt kicks you out of the scope; keep holding and it comes back once chambered. Iron sights stay up, and so
 	# does the scope of a semi-auto: no bolt to work.
-	c["ads"] = inp.ads and is_gun and c["nade"] == "" and not pv["ads_block"] and not c["reloading"] \
+	c["ads"] = inp.ads and is_gun and c["nade"] == "" and pv["nade_fly"] <= 0.0 and not pv["ads_block"] and not c["reloading"] \
 		and (not scoped or pv["fire_cd"] <= 0.0 or spec.get("semi_auto", false))
 	var ads_time: float = spec["ads_time"]
 	c["ads_progress"] = minf(1.0, c["ads_progress"] + dt / ads_time) if c["ads"] else maxf(0.0, c["ads_progress"] - dt / (ads_time * 0.5))
 	pv["ads_held"] = pv["ads_held"] + dt if c["ads"] else 0.0
-	_step_scope(c, inp, scoped and c["ads_progress"] >= WeaponDB.SCOPE_IN, dt)
+	_step_scope(c, inp, scoped and c["ads_progress"] >= WeaponDB.SCOPE_IN, dt, b, wid)
 
+	if c["reloading"] and (c["nade"] != "" or pv["nade_fly"] > 0.0):
+		_hands_off(c, pv)
 	if c["reloading"]:
 		pv["reload_timer"] -= dt
 		if pv["reload_timer"] <= 0.0:
 			_reload_step_done(c, pv, spec)
 		else:
 			c["reload_progress"] = clampf(1.0 - pv["reload_timer"] / maxf(0.01, pv["reload_dur"]), 0.0, 1.0)
-	elif is_gun and c["ammo"] < int(spec["mag_size"]) and c["reserve"] > 0 and (inp.reload or (c["ammo"] == 0 and pv["fire_cd"] <= 0.0)):
+	elif is_gun and c["nade"] == "" and pv["nade_fly"] <= 0.0 and c["ammo"] < int(spec["mag_size"]) and c["reserve"] > 0 and (inp.reload or (c["ammo"] == 0 and pv["fire_cd"] <= 0.0)):
 		_start_reload(c, pv, spec)
 
 	var lock := _bomb_interact(id, c, b, inp, dt)
 
 	if authority and inp.use_streak != "" and live:
 		_use_streak(c, inp.use_streak)
-	# Stoop: a full meter and more speed while it lasts
+	# Stoop: a full meter and more speed while it lasts; enemy EMP disables jetpack boost
+	var jammed := is_emp_jammed(c)
 	c["overdrive"] = maxf(0.0, c["overdrive"] - dt)
-	if c["overdrive"] > 0.0:
+	if c["overdrive"] > 0.0 and not jammed:
 		b.boost = 100.0
 	var mult: float = spec["move_speed_mult"] * (WeaponDB.OVERDRIVE_SPEED_MULT if c["overdrive"] > 0.0 else 1.0)
 	# Sitting in the scope costs a little more speed
@@ -1380,9 +1598,13 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 	var was_down := b.on_ground()
 	if b.state == MoveBody.GROUNDED and (c["ads"] or c["crouching"]):
 		mult *= float(LoadoutDB.perk(c["perks"], "ads_move_mult"))
+	if jammed:
+		b.boost = 0.0
 	var fuel := b.boost
 	MoveSim.step(b, inp, map, mult, frozen or lock)
-	if b.boost > fuel: # (Overclock)
+	if jammed:
+		b.boost = 0.0
+	elif b.boost > fuel: # (Overclock)
 		b.boost = minf(100.0, b.boost + (b.boost - fuel) * (float(LoadoutDB.perk(c["perks"], "boost_regen_mult")) - 1.0))
 	if authority and not map.perches.is_empty() and (c["sprinting"] or (not was_down and b.on_ground() and b.land_impact > 3.0)):
 		_startle_birds(c["pos"], id)
@@ -1394,18 +1616,42 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 		elif not was_down:
 			player_landed.emit(id, b.land_impact)
 	_sync_public(c, b)
+	if authority and not map.kill_zones.is_empty():
+		var feet := b.pos()
+		if map.in_kill_zone(feet):
+			_apply_damage("", id, int(c["hp"]), "fall", {}, feet, "body")
+			return
+		# Ground contact may be just the outside of the capsule catching a lip.
+		if b.on_ground() and absf(map.floor_below(feet) - feet.y) < 0.01:
+			pv["last_safe_pos"] = feet
 	c["sprinting"] = inp.sprint and inp.forward > 0.1 and b.state == MoveBody.GROUNDED and not c["crouching"] and not inp.ads
 	# Out of a sprint a gun has to come back to the hip before it can fire; melee strikes immediately while running
 	pv["sprint_out"] = maxf(float(spec["sprint_out"]), pv["sprint_out"] - dt) if (c["sprinting"] and is_gun) else maxf(0.0, pv["sprint_out"] - dt)
 	c["weapon"] = best_gun(c)
 	c["ready_streak"] = c["streaks"][0] if not c["streaks"].is_empty() else ""
 	var side_intel: Dictionary = intel.get(c["team"], {})
-	c["active_streak"] = "stoop" if c["overdrive"] > 0.0 else ("eyrie" if side_intel.get("eyrie", 0.0) > 0.0 else ("kite" if side_intel.get("kite", 0.0) > 0.0 else ""))
+	c["active_streak"] = "stoop" if c["overdrive"] > 0.0 else ("emp" if side_intel.get("emp", 0.0) > 0.0 else ("kite" if side_intel.get("kite", 0.0) > 0.0 else ""))
 
+	pv["bomb_drop_cd"] = maxf(0.0, float(pv.get("bomb_drop_cd", 0.0)) - dt)
 	if authority:
-		if c["has_bomb"] and bomb["status"] == "carried" and bomb["carrier_id"] == id:
+		if mode == "snd" and phase in ["buy", "live"] and c["alive"] and inp.drop_bomb and c["has_bomb"] and bomb["status"] == "carried" and bomb["carrier_id"] == id:
+			c["has_bomb"] = false
+			c["planting"] = 0.0
+			pv["bomb_drop_cd"] = 1.5
+			var fwd := Vector3(-sin(c["yaw"]), 0.0, -cos(c["yaw"]))
+			var drop_dist := 1.5
+			if map != null and map.raycast(c["pos"] + Vector3(0, 0.9, 0), fwd, 1.85):
+				drop_dist = maxf(0.0, map.hit_dist - 0.35)
+			var drop_pos: Vector3 = c["pos"] + fwd * drop_dist
+			if map != null:
+				var fl := map.floor_below(drop_pos + Vector3(0, 0.9, 0))
+				if fl > -999.0 and absf(fl - c["pos"].y) <= 4.0:
+					drop_pos.y = fl
+			_drop_bomb_at(drop_pos)
+			_roster_dirty = true
+		elif c["has_bomb"] and bomb["status"] == "carried" and bomb["carrier_id"] == id:
 			bomb["pos"] = c["pos"] + Vector3(0, 0.8, 0)
-		elif c["team"] == "attack" and bomb["status"] == "dropped":
+		elif c["team"] == "attack" and bomb["status"] == "dropped" and float(pv.get("bomb_drop_cd", 0.0)) <= 0.0:
 			var d: Vector3 = bomb["pos"] - c["pos"]
 			if Vector2(d.x, d.z).length() < 1.35 and absf(d.y) < 1.5:
 				c["has_bomb"] = true
@@ -1413,10 +1659,17 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 				bomb["carrier_id"] = id
 				_emit("bomb_state_changed", ["carried", bomb["pos"], "", 0.0])
 
+	if not lock and float(c["planting"]) <= 0.0 and float(c["defusing"]) <= 0.0 and not frozen and live:
+		_pickup_interact(id, c, pv, inp, dt)
+	else:
+		pv["pickup_t"] = 0.0
+		pv["pickup_id"] = -1
+		c["pickup_progress"] = 0.0
+
 	_step_throw(id, c, b, pv, inp, dt, frozen or lock)
 
-	# Rounds going in one by one stop for a shot, as soon as there is one to fire
-	if c["reload_stage"] != "" and inp.fire_pressed and c["ammo"] > 0 and pv["fire_cd"] <= WeaponDB.FIRE_GRACE_SEC and not frozen and not lock:
+	# Rounds going in one by one stop for a shot, as soon as there is one to fire (the click that throws is not one)
+	if c["reload_stage"] != "" and inp.fire_pressed and not pv["fire_block"] and c["ammo"] > 0 and pv["fire_cd"] <= WeaponDB.FIRE_GRACE_SEC and not frozen and not lock:
 		_hands_off(c, pv)
 
 	# A trigger pulled while the weapon is still coming out of the sprint fires the moment it is up. A charged weapon's
@@ -1427,10 +1680,12 @@ func _step_player(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: M
 	if spec.has("heavy") and c["nade"] == "" and pv["nade_fly"] <= 0.0 and not frozen and not lock \
 			and _step_heavy(id, c, b, pv, wid, spec, inp, held_for):
 		pv["fire_queued"] = false
+	elif pv["fire_block"] or c["nade"] != "" or pv["nade_fly"] > 0.0:
+		pv["fire_queued"] = false # a hand busy with a throwable: the click belongs to that, in a sprint too
 	elif pv["sprint_out"] > 0.0:
 		pv["fire_queued"] = pv["fire_queued"] or inp.fire_pressed
-	elif c["nade"] != "" or pv["nade_fly"] > 0.0 or frozen or lock or c["reloading"] or (coils and (inp.reload or _nobody_plays())):
-		pv["fire_queued"] = false # (a hand busy with a throwable: the click belongs to that)
+	elif frozen or lock or c["reloading"] or (coils and (inp.reload or _nobody_plays())):
+		pv["fire_queued"] = false
 	elif held_for > 0 or inp.fire_pressed or pv["fire_queued"]:
 		if pv["fire_cd"] > WeaponDB.FIRE_GRACE_SEC:
 			pv["fire_queued"] = coils and inp.fire # its trigger may be down before it is ready
@@ -1463,8 +1718,8 @@ func _step_heavy(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, wid: St
 		return false
 	return true
 
-## Scope: the glint that grows, the breath that runs out, the sway of a scope held too long.
-func _step_scope(c: Dictionary, inp: MoveInput, full: bool, dt: float) -> void:
+## Scope: the glint that grows, the breath that runs out, the sway of a scope held too long, and M95 .50 thermal charge.
+func _step_scope(c: Dictionary, inp: MoveInput, full: bool, dt: float, b: MoveBody = null, wid: String = "") -> void:
 	var sc: Dictionary = WeaponDB.SCOPE
 	c["scope_time"] = float(c["scope_time"]) + dt if full else 0.0
 	var state: String = c["breath_state"]
@@ -1479,6 +1734,16 @@ func _step_scope(c: Dictionary, inp: MoveInput, full: bool, dt: float) -> void:
 			state = ""
 	c["breath_state"] = state
 	c["glint"] = clampf((float(c["scope_time"]) - float(sc["glint_from"])) / (float(sc["glint_full"]) - float(sc["glint_from"])), 0.0, 1.0)
+	var th_cfg: Dictionary = WeaponDB.THERMAL
+	var has_thermal := bool(WeaponDB.WEAPONS.get(wid, {}).get("thermal_scope", false))
+	var hspd := sqrt(b.vx * b.vx + b.vz * b.vz) if b != null else 0.0
+	var grounded := b.on_ground() if b != null else true
+	if full and has_thermal and grounded and hspd <= float(th_cfg["still_speed_max"]):
+		c["thermal"] = minf(1.0, float(c.get("thermal", 0.0)) + dt / float(th_cfg["charge_sec"]))
+	elif full and has_thermal:
+		c["thermal"] = maxf(0.0, float(c.get("thermal", 0.0)) - dt / float(th_cfg["drain_move_sec"]))
+	else:
+		c["thermal"] = maxf(0.0, float(c.get("thermal", 0.0)) - dt / float(th_cfg["drain_unscope_sec"]))
 
 ## How far the reticle is off the still aim right now (yaw, pitch in radians): nothing in the first moments of a
 ## scope or on a held breath, a slow figure-eight in a long-held scope, a heavy one while out of breath.
@@ -1607,6 +1872,111 @@ func _bomb_interact(id: String, c: Dictionary, b: MoveBody, inp: MoveInput, dt: 
 		c["defusing"] = 0.0
 	return false
 
+func _drop_weapon_from(c: Dictionary, drop_pos: Vector3, slot: String = "") -> void:
+	if mode == "oitc":
+		return
+	if slot == "":
+		if c["primary_weapon"] != "":
+			slot = "primary"
+		elif c["secondary_weapon"] != "" and c["secondary_weapon"] != WeaponDB.STARTER_WEAPON:
+			slot = "secondary"
+		else:
+			return
+	var wid: String = str(c[slot + "_weapon"])
+	if wid == "" or not WeaponDB.WEAPONS.has(wid):
+		return
+	var mag := rounds(c, slot)
+	var pos := drop_pos
+	if map != null:
+		var fl := map.floor_below(pos + Vector3(0, 0.9, 0))
+		if fl > -999.0 and absf(fl - pos.y) <= 4.0:
+			pos.y = fl
+	dropped_weapons.append({"id": _seq, "weapon_id": wid, "slot": slot, "pos": pos, "yaw": float(c.get("yaw", 0.0)),
+		"ammo": int(mag[0]), "reserve": int(mag[1]), "finish": str(c.get("finishes", {}).get(wid, "carbon")),
+		"owner_team": str(c.get("team", "")), "ttl": PICKUP_FFA_TTL})
+	_seq += 1
+	while dropped_weapons.size() > PICKUP_MAX_DROPS:
+		dropped_weapons.pop_front()
+
+func nearest_pickup(id: String) -> Dictionary:
+	if mode == "oitc" or phase in ["lobby", "round_end", "match_end"] or dropped_weapons.is_empty():
+		return {}
+	var c: Dictionary = combatants.get(id, {})
+	if c.is_empty() or not c["alive"]:
+		return {}
+	var pos: Vector3 = c["pos"]
+	var fwd := Vector3(-sin(float(c["yaw"])), 0.0, -cos(float(c["yaw"])))
+	var best: Dictionary = {}
+	var best_score := INF
+	for d: Dictionary in dropped_weapons:
+		var dp: Vector3 = d["pos"]
+		var dy := absf(dp.y - pos.y)
+		var dist := Vector2(dp.x - pos.x, dp.z - pos.z).length()
+		if dist > PICKUP_RANGE_M or dy >= 1.6:
+			continue
+		var slot: String = str(d["slot"])
+		var wid: String = str(d["weapon_id"])
+		if str(c[slot + "_weapon"]) == wid:
+			var cur := rounds(c, slot)
+			if int(cur[0]) + int(cur[1]) >= int(d["ammo"]) + int(d["reserve"]):
+				continue
+		var to_d := Vector3(dp.x - pos.x, 0.0, dp.z - pos.z)
+		var align := fwd.dot(to_d.normalized()) if dist > 0.05 else 1.0
+		var score := dist - align * 0.45
+		if score < best_score:
+			best_score = score
+			best = d
+	return best
+
+func _pickup_interact(id: String, c: Dictionary, pv: Dictionary, inp: MoveInput, dt: float) -> void:
+	pv["pickup_cd"] = maxf(0.0, float(pv.get("pickup_cd", 0.0)) - dt)
+	var drop := nearest_pickup(id)
+	if inp.interact and not drop.is_empty() and float(pv["pickup_cd"]) <= 0.0:
+		if int(pv.get("pickup_id", -1)) != int(drop["id"]):
+			pv["pickup_id"] = int(drop["id"])
+			pv["pickup_t"] = 0.0
+		pv["pickup_t"] = float(pv["pickup_t"]) + dt
+		c["pickup_progress"] = clampf(float(pv["pickup_t"]) / PICKUP_TIME_SEC, 0.0, 1.0)
+		if float(pv["pickup_t"]) >= PICKUP_TIME_SEC:
+			pv["pickup_t"] = 0.0
+			pv["pickup_id"] = -1
+			c["pickup_progress"] = 0.0
+			pv["pickup_cd"] = 0.5
+			if authority:
+				_complete_pickup(id, c, pv, drop)
+	else:
+		pv["pickup_t"] = 0.0
+		pv["pickup_id"] = -1
+		c["pickup_progress"] = 0.0
+
+func _complete_pickup(id: String, c: Dictionary, pv: Dictionary, drop: Dictionary) -> void:
+	var idx := dropped_weapons.find_custom(func(d: Dictionary) -> bool: return int(d["id"]) == int(drop["id"]))
+	if idx < 0:
+		return
+	var taken: Dictionary = dropped_weapons[idx]
+	dropped_weapons.remove_at(idx)
+	var slot: String = str(taken["slot"])
+	var wid: String = str(taken["weapon_id"])
+	var old_wid: String = str(c[slot + "_weapon"])
+	if old_wid != "" and (slot == "primary" or old_wid != WeaponDB.STARTER_WEAPON):
+		_drop_weapon_from(c, taken["pos"], slot)
+	c[slot + "_weapon"] = wid
+	c["finishes"][wid] = str(taken.get("finish", "carbon"))
+	if c["gun_slot"] != slot:
+		c["stowed"] = [c["ammo"], c["reserve"]]
+		c["gun_slot"] = slot
+	c["active_slot"] = slot
+	c["ammo"] = int(taken["ammo"])
+	c["reserve"] = int(taken["reserve"])
+	c["nade"] = ""
+	c["nade_wind"] = 0.0
+	_hands_off(c, pv)
+	c["weapon"] = best_gun(c)
+	pv["specs"].erase(wid)
+	pv["sprint_out"] = maxf(float(pv["sprint_out"]), float(spec_of(id, wid)["draw_block"]))
+	_roster_dirty = true
+	_emit("weapon_picked_up", [id, wid])
+
 func _plant(id: String, c: Dictionary, site: Dictionary) -> void:
 	_priv[id]["planted_held"] = true
 	c["has_bomb"] = false
@@ -1624,6 +1994,13 @@ func _plant(id: String, c: Dictionary, site: Dictionary) -> void:
 	state_changed.emit()
 
 func _drop_bomb_at(pos: Vector3) -> void:
+	# Also covers a disconnect, midair death or deliberate toss over the chasm.
+	if map != null and not map.kill_zones.is_empty():
+		var ground := map.floor_below(pos + Vector3.UP * 0.05)
+		if not is_finite(ground) or map.in_kill_zone(Vector3(pos.x, ground, pos.z)) or map.in_kill_zone(pos):
+			pos = _priv[bomb["carrier_id"]]["last_safe_pos"]
+		else:
+			pos.y = ground
 	bomb["status"] = "dropped"
 	bomb["carrier_id"] = ""
 	bomb["pos"] = pos + Vector3(0, 0.15, 0)
@@ -1655,6 +2032,7 @@ func _update_phase(dt: float) -> void:
 	if phase == "buy":
 		if phase_timer <= 0.0:
 			phase = "live"
+			team_eco_orders.clear()
 			if mode == "ffa":
 				phase_timer = 0.0
 				_live_t = 0.0
@@ -1744,6 +2122,12 @@ func _begin_outro(winner: String, winner_name: String, why: String, reason: Stri
 			if clutch == e["killer_id"]:
 				info["medals"] = e["medals"] + ["clutch"]
 			break
+	if info["killer_id"] == "" and why == "defuse" and not _round_last_kill.is_empty():
+		if float(tick - int(_round_last_kill["tick"])) * TICK <= REC_SEC - 6.5:
+			for k in KILL_KEYS:
+				info[k] = _round_last_kill[k]
+			if clutch == info["killer_id"]:
+				info["medals"] = _round_last_kill["medals"] + ["clutch"]
 	info["replay"] = info["killer_id"] != "" and bool(config.get("replay", true))
 	phase = "round_end"
 	phase_timer = 0.0
@@ -1951,27 +2335,29 @@ func _buy_free(c: Dictionary, item: String) -> Dictionary:
 		c["has_defuse_kit"] = true
 	elif item == "molly" or item == "flash" or item == "smoke":
 		c[{"molly": "mollies", "flash": "flashes", "smoke": "smokes"}[item]] = int(WeaponDB.GRENADE_CAPS[item])
+	elif item == "full_util":
+		c["has_defuse_kit"] = true
+		for g: String in ["molly", "flash", "smoke"]:
+			c[NADE_KEYS[g]] = int(WeaponDB.GRENADE_CAPS[g])
+		return {"ok": true, "msg": "Utility filled"}
 	elif item.begins_with("streak_") and not WeaponDB.get_streak(item.trim_prefix("streak_")).is_empty():
 		if not c["streaks"].has(item.trim_prefix("streak_")):
 			c["streaks"].append(item.trim_prefix("streak_"))
-	elif GUN_SLOTS.has(WeaponDB.WEAPONS.get(item, {}).get("slot", "")):
+	elif WeaponDB.WEAPONS.has(item):
 		give_weapon(c["id"], item)
 	else:
 		return {"ok": false, "msg": "Cannot buy that"}
 	return {"ok": true, "msg": "Taken"}
 
-## Free for All: pick or change your sniper or sidearm during prep countdown or any time during live play (alive or dead).
+## Free for All: pick or change either gun during prep countdown or any time during live play (alive or dead).
 func _buy_ffa(c: Dictionary, item: String) -> Dictionary:
 	if not (phase in ["buy", "live"]):
 		return {"ok": false, "msg": "Unavailable"}
 	var spec: Dictionary = WeaponDB.WEAPONS.get(item, {})
 	var slot: String = str(spec.get("slot", ""))
-	var cat: String = str(spec.get("category", ""))
-	var is_sniper := slot == "primary" and cat == "sniper"
-	var is_sidearm := slot == "secondary" and cat == "sidearm"
-	if not (is_sniper or is_sidearm):
-		return {"ok": false, "msg": "Snipers & sidearms only"}
-	_priv[c["id"]]["ffa_weapon" if is_sniper else "ffa_secondary"] = item
+	if not GUN_SLOTS.has(slot):
+		return {"ok": false, "msg": "Cannot buy that"}
+	_priv[c["id"]]["ffa_weapon" if slot == "primary" else "ffa_secondary"] = item
 	if c["alive"]:
 		_give_gun(c, item, true)
 	else:
@@ -1979,7 +2365,127 @@ func _buy_ffa(c: Dictionary, item: String) -> Dictionary:
 		c["weapon"] = best_gun(c)
 	return {"ok": true, "msg": "Equipped " + str(spec["name"])}
 
+func try_sell(id: String, item_id: String) -> Dictionary:
+	return try_buy(id, "sell:" + item_id)
+
+static func can_sell(c: Dictionary, item_id: String) -> bool:
+	return item_id in (c.get("round_buys", []) as Array)
+
+func _sync_round_buys(c: Dictionary) -> void:
+	var out: Array = []
+	for e: Dictionary in _priv[c["id"]]["round_buys"]:
+		out.append(str(e["item"]))
+	c["round_buys"] = out
+
+func _record_buy(c: Dictionary, item: String, cost: int, prev: String = "") -> void:
+	_priv[c["id"]]["round_buys"].append({"item": item, "cost": cost, "prev": prev})
+	_sync_round_buys(c)
+
+func _reapply_bot_buys(team: String, eco_order: String) -> void:
+	for id: String in combatants.keys():
+		var bot_c: Dictionary = combatants[id]
+		var pv: Dictionary = _priv[id]
+		if not bot_c["alive"] or bot_c["team"] != team or pv["brain"] == null:
+			continue
+		var buys: Array = pv["round_buys"]
+		while not buys.is_empty():
+			var last: Dictionary = buys[buys.size() - 1]
+			var r := _sell(bot_c, str(last["item"]))
+			if not r["ok"]:
+				buys.pop_back()
+				_sync_round_buys(bot_c)
+		pv["bought"] = true
+		for item: String in (pv["brain"] as BotBrain).choose_purchases(bot_c, eco_order):
+			_buy(bot_c, item)
+	_roster_dirty = true
+
+func _sell(c: Dictionary, item: String) -> Dictionary:
+	if mode != "snd":
+		return {"ok": false, "msg": "Nothing to sell here"}
+	if phase != "buy":
+		return {"ok": false, "msg": "Buy phase is over"}
+	if not c["alive"]:
+		return {"ok": false, "msg": "Dead players cannot sell"}
+	var pv: Dictionary = _priv[c["id"]]
+	var buys: Array = pv["round_buys"]
+	var found := -1
+	for i in range(buys.size() - 1, -1, -1):
+		if str(buys[i]["item"]) == item:
+			found = i
+			break
+	if found < 0:
+		return {"ok": false, "msg": "Cannot sell item from earlier round"}
+	var entry: Dictionary = buys[found]
+	if item == "defuse_kit":
+		if not c["has_defuse_kit"]:
+			return {"ok": false, "msg": "Not owned"}
+		c["has_defuse_kit"] = false
+	elif item == "molly" or item == "flash" or item == "smoke":
+		var key: String = NADE_KEYS[item]
+		if int(c[key]) <= 0:
+			return {"ok": false, "msg": "Not owned"}
+		c[key] = int(c[key]) - 1
+		if c["nade"] == item and int(c[key]) <= 0:
+			c["nade"] = ""
+	else:
+		var spec: Dictionary = WeaponDB.WEAPONS.get(item, {})
+		var slot: String = str(spec.get("slot", ""))
+		if not GUN_SLOTS.has(slot) or c[slot + "_weapon"] != item:
+			return {"ok": false, "msg": "Not owned"}
+		var prev: String = str(entry.get("prev", ""))
+		if slot == "primary":
+			if WeaponDB.WEAPONS.has(prev):
+				_give_gun(c, prev, c["active_slot"] == "primary")
+			else:
+				c["primary_weapon"] = ""
+				if c["active_slot"] == "primary" or c["gun_slot"] == "primary":
+					_hands_off(c, pv)
+					c["active_slot"] = "secondary"
+					c["gun_slot"] = "secondary"
+					var sec_full := _full_rounds(c, c["secondary_weapon"])
+					c["ammo"] = sec_full[0]
+					c["reserve"] = sec_full[1]
+					c["stowed"] = [0, 0]
+		else:
+			var restore_id: String = prev if WeaponDB.WEAPONS.has(prev) else WeaponDB.STARTER_WEAPON
+			_give_gun(c, restore_id, c["active_slot"] == "secondary")
+		c["weapon"] = best_gun(c)
+	buys.remove_at(found)
+	_sync_round_buys(c)
+	var paid: int = int(entry["cost"])
+	c["money"] = mini(int(WeaponDB.ECONOMY["max_money"]), int(c["money"]) + paid)
+	_roster_dirty = true
+	if not c["is_bot"]:
+		_emit_to(c["id"], "money_changed", [c["id"], paid, "Sold"])
+	return {"ok": true, "msg": "Sold (+$%d)" % paid}
+
+static func full_util_plan(c: Dictionary) -> Array[String]:
+	var plan: Array[String] = []
+	if c.is_empty():
+		return plan
+	if str(c.get("team", "")) == "defense" and not bool(c.get("has_defuse_kit", false)):
+		plan.append("defuse_kit")
+	var have := {}
+	for g: String in ["smoke", "flash", "molly"]:
+		have[g] = int(c.get(NADE_KEYS[g], 0))
+	for pass_i in 2:
+		for g: String in ["smoke", "flash", "molly"]:
+			var cap := int(WeaponDB.GRENADE_CAPS[g])
+			if have[g] < (1 if pass_i == 0 else cap) and have[g] < cap:
+				plan.append(g)
+				have[g] += 1
+	return plan
+
+static func full_util_cost(c: Dictionary) -> int:
+	var eco: Dictionary = WeaponDB.ECONOMY
+	var total := 0
+	for item: String in full_util_plan(c):
+		total += int(eco["defuse_kit_cost"] if item == "defuse_kit" else eco[item + "_cost"])
+	return total
+
 func _buy(c: Dictionary, item: String) -> Dictionary:
+	if item.begins_with("sell:"):
+		return _sell(c, item.trim_prefix("sell:"))
 	if mode == "freeplay":
 		return _buy_free(c, item)
 	if mode == "ffa":
@@ -1990,6 +2496,17 @@ func _buy(c: Dictionary, item: String) -> Dictionary:
 		return {"ok": false, "msg": "Buy phase is over"}
 	if not c["alive"]:
 		return {"ok": false, "msg": "Dead players cannot buy"}
+	if item == "full_util":
+		var plan := full_util_plan(c)
+		if plan.is_empty():
+			return {"ok": false, "msg": "Utility already full"}
+		var bought := 0
+		for sub: String in plan:
+			if _buy(c, sub)["ok"]:
+				bought += 1
+		if bought == 0:
+			return {"ok": false, "msg": "Not enough money"}
+		return {"ok": true, "msg": "Bought full utility"}
 	var eco: Dictionary = WeaponDB.ECONOMY
 	if item == "defuse_kit":
 		if c["team"] != "defense":
@@ -1998,8 +2515,10 @@ func _buy(c: Dictionary, item: String) -> Dictionary:
 			return {"ok": false, "msg": "Already owned"}
 		if c["money"] < int(eco["defuse_kit_cost"]):
 			return {"ok": false, "msg": "Need $%d more" % (int(eco["defuse_kit_cost"]) - int(c["money"]))}
-		c["money"] -= int(eco["defuse_kit_cost"])
+		var kit_cost := int(eco["defuse_kit_cost"])
+		c["money"] -= kit_cost
 		c["has_defuse_kit"] = true
+		_record_buy(c, item, kit_cost)
 		return {"ok": true, "msg": "Bought a defuse kit"}
 	if item == "molly" or item == "flash" or item == "smoke":
 		var key: String = {"molly": "mollies", "flash": "flashes", "smoke": "smokes"}[item]
@@ -2010,8 +2529,16 @@ func _buy(c: Dictionary, item: String) -> Dictionary:
 			return {"ok": false, "msg": "Need $%d more" % (cost - int(c["money"]))}
 		c["money"] -= cost
 		c[key] += 1
+		_record_buy(c, item, cost)
 		return {"ok": true, "msg": "Bought"}
 	var spec: Dictionary = WeaponDB.WEAPONS.get(item, {})
+	if _is_blade(item): # costs nothing, but has to be earned (what a guest has earned only their own machine knows)
+		if c["melee"] == item:
+			return {"ok": false, "msg": "Already owned"}
+		if c["id"] == local_id and not dedicated and not Progression.is_weapon_unlocked(profile, item):
+			return {"ok": false, "msg": "Locked"}
+		_give_blade(c, item, false)
+		return {"ok": true, "msg": "Equipped " + str(spec["name"])}
 	var slot: String = spec.get("slot", "")
 	if not GUN_SLOTS.has(slot):
 		return {"ok": false, "msg": "Cannot buy that"}
@@ -2019,9 +2546,12 @@ func _buy(c: Dictionary, item: String) -> Dictionary:
 		return {"ok": false, "msg": "Already owned"}
 	if c["money"] < int(spec["cost"]):
 		return {"ok": false, "msg": "Need $%d more" % (int(spec["cost"]) - int(c["money"]))}
-	c["money"] -= int(spec["cost"])
+	var prev_gun: String = str(c[slot + "_weapon"])
+	var gun_cost := int(spec["cost"])
+	c["money"] -= gun_cost
 	# A rifle comes into the hand. A sidearm only where there is no rifle, or where the old one was out.
 	_give_gun(c, item, slot == "primary" or c["primary_weapon"] == "" or c["active_slot"] == slot)
+	_record_buy(c, item, gun_cost, prev_gun)
 	return {"ok": true, "msg": "Bought " + str(spec["name"])}
 
 func _give_money(c: Dictionary, amount: int, reason: String) -> void:
@@ -2057,6 +2587,8 @@ func _use_streak(c: Dictionary, sid: String) -> void:
 		c["overdrive"] = dur
 	else:
 		intel[c["team"]][sid] = dur
+		if sid == "emp":
+			_emit("announcement", ["EMP DEPLOYED", "Enemy exo jetpacks disabled for %ds" % int(dur), ""])
 	_roster_dirty = true
 	_emit("streak_used", [c["id"], sid])
 
@@ -2412,12 +2944,14 @@ func _apply_damage(attacker_id: String, victim_id: String, amount: int, weapon: 
 	if victim["has_bomb"]:
 		victim["has_bomb"] = false
 		_drop_bomb_at(victim["pos"])
+	if weapon != "fall": # No floating pickups below the level.
+		_drop_weapon_from(victim, victim["pos"] + Vector3(sin(float(victim["yaw"])) * 0.35, 0.0, cos(float(victim["yaw"])) * 0.35))
 	victim["kill_streak"] = 0
 	victim["streak_score"] = 0
 	victim["overdrive"] = 0.0
 
 	var is_weapon := WeaponDB.WEAPONS.has(weapon)
-	var weapon_name: String = WeaponDB.WEAPONS[weapon]["name"] if is_weapon else {"molly": "Molly", "zone": "Ash"}.get(weapon, "Bomb")
+	var weapon_name: String = WeaponDB.WEAPONS[weapon]["name"] if is_weapon else {"molly": "Molly", "zone": "Ash", "fall": "Fall"}.get(weapon, "Bomb")
 	var real_kill := not attacker.is_empty() and attacker_id != victim_id
 	# Trick bonus: every trick in the shot adds its share, up to the cap. Cash in Search and Destroy, score elsewhere.
 	var bonus := 0
@@ -2474,12 +3008,15 @@ func _apply_damage(attacker_id: String, victim_id: String, amount: int, weapon: 
 		"rewind": float(style.get("rewind", 0.0)),
 	}
 	entry["medals"] = _kill_medals(attacker_id, entry, style, hp_before >= 100 and is_weapon and not _is_blade(weapon)) if real_kill else []
+	if real_kill:
+		_round_last_kill = entry
 	_roster_dirty = true
 	_emit("kill_logged", [entry])
 	for medal: String in entry["medals"]:
 		_emit("medal_earned", [medal, attacker_id])
-	if real_kill and MILESTONES.has(int(attacker["kill_streak"])):
-		_emit("milestone_reached", [int(attacker["kill_streak"]), attacker_id])
+	var life := mini(int(attacker["kill_streak"]), 31) if real_kill else 0 # (past thirty every kill is Unstoppable)
+	if MILESTONES.has(life):
+		_emit("milestone_reached", [life, attacker_id])
 	_note_clutch()
 
 	if mode == "ffa" and real_kill and not map.tide_zones.is_empty() and attacker["kills"] >= int(config["ffa_kills"]) - int(config["tide_kills_left"]):
@@ -2529,6 +3066,8 @@ func _on_kill_logged(entry: Dictionary) -> void:
 	kill_feed.push_front(entry)
 	if kill_feed.size() > 6:
 		kill_feed.pop_back()
+	if authority:
+		BotBrain.note_death(self, str(entry.get("victim_id", "")), str(entry.get("killer_id", "")), entry.get("killer_pos", Vector3.ZERO))
 	# (the moment the body fell here, a lost packet or two before this one perhaps)
 	var fell: Array = _died_at.get(entry["victim_id"], [])
 	_died_at[entry["victim_id"]] = [fell[0] if not fell.is_empty() and fell[1] == -1 else _rec_next(), entry["tick"]]
@@ -2550,20 +3089,24 @@ func _on_kill_logged(entry: Dictionary) -> void:
 # Grenades
 # ---------------------------------------------------------------------------------------------
 
-const THROW_RELEASE_SEC := 0.20 # from the right click to the throwable leaving the hand (the arm's swing)
+const THROW_RELEASE_SEC := 0.20 # from the left click to the throwable leaving the hand (the arm's swing)
+const THROW_WIND_SEC := 0.115   # pulling back while holding left click (Body.gd throw 0.10 -> 0.215)
+const THROW_RELEASE_MIN_SEC := 0.085 # forward snap after full wind (Body.gd throw 0.215 -> 0.30)
 const THROW_SPEED := {"flash": 19.5, "smoke": 16.0, "molly": 19.5} # m/s
 const THROW_LIFT := 3.4        # m/s upwards on top of where the thrower looks
 const THROW_FUSE_SEC := {"flash": 1.35, "smoke": 1.3, "molly": 2.0} # a molly breaks on the first floor before that
 const NADE_KEYS := {"molly": "mollies", "flash": "flashes", "smoke": "smokes"}
 
-## A throwable's key brings it into the hand; a right click throws it, once, in full; then the weapon is back.
-## The left click does nothing meanwhile. The same key or a weapon key puts it away unspent.
+## A throwable's key brings it into the hand; a left click throws it, once, in full; then the weapon is back.
+## The right click does nothing meanwhile. The same key or a weapon key puts it away unspent.
 ## Bots do not fiddle: their key is the whole throw.
 func _step_throw(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: MoveInput, dt: float, busy: bool) -> void:
-	var click: bool = inp.ads and not pv["ads_was"]
-	pv["ads_was"] = inp.ads
+	var click: bool = inp.fire_pressed or (inp.fire and not pv["fire_was"])
+	pv["fire_was"] = inp.fire
+	if not inp.fire and pv["nade_fly"] <= 0.0:
+		pv["fire_block"] = false # the click that threw does not turn into a shot: the button has to come up first
 	if not inp.ads and pv["nade_fly"] <= 0.0:
-		pv["ads_block"] = false # the click that threw does not turn into aiming: the button has to come up first
+		pv["ads_block"] = false
 	if pv["nade_fly"] > 0.0:
 		pv["nade_fly"] -= dt
 		if pv["nade_fly"] <= 1e-6:
@@ -2579,18 +3122,27 @@ func _step_throw(id: String, c: Dictionary, b: MoveBody, pv: Dictionary, inp: Mo
 			return
 		pv["last_item"] = c["nade"] if c["nade"] != "" else str(c["active_slot"])
 		c["nade"] = "" if c["nade"] == want else want
+		c["nade_wind"] = 0.0
 		_hands_off(c, pv)
 		return
-	if c["nade"] != "" and click:
-		pv["ads_block"] = true
-		_start_throw(id, c, pv, c["nade"])
+	if c["nade"] != "":
+		if float(c["nade_wind"]) > 0.0:
+			if inp.fire:
+				pv["fire_block"] = true
+				c["nade_wind"] = minf(1.0, float(c["nade_wind"]) + dt / THROW_WIND_SEC)
+			else:
+				_start_throw(id, c, pv, c["nade"], float(c["nade_wind"]))
+		elif click:
+			pv["fire_block"] = true
+			pv["ads_block"] = inp.ads # a right button held all along is no aim either
+			c["nade_wind"] = clampf(dt / THROW_WIND_SEC, 0.001, 1.0)
 
-func _start_throw(id: String, c: Dictionary, pv: Dictionary, type: String) -> void:
+func _start_throw(id: String, c: Dictionary, pv: Dictionary, type: String, wind: float = 0.0) -> void:
 	if c["nade"] != "":
 		pv["last_item"] = type
 	c["nade"] = ""
 	c["nade_wind"] = 0.0
-	pv["nade_fly"] = THROW_RELEASE_SEC
+	pv["nade_fly"] = maxf(THROW_RELEASE_MIN_SEC, THROW_RELEASE_SEC - THROW_WIND_SEC * clampf(wind, 0.0, 1.0))
 	pv["nade_type"] = type
 	if authority:
 		_emit("throw_started", [id, type], id if c["peer"] > 1 else "")
@@ -2604,18 +3156,61 @@ func _throw_grenade(id: String, c: Dictionary, b: MoveBody, type: String) -> voi
 	c[key] -= 1
 	if not authority:
 		return
-	var dir := MoveSim.forward_dir(c["yaw"], c["pitch"])
-	var origin: Vector3 = c["pos"] + Vector3(dir.x * 0.55, MoveSim.eye_height(b) - 0.1, dir.z * 0.55)
-	var speed: float = THROW_SPEED[type]
+	var launch := grenade_launch(c["pos"], b, c["yaw"], c["pitch"], type)
 	# Flash and smoke go off on a timer. A molly breaks on the first floor it meets (walls only bounce it),
 	# or in the air if it finds none in two seconds.
-	var g := {"id": _seq, "type": type, "owner": id, "team": c["team"], "pos": origin,
-		"vel": Vector3(dir.x * speed + b.vx * 0.35, dir.y * speed + THROW_LIFT, dir.z * speed + b.vz * 0.35),
+	var g := {"id": _seq, "type": type, "owner": id, "team": c["team"], "pos": launch["origin"], "vel": launch["vel"],
 		"resting": false, "remaining": THROW_FUSE_SEC[type], "active": false, "radius": 0.0}
 	_seq += 1
 	grenades.append(g)
 	_roster_dirty = true
-	_emit("grenade_thrown", [g["id"], type, id, origin])
+	_emit("grenade_thrown", [g["id"], type, id, g["pos"]])
+
+## Where a throwable leaves the hand of someone standing at `pos`, and how fast. The throw and its preview both ask
+## here, so the line on the screen cannot come apart from the flight.
+func grenade_launch(pos: Vector3, body: MoveBody, yaw: float, pitch: float, type: String) -> Dictionary:
+	var dir := MoveSim.forward_dir(yaw, pitch)
+	var speed: float = THROW_SPEED[type]
+	return {"origin": pos + Vector3(dir.x * 0.55, MoveSim.eye_height(body) - 0.1, dir.z * 0.55),
+		"vel": Vector3(dir.x * speed + body.vx * 0.35, dir.y * speed + THROW_LIFT, dir.z * speed + body.vz * 0.35)}
+
+## The whole flight of a throwable that would leave the hand now, stepped as _step_grenades() steps the real one: `points`
+## one a tick, `bounces` where it strikes something (`at`: on the way to that point), and how it ends. {} without a player,
+## a map or such a throwable.
+## A look or a place of the caller's own (between two ticks, say) goes before the player's.
+func predict_throw(id: String, type: String, yaw_override: float = NAN, pitch_override: float = NAN, pos_override: Vector3 = Vector3.INF) -> Dictionary:
+	var c: Dictionary = combatants.get(id, {})
+	var body: MoveBody = _bodies.get(id)
+	if c.is_empty() or body == null or map == null or not THROW_SPEED.has(type):
+		return {}
+	var launch := grenade_launch(pos_override if pos_override.is_finite() else c["pos"], body, \
+		c["yaw"] if is_nan(yaw_override) else yaw_override, \
+		clampf(c["pitch"] if is_nan(pitch_override) else pitch_override, -1.48, 1.48), type)
+	var sim := {"pos": launch["origin"], "vel": launch["vel"], "resting": false, "floor_hit": false}
+	var points := PackedVector3Array([sim["pos"]])
+	var bounces: Array[Dictionary] = []
+	var left: float = THROW_FUSE_SEC[type]
+	while left > 0.0 and not sim["resting"] and not (type == "molly" and sim["floor_hit"]):
+		var from: Vector3 = sim["pos"]
+		var way: Vector3 = (sim["vel"] - Vector3(0.0, MapData.BALL_GRAVITY * TICK, 0.0)) * TICK
+		left -= TICK
+		if map.step_ball(sim, TICK) > 0.0:
+			var hit := {"pos": sim["pos"], "normal": map.hit_normal(), "at": points.size()}
+			var dir := way.normalized()
+			if map.sweep_point(from.x, from.y, from.z, dir.x, dir.y, dir.z, way.length(), MapData.BALL_RADIUS):
+				hit["pos"] = from + dir * map.hit_dist # the wall itself: by the end of the tick it is on its way back
+			bounces.append(hit)
+		points.append(sim["pos"])
+	var end: Vector3 = sim["pos"]
+	var landed: bool = sim["resting"] or sim["floor_hit"]
+	if type == "molly": # (burns on the floor it broke over, as in _detonate_grenade())
+		var floor_y := map.floor_below(end + Vector3(0, 0.3, 0))
+		if floor_y != -INF and end.y - floor_y <= 3.0:
+			end.y = floor_y
+			landed = true
+	return {"points": points, "bounces": bounces, "end_pos": end, "airburst": not landed,
+		"end_normal": Vector3.UP if landed or bounces.is_empty() else bounces[-1]["normal"],
+		"radius": {"smoke": 4.8, "molly": 3.2, "flash": 0.55}[type]}
 
 func _step_grenades(dt: float) -> void:
 	for i in range(grenades.size() - 1, -1, -1):
@@ -2885,14 +3480,14 @@ func place(id: String, pos: Vector3) -> void:
 	_prev_pos[id] = pos
 	_priv[id]["hist"].clear()
 
-## Puts a full gun (or the knife) into a player's hand, free (host or offline only): screenshot tools and tests.
+## Puts a full gun (or a blade) into a player's hand, free (host or offline only): free play, screenshot tools and tests.
 func give_weapon(id: String, weapon_id: String) -> void:
 	if not authority or not combatants.has(id) or not WeaponDB.WEAPONS.has(weapon_id):
 		return
-	if not _is_blade(weapon_id):
+	if _is_blade(weapon_id):
+		_give_blade(combatants[id], weapon_id, true)
+	else:
 		_give_gun(combatants[id], weapon_id, true)
-	elif combatants[id]["active_slot"] != "melee":
-		_take_out(combatants[id], _priv[id], "melee")
 	_roster_dirty = true
 
 ## Where to draw a player this frame: between the last two ticks for a simulated one, a little in the past for
@@ -2914,15 +3509,51 @@ func live_view_pos(id: String) -> Vector3:
 	var p := prev.lerp(cur, tick_fraction())
 	return p + _view_offset if (id == local_id and not authority) else p
 
-## Whether the local player's side sees this enemy through walls (Eyrie) or on the map (Kite) right now.
+## Whether the local player's side has Kite or EMP running right now.
 func intel_active(kind: String) -> bool:
 	var c: Dictionary = combatants.get(local_id, {})
 	return not c.is_empty() and float(intel.get(c["team"], {}).get(kind, 0.0)) > 0.0
 
-## Eyrie and Tracker: this machine's player sees that one through walls right now: a living enemy, while the host says
-## their side's Eyrie runs or for a moment after they hit them. Not in a killcam or replay, which show the past.
+## Seconds of enemy EMP currently jamming this player's exo jetpack.
+func emp_time_against(c: Dictionary) -> float:
+	if c.is_empty():
+		return 0.0
+	var t: String = str(c.get("team", ""))
+	if t == "attack":
+		return float(intel["defense"].get("emp", 0.0))
+	if t == "defense":
+		return float(intel["attack"].get("emp", 0.0))
+	return 0.0
+
+func is_emp_jammed(c: Dictionary) -> bool:
+	return emp_time_against(c) > 0.0
+
+## Current viewer's M95 .50 thermal charge while scoped (0..1).
+func local_thermal() -> float:
+	var viewer_id := watched_id if watched_id != "" else local_id
+	var v: Dictionary = shown(viewer_id)
+	if v.is_empty() or not bool(v.get("alive", false)) or float(v.get("ads_progress", 0.0)) < WeaponDB.SCOPE_IN:
+		return 0.0
+	var wid := get_active_weapon(v)
+	if not bool(WeaponDB.WEAPONS.get(wid, {}).get("thermal_scope", false)):
+		return 0.0
+	return clampf(float(v.get("thermal", 0.0)), 0.0, 1.0)
+
+## 0..1 thermal highlight strength on `target_id` for the current viewer (enemies only, never allies).
+func thermal_strength_for(target_id: String) -> float:
+	var th := local_thermal()
+	var active_from := float(WeaponDB.THERMAL["active_from"])
+	if th < active_from:
+		return 0.0
+	var viewer_id := watched_id if watched_id != "" else local_id
+	var target: Dictionary = combatants.get(target_id, {})
+	if target.is_empty() or not bool(target.get("alive", false)) or not are_enemies(viewer_id, target_id):
+		return 0.0
+	return smoothstep(active_from, 1.0, th)
+
+## Tracker: this machine's player sees that one through walls briefly after hitting them. Not in a killcam or replay.
 func reveals(id: String) -> bool:
-	return (intel_active("eyrie") or reveal_timers.has(id)) and not playback["active"] and bool(combatants.get(id, {}).get("alive", false)) and are_enemies(local_id, id)
+	return reveal_timers.has(id) and not playback["active"] and bool(combatants.get(id, {}).get("alive", false)) and are_enemies(local_id, id)
 
 func local_combatant() -> Dictionary:
 	return combatants.get(local_id, {})
@@ -2942,7 +3573,7 @@ const KILLCAM_SLOW_SPEED := 0.40 # smooth slow-motion across the killing shot an
 const KILLCAM_SLOW_BEFORE := 0.35
 const KILLCAM_SLOW_AFTER := 0.60
 const KILLCAM_SLOW_RAMP := 0.20
-const REC_SEC := 11.0            # enough history for the slowed final killcam and a slow line
+const REC_SEC := 48.0            # enough history for the slowed final killcam and defuse replays
 const BULLET_CAM_LEAD_SEC := 1.5   # with the bullet cam: seconds of the screen in the killer's eyes before the shot
 const BULLET_CAM_AFTER_SEC := 0.90 # and of the recording after the hit, which is all its slow motion gets through
 const SHOT_LATE_TICKS := 12.0      # a client hears of a shot and of what it did at most this far apart, beyond its flight
@@ -3038,7 +3669,7 @@ func _play_kill(kind: String, kill: Dictionary) -> bool:
 	if kind == "final":
 		var shot := _killing_shot(kill, at[0])
 		about["shot"] = shot
-		about["bullet_cam"] = bullet_cam_takes.is_valid() and bool(bullet_cam_takes.call(bool(kill.get("match_over", false)), shot))
+		about["bullet_cam"] = bullet_cam_takes.is_valid() and bool(bullet_cam_takes.call(bool(kill.get("match_over", false)), shot, mode))
 		if about["bullet_cam"]:
 			_part_shot(shot, kill["killer_id"], at[0])
 			from = shot["stamp"]
@@ -3309,6 +3940,9 @@ func _note_event(sig: String, args: Array) -> void:
 		if authority and lobby_state["status"] != "idle":
 			_lobby_people()
 	elif sig == "round_started":
+		if int(args[0]) > 1:
+			_flush_match_kda()
+			save_profile()
 		_end_outro()
 		_medal = {"blood": false, "clutch": {}, "multi": {}}
 		reveal_timers.clear()
@@ -3329,6 +3963,8 @@ func _note_event(sig: String, args: Array) -> void:
 		map_state = {"fog": 0.0, "tide": 0.0}
 		_life_tricks = 0
 		_match_stats = {}
+		_match_saved_deaths = 0
+		_match_saved_assists = 0
 		_map_lines.clear()
 	elif sig == "match_ended":
 		_profile_match(args[0])
@@ -3371,8 +4007,8 @@ func receive_event(sig: String, args: Array) -> void:
 # Network state: host side
 # ---------------------------------------------------------------------------------------------
 
-const ROSTER_KEYS: Array[String] = ["id", "name", "team", "is_bot", "peer", "skin", "finishes", "attachments", "perks", "melee", "skins", "money", "kills", "kill_streak", "best_streak", "deaths", "assists",
-	"primary_weapon", "secondary_weapon", "has_defuse_kit", "mollies", "flashes", "smokes", "streak_score", "streaks", "has_bomb", "score", "lives"]
+const ROSTER_KEYS: Array[String] = ["id", "name", "team", "is_bot", "peer", "skin", "finishes", "attachments", "perks", "melee", "skins", "mythic", "money", "kills", "kill_streak", "best_streak", "deaths", "assists",
+	"primary_weapon", "secondary_weapon", "has_defuse_kit", "mollies", "flashes", "smokes", "streak_score", "streaks", "has_bomb", "score", "lives", "round_buys"]
 
 ## Slow-changing facts about everyone (names, sides, money, loadouts) and the match. Sent when it changes.
 func build_roster() -> Dictionary:
@@ -3423,8 +4059,8 @@ func build_snapshot() -> Array:
 		buf.put_u16(flags)
 		buf.put_u8(roundi(clampf(c["ads_progress"], 0.0, 1.0) * 255.0))
 		buf.put_u8(clampi(c["hp"], 0, 255))
-		buf.put_u8(roundi(clampf(c["planting"], 0.0, 1.0) * 255.0))
-		buf.put_u8(roundi(clampf(c["defusing"], 0.0, 1.0) * 255.0))
+		buf.put_u8(mini(255, ceili(clampf(c["planting"], 0.0, 1.0) * 255.0)))
+		buf.put_u8(mini(255, ceili(clampf(c["defusing"], 0.0, 1.0) * 255.0)))
 		buf.put_u8(clampi(roundi(float(c["overdrive"]) * 10.0), 0, 255))
 		buf.put_8(roundi(b.wnx * 127.0))
 		buf.put_8(roundi(b.wnz * 127.0))
@@ -3436,7 +4072,8 @@ func build_snapshot() -> Array:
 		gr.append([g["id"], g["type"], g["pos"], g["active"], g["radius"], g["owner"]])
 	return [tick, PHASES.find(phase), phase_timer, _members_rev, buf.data_array,
 		[BOMB_STATES.find(bomb["status"]), bomb["pos"], bomb["carrier_id"], bomb["site"], bomb["fuse"], bomb["defuse_progress"], bomb["defuser_id"]],
-		gr, PackedFloat32Array([intel["attack"]["kite"], intel["attack"]["eyrie"], intel["defense"]["kite"], intel["defense"]["eyrie"]])]
+		gr, PackedFloat32Array([intel["attack"]["kite"], intel["attack"]["emp"], intel["defense"]["kite"], intel["defense"]["emp"]]),
+		dropped_weapons.map(func(d: Dictionary) -> Array: return [int(d["id"]), str(d["weapon_id"]), str(d["slot"]), d["pos"], float(d["yaw"]), int(d["ammo"]), int(d["reserve"]), str(d["finish"]), str(d["owner_team"])])]
 
 ## What only its owner needs, exactly: the body and weapon state to rewind a prediction to.
 func build_owner_state(id: String) -> Array:
@@ -3448,14 +4085,15 @@ func build_owner_state(id: String) -> Array:
 		c["ads_progress"], c["ammo"], c["reserve"], c["active_slot"], c["reloading"], c["overdrive"], c["flash_blind"],
 		c["mollies"], c["flashes"], c["smokes"], c["respawn_timer"], c["boost"],
 		pv["sprint_out"], pv["fire_queued"], c["scope_time"], c["breath"], c["breath_state"],
-		c["nade"], c["nade_wind"], pv["nade_fly"], pv["nade_type"], pv["ads_was"], pv["ads_block"], pv["last_item"], _pack_hands(c, pv)]
+		c["nade"], c["nade_wind"], pv["nade_fly"], pv["nade_type"], pv["fire_was"], pv["ads_block"], pv["last_item"], _pack_hands(c, pv), float(c.get("thermal", 0.0))]
 
 ## The rest of what the hands know, in one whole number (the owner's part of a packet is nearly full): the gun put away,
-## its rounds, how long each weapon put away still has to wait, where a round-by-round reload is, and a trigger held.
+## its rounds, how long each weapon put away still has to wait, where a round-by-round reload is, a trigger held, and
+## whether the button that threw is still down.
 func _pack_hands(c: Dictionary, pv: Dictionary) -> int:
 	return mini(int(c["stowed"][0]), 255) | mini(int(c["stowed"][1]), 255) << 8 | GUN_SLOTS.find(c["gun_slot"]) << 16 \
 		| int(pv["away"]["primary"]) << 17 | int(pv["away"]["secondary"]) << 24 | int(pv["away"]["melee"]) << 31 \
-		| RELOAD_STAGES.find(c["reload_stage"]) << 38 | int(pv["charge"]) << 41
+		| RELOAD_STAGES.find(c["reload_stage"]) << 38 | int(pv["charge"]) << 41 | int(pv["fire_block"]) << 47
 
 func _unpack_hands(c: Dictionary, pv: Dictionary, v: int) -> void:
 	c["stowed"] = [v & 255, v >> 8 & 255]
@@ -3463,6 +4101,7 @@ func _unpack_hands(c: Dictionary, pv: Dictionary, v: int) -> void:
 	pv["away"] = {"primary": v >> 17 & 127, "secondary": v >> 24 & 127, "melee": v >> 31 & 127}
 	c["reload_stage"] = RELOAD_STAGES[v >> 38 & 7]
 	pv["charge"] = v >> 41 & 63
+	pv["fire_block"] = v >> 47 & 1 == 1
 	if pv["charge"] == 0:
 		c["charge"] = 0.0
 
@@ -3659,9 +4298,14 @@ func apply_snapshot(s: Array, owner_state: Array) -> void:
 		grenades.append({"id": g[0], "type": g[1], "pos": g[2], "active": g[3], "radius": g[4], "owner": g[5], "vel": Vector3.ZERO, "resting": false, "remaining": 0.0, "team": ""})
 	var it: PackedFloat32Array = s[7]
 	intel["attack"]["kite"] = it[0]
-	intel["attack"]["eyrie"] = it[1]
+	intel["attack"]["emp"] = it[1]
 	intel["defense"]["kite"] = it[2]
-	intel["defense"]["eyrie"] = it[3]
+	intel["defense"]["emp"] = it[3]
+	if s.size() > 8:
+		dropped_weapons.clear()
+		for d: Array in s[8]:
+			dropped_weapons.append({"id": int(d[0]), "weapon_id": str(d[1]), "slot": str(d[2]), "pos": d[3], "yaw": float(d[4]),
+				"ammo": int(d[5]), "reserve": int(d[6]), "finish": str(d[7]), "owner_team": str(d[8]), "ttl": PICKUP_FFA_TTL})
 	if owner_state.size() >= 18:
 		_reconcile(owner_state)
 
@@ -3701,12 +4345,14 @@ func _reconcile(o: Array) -> void:
 	if o.size() > 30:
 		_unpack_hands(c, pv, o[30])
 		pv["last_item"] = o[29]
-		pv["ads_was"] = o[27]
+		pv["fire_was"] = o[27]
 		pv["ads_block"] = o[28]
 		c["nade"] = o[23]
 		c["nade_wind"] = o[24]
 		pv["nade_fly"] = o[25]
 		pv["nade_type"] = o[26]
+	if o.size() > 31:
+		c["thermal"] = float(o[31])
 	_sync_public(c, b)
 	if c["alive"]:
 		_replaying = true
@@ -3862,8 +4508,8 @@ func _take_class(id: String, cls: Dictionary) -> void:
 	var pv: Dictionary = _priv[id]
 	pv["loadout_class"] = cls
 	pv["class_due"] = true
-	# Free for all is for snipers: a class without one gets the Kairos there
-	pv["ffa_weapon"] = cls["primary"] if WeaponDB.is_scoped(cls["primary"]) else WeaponDB.FFA_WEAPON
+	# Free for all hands out the class's own guns; one that names no primary gets the Kairos
+	pv["ffa_weapon"] = cls["primary"] if WeaponDB.WEAPONS.get(cls["primary"], {}).get("slot", "") == "primary" else WeaponDB.FFA_WEAPON
 	pv["ffa_secondary"] = cls["secondary"]
 
 ## Puts the chosen class on, once (host). In Search and Destroy its guns still have to be bought.
@@ -3899,14 +4545,17 @@ func _scavenge(c: Dictionary) -> void:
 	c["reserve"] = maxi(int(c["reserve"]), mini(int(spec["reserve_max"]), int(c["reserve"]) + brings - room))
 
 # ---------------------------------------------------------------------------------------------
-# The lobby before a match: who is in and ready, the vote for the map, the last seconds. The host keeps it, guests see it
+# The lobby before a match: who is in, the vote for the map, the seconds to go. The host keeps it, guests see it
 # ---------------------------------------------------------------------------------------------
 
-## status: "idle" (none is open), "waiting", "countdown", "in_match" (it opens again after the match, on the next map of
-## `rotation`). votes: {player id: map id}. players: [{id, name, level, operator, ready, host}].
-var lobby_state: Dictionary = {"status": "idle", "mode": "ffa", "map_id": "ribeira", "rotation": ["ribeira", "freight", "sandgate"],
+const LOBBY_AUTO_SEC := 40.0 # from the first one in, or the end of a match, to the next match
+const LOBBY_FAST_SEC := 3.0 # what is left of them when the leader has waited enough
+
+## status: "idle" (none is open), "waiting" (nobody is in it), "countdown", "in_match" (it opens again after the match, on
+## the next map of `rotation`). votes: {player id: map id}. players: [{id, name, level, operator, ready, host}]; `ready` is
+## always true, a lobby waits for nobody.
+var lobby_state: Dictionary = {"status": "idle", "mode": "ffa", "map_id": "ribeira", "rotation": maps_for_mode("ffa"),
 	"votes": {}, "countdown": 0.0, "players": []}
-var _lobby_forced := false # the countdown was asked for: it does not wait for everybody to be ready
 var _lobby_asked := "" # the map enter_lobby was last called with
 
 func _lobby_open() -> bool:
@@ -3934,28 +4583,29 @@ func _open_lobby(p_mode: String, p_map_id: String) -> void:
 	_end_outro()
 	bullets.clear()
 	grenades.clear()
+	dropped_weapons.clear()
+	_round_last_kill = {}
 	fires.clear()
 	kill_feed.clear()
 	for id: String in combatants.keys():
 		if combatants[id]["is_bot"]:
 			_erase(id)
-		else:
-			_priv[id]["lobby_ready"] = false
 	if not dedicated:
 		if not combatants.has(local_id):
 			add_human(local_id, GameConfig.player_name, 1)
 		set_look(local_id, GameConfig.look())
-	lobby_state.merge({"status": "waiting", "mode": p_mode if MODES.has(p_mode) else lobby_state["mode"],
-		"map_id": p_map_id if p_map_id != "" else lobby_state["map_id"], "votes": {}, "countdown": 0.0}, true)
+	var m: String = p_mode if MODES.has(p_mode) else str(lobby_state["mode"])
+	var rot: Array = MatchManager.maps_for_mode(m)
+	var chosen_map: String = p_map_id if p_map_id in rot else (str(lobby_state["map_id"]) if str(lobby_state["map_id"]) in rot else rot[0])
+	lobby_state.merge({"status": "waiting", "mode": m, "map_id": chosen_map, "rotation": rot, "votes": {}, "countdown": 0.0}, true)
 	_roster_dirty = true
-	_tell_lobby()
+	_lobby_people()
 	_emit("phase_changed", [phase])
 	state_changed.emit()
 
-func set_lobby_ready(id: String, ready: bool) -> void:
-	if authority and _lobby_open() and combatants.has(id) and _priv[id]["lobby_ready"] != ready:
-		_priv[id]["lobby_ready"] = ready
-		_lobby_people()
+## Nothing waits for it any more. It is still understood, for a game that says it.
+func set_lobby_ready(_id: String, _ready: bool) -> void:
+	pass
 
 ## A vote for a map of the rotation; "" takes it back.
 func vote_lobby_map(id: String, p_map_id: String) -> void:
@@ -3967,44 +4617,41 @@ func vote_lobby_map(id: String, p_map_id: String) -> void:
 		lobby_state["votes"][id] = p_map_id
 	_tell_lobby()
 
+## Until the last seconds.
 func set_lobby_config(p_mode: String, p_map_id: String) -> void:
-	if not authority or lobby_state["status"] != "waiting":
+	if not authority or not _lobby_open() or (lobby_state["status"] == "countdown" and float(lobby_state["countdown"]) <= LOBBY_FAST_SEC):
 		return
 	if MODES.has(p_mode):
 		lobby_state["mode"] = p_mode
+	lobby_state["rotation"] = MatchManager.maps_for_mode(str(lobby_state["mode"]))
 	if p_map_id in lobby_state["rotation"]:
 		lobby_state["map_id"] = p_map_id
+	elif not (lobby_state["map_id"] in lobby_state["rotation"]):
+		lobby_state["map_id"] = lobby_state["rotation"][0]
+	for vid: String in lobby_state["votes"].keys():
+		if not (lobby_state["votes"][vid] in lobby_state["rotation"]):
+			lobby_state["votes"].erase(vid)
 	_tell_lobby()
 
-## Starts whoever is ready or not. It also starts by itself, and stops again, as everybody is ready or somebody is not.
-func start_lobby_countdown(seconds: float = 5.0) -> void:
+## It counts by itself; this shortens the wait, and never makes it longer.
+func start_lobby_countdown(seconds: float = LOBBY_FAST_SEC) -> void:
 	if authority and _lobby_open():
-		_lobby_forced = true
-		_count_down(seconds)
-
-func cancel_lobby_countdown() -> void:
-	if authority and lobby_state["status"] == "countdown":
-		lobby_state["status"] = "waiting"
-		lobby_state["countdown"] = 0.0
-		_tell_lobby()
+		_count_down(minf(float(lobby_state["countdown"]), seconds) if lobby_state["status"] == "countdown" else seconds)
 
 func _count_down(seconds: float) -> void:
 	lobby_state["status"] = "countdown"
 	lobby_state["countdown"] = maxf(0.0, seconds)
 	_tell_lobby()
 
-## Somebody came, went, or is ready or not any more.
+## Somebody came or went: the seconds run while there is anybody to play.
 func _lobby_people() -> void:
 	var people := human_count()
-	var all := people > (1 if NetManager.is_hosting and not dedicated else 0) \
-		and combatants.values().all(func(c: Dictionary) -> bool: return _priv[c["id"]]["lobby_ready"]) # (a host alone waits for friends)
-	if all and lobby_state["status"] == "waiting":
-		_lobby_forced = false
-		_count_down(5.0)
-	elif lobby_state["status"] == "countdown" and (people == 0 or not (all or _lobby_forced)):
-		cancel_lobby_countdown()
-	else:
-		_tell_lobby()
+	if people > 0 and lobby_state["status"] == "waiting":
+		_count_down(LOBBY_AUTO_SEC)
+		return
+	if people == 0 and _lobby_open():
+		lobby_state.merge({"status": "waiting", "countdown": 0.0}, true)
+	_tell_lobby()
 
 func _step_lobby(dt: float) -> void:
 	if lobby_state["status"] != "countdown":
@@ -4031,7 +4678,7 @@ func lobby_map() -> String:
 
 ## The map after the one played last.
 func next_rotation_map() -> String:
-	var all: Array = lobby_state["rotation"]
+	var all: Array = MatchManager.maps_for_mode(mode)
 	return all[(all.find(map_id) + 1) % all.size()]
 
 ## Who may start it and set mode and map: the host, or the first player in on a server.
@@ -4074,7 +4721,7 @@ func _tell_lobby() -> void:
 		if not c["is_bot"]:
 			var pv: Dictionary = _priv[c["id"]]
 			lobby_state["players"].append({"id": c["id"], "name": c["name"], "level": pv["level"], "operator": pv["operators"].get("attack", ""),
-				"ready": pv["lobby_ready"], "host": c["id"] == _lobby_leader()})
+				"ready": true, "host": c["id"] == _lobby_leader()})
 	for id: String in lobby_state["votes"].keys():
 		if not combatants.has(id):
 			lobby_state["votes"].erase(id)

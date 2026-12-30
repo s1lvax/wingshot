@@ -1,43 +1,22 @@
 {
  "id": "acor",
- "finish": "carbon",
- "source": "acor-carbon.blend",
- "triangles": {
-  "body": 36528,
-  "part_bolt": 1012,
-  "part_gate": 612,
-  "part_lever": 1840,
-  "part_optic": 3910,
-  "part_trigger": 340
- },
- "triangles_total": 44242,
- "triangles_source": 68144,
+ "source": "weapons_v4a.py",
+ "bake_size": 2048,
+ "triangles_source": 56196,
  "checks": {
-  "culling_shows_px": 57
+  "max_normal_error": 3.4928321838378906e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.0216,
-   -0.148,
-   -0.646
-  ],
-  [
-   0.0224,
-   0.0894,
-   0.274
-  ]
- ],
- "length_m": 0.92,
  "anchors": {
   "grip": [
    0.0,
    -0.033,
-   -0.0
+   0.0
   ],
-  "support": [
+  "trigger": [
    0.0,
-   -0.00627,
-   -0.33414
+   -0.04412,
+   -0.07032
   ],
   "muzzle": [
    0.0,
@@ -49,6 +28,11 @@
    0.02195,
    -0.1537
   ],
+  "support": [
+   0.0,
+   -0.00627,
+   -0.33414
+  ],
   "eye": [
    0.0,
    0.07244,
@@ -59,11 +43,20 @@
    0.00041,
    -0.15964
   ],
-  "trigger": [
+  "laser": [
+   -0.0212,
+   0.025,
+   -0.402
+  ],
+  "floorplate": [
    0.0,
-   -0.04412,
-   -0.07032
+   -0.023,
+   -0.184
   ]
+ },
+ "atlas": {
+  "fill": 0.5251142009916474,
+  "texels_per_unit": 1864.53310160566
  },
  "parts": {
   "part_bolt": {
@@ -72,7 +65,23 @@
     0.02195,
     -0.14925
    ],
-   "note": "Slide X 0 to +0.083 m"
+   "note": "Slides +Z 83 mm with the lever, out over the wrist."
+  },
+  "part_hammer": {
+   "pivot": [
+    0.0,
+    -0.002,
+    -0.054
+   ],
+   "note": "Cocked at rest. Falls -36 degrees about X on the shot; the bolt rides it down +28."
+  },
+  "part_carrier": {
+   "pivot": [
+    0.0,
+    -0.008,
+    -0.088
+   ],
+   "note": "Brass carrier: lifts +11 degrees about X to the line of the bore."
   },
   "part_gate": {
    "pivot": [
@@ -80,23 +89,7 @@
     0.00784,
     -0.15816
    ],
-   "note": "Rotate X 0 to -32 deg inward"
-  },
-  "part_lever": {
-   "pivot": [
-    0.0,
-    -0.03374,
-    -0.13588
-   ],
-   "note": "Rotate Y 0 to +61 deg, forward and down"
-  },
-  "part_optic": {
-   "pivot": [
-    0.0,
-    0.03903,
-    -0.14554
-   ],
-   "note": "Slide Z 0 to +0.003 m for projector release"
+   "note": "Loading gate: swings 32 degrees inward about its top edge."
   },
   "part_trigger": {
    "pivot": [
@@ -104,43 +97,80 @@
     -0.02929,
     -0.06757
    ],
-   "note": "Rotate Y 0 to -14 deg"
+   "note": "Rotate -14 degrees about X to squeeze."
+  },
+  "part_lever": {
+   "pivot": [
+    0.0,
+    -0.03374,
+    -0.13588
+   ],
+   "note": "Throws 61 degrees forward and down about X."
+  },
+  "part_optic": {
+   "pivot": [
+    0.0,
+    0.03903,
+    -0.14554
+   ],
+   "note": "Open sight. Slides -Z 3 mm to release the projector."
   }
  },
  "wear": {
   "lo": [
-   -0.5784342288970947,
-   -0.021775953471660614,
-   -0.11880549788475037
+   -0.6460000276565552,
+   -0.02250000089406967,
+   -0.14600001275539398
   ],
   "hi": [
-   0.3415657877922058,
-   0.022424536175094545,
-   0.11880549415946007
+   0.27423664927482605,
+   0.02250000089406967,
+   0.08950000256299973
   ],
   "spots": [
    [
-    -0.08167877793312073,
+    -0.15964001417160034,
+    0.02005000039935112,
+    0.00041000000783242285
+   ],
+   [
+    -0.15370000898838043,
+    0.02079000137746334,
+    0.021950000897049904
+   ],
+   [
+    -0.0703200027346611,
     0.0,
-    0.05123487114906311
-   ],
-   [
-    -0.08613398671150208,
-    0.020790960639715195,
-    0.05123487114906311
-   ],
-   [
-    -0.09207426011562347,
-    0.02004842646420002,
-    0.02970137447118759
+    -0.044120002537965775
    ]
   ]
  },
- "atlas": {
-  "fill": 0.5368188233634315,
-  "texels_per_unit": 2275.774045696955
+ "finish": "carbon",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 41116,
+  "part_bolt": 1440,
+  "part_hammer": 1184,
+  "part_carrier": 1352,
+  "part_gate": 648,
+  "part_trigger": 600,
+  "part_lever": 6592,
+  "part_optic": 3220
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13995
+ "bounds": [
+  [
+   -0.0225,
+   -0.146,
+   -0.646
+  ],
+  [
+   0.0225,
+   0.0895,
+   0.274237
+  ]
+ ],
+ "length_m": 0.920237,
+ "triangles_total": 56152,
+ "triangles_lod": 13951,
+ "triangles_far": 1556
 }

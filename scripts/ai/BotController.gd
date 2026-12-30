@@ -16,6 +16,7 @@ var _stand_in_gun: Node3D
 var _step_dist: float = 0.0
 var _was_alive: bool = true
 var _revealed: bool = false
+var _thermal: float = 0.0
 ## A second body, the local player's too, that shows the recording while a killcam has the screen and rests otherwise.
 ## The one of the match is only hidden meanwhile, so nobody falls twice.
 var ghost: bool = false
@@ -123,6 +124,10 @@ func _process(delta: float) -> void:
 		if reveal != _revealed:
 			_revealed = reveal
 			avatar.set_revealed(reveal)
+		var th: float = MatchManager.thermal_strength_for(combatant_id)
+		if absf(th - _thermal) > 0.01:
+			_thermal = th
+			avatar.set_thermal(th)
 		if MatchManager.authority and c["alive"] and not ghost and not _hit_areas.is_empty():
 			MatchManager.set_hit_shapes(combatant_id, HitShapes.from_areas(_hit_areas))
 	else:

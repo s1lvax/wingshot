@@ -17,7 +17,9 @@ static func build(ctx: DressCtx) -> void:
 	_wall_paper(ctx, "c_fado", "LARGO DO MERCADO", 1.25, 0.72, 0.5)
 	_wall_paper(ctx, "c_desenho", "VIELA", 1.15, 0.21, 0.3)
 	_cafe_table(ctx)
+	_portrait(ctx)
 	banner_at = Vector3.INF
+	_banner(ctx)
 
 static func _iron(ctx: DressCtx) -> DressMesh:
 	return ctx.buf("rust", ctx.mat_surface("rust", 0.45, 1.0, 0.25))
@@ -144,13 +146,139 @@ static func _barricade(ctx: DressCtx) -> void:
 static var banner_at := Vector3.INF     # where the banner hangs and which way it faces, for the shot tool
 static var banner_normal := Vector3.ZERO
 
-static func _portrait(_ctx: DressCtx) -> void:
-	## Optional cafe wall portrait slot (omitted in public source).
-	return
+static func _portrait(ctx: DressCtx) -> void:
+	## The regulars round the fire, painted and framed on the café wall behind the counter (the owner's own photograph).
+	var tex := ctx.tex("res://assets/textures/dress/easter_friends.jpg")
+	var i := ctx.box_ids.find("cafe_w_2")
+	if tex == null or i < 0:
+		return
+	var bx: AABB = ctx.boxes[i]
+	var w := 1.5
+	var h := w * tex.get_height() / float(tex.get_width())
+	var c := Vector3(bx.end.x + 0.03, bx.position.y + 1.8, bx.position.z + bx.size.z * 0.5)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.roughness = 0.55     # old varnish
+	ctx.buf("easter_painting", m, c, 40.0, false).quad(c + Vector3(0, -h * 0.5, w * 0.5), c + Vector3(0, -h * 0.5, -w * 0.5), c + Vector3(0, h * 0.5, -w * 0.5), c + Vector3(0, h * 0.5, w * 0.5), Color.WHITE)
+	var wood := ctx.buf("wood", ctx.mat_surface("planks_old", 0.55))
+	var dark := Color(0.3, 0.22, 0.15)
+	var t := 0.08
+	for sy: float in [-1.0, 1.0]:
+		wood.box_mm(c + Vector3(-0.03, sy * (h * 0.5 + t * 0.5) - t * 0.5, -w * 0.5 - t), c + Vector3(0.03, sy * (h * 0.5 + t * 0.5) + t * 0.5, w * 0.5 + t), dark)
+		wood.box_mm(c + Vector3(-0.03, -h * 0.5, sy * (w * 0.5 + t * 0.5) - t * 0.5), c + Vector3(0.03, h * 0.5, sy * (w * 0.5 + t * 0.5) + t * 0.5), dark)
+	DressSigns.put(ctx, "p_sempre", c + Vector3(-0.02, -h * 0.5 - t - 0.09, 0), Vector3(1, 0, 0), 0.3)
+	# a picture light over the frame: small, warm, no shadow
+	var lamp := OmniLight3D.new()
+	lamp.name = "EasterPictureLight"
+	lamp.light_color = Color(1.0, 0.86, 0.66)
+	lamp.light_energy = 0.45
+	lamp.omni_range = 2.6
+	lamp.shadow_enabled = false
+	lamp.light_specular = 0.0      # no white spot on the varnish
+	lamp.position = c + Vector3(0.3, h * 0.5 + 0.55, 0)
+	ctx.root.add_child(lamp)
+	wood.box_mm(c + Vector3(0.0, h * 0.5 + t + 0.04, -0.3), c + Vector3(0.16, h * 0.5 + t + 0.09, 0.3), Color(0.5, 0.4, 0.2))
+	_log("portrait", c)
 
-static func _banner(_ctx: DressCtx) -> void:
-	## Optional square banner slot (omitted in public source).
-	return
+static func _banner(ctx: DressCtx) -> void:
+	## The same picture printed on cloth, five metres wide, hung flat on a front over the square: bleached, stained,
+	## sagging between its ropes, one corner torn away. Flat on the wall and over head height: it hides nobody.
+	var tex := ctx.tex("res://assets/textures/dress/easter_friends_banner.jpg")
+	if tex == null:
+		return
+	var bw := 5.0
+	var bh := bw * tex.get_height() / float(tex.get_width())
+	for place: String in ["PRAÇA DA FONTE", "LARGO DO MERCADO", "RUA DO MERCADO"]:
+		var area := _place(ctx, place)
+		for w in ctx.walls:
+			var u := float(w["width"]) * 0.5
+			if float(w["width"]) < bw + 1.0:
+				continue
+			# not behind a tree: the crown would hang in front of it
+			var clear := true
+			for p in ctx.props:
+				if p["model"] == "tree" and Vector2((p["min"] as Vector3).x - ctx.wall_point(w, u, 0.0, 5.0).x, (p["min"] as Vector3).z - ctx.wall_point(w, u, 0.0, 5.0).z).length() < 9.0:
+					clear = false
+			if not clear:
+				continue
+			var g := ctx.wall_ground(w, u)
+			if g == INF or float(w["height"]) < g + 2.5 + bh + 0.2:
+				continue
+			var front := ctx.wall_point(w, u, g + 0.5, 0.5)
+			var mid := ctx.wall_point(w, u, g + 2.5 + bh * 0.5, 0.0)
+			if not area.has_point(front) or not ctx.is_open(front) or ctx.near_story(mid, 3.2):
+				continue
+			var n: Vector3 = w["normal"]
+			var r: Vector3 = w["right"]
+			# as high as the front allows, so its foot clears the doorway
+			var foot := clampf(float(w["height"]) - g - bh - 0.7, 2.5, 3.9)
+			mid = ctx.wall_point(w, u, g + foot + bh * 0.5, 0.0)
+			# nothing of ours grows in front of the cloth
+			var lo := mid - r * (bw * 0.5 + 0.5) - Vector3(0, bh * 0.5 + 0.8, 0) - n * 0.3
+			var hi := mid + r * (bw * 0.5 + 0.5) + Vector3(0, bh * 0.5 + 0.9, 0) + n * 1.5
+			var keep_out := AABB(Vector3(minf(lo.x, hi.x), lo.y, minf(lo.z, hi.z)), Vector3(absf(hi.x - lo.x), hi.y - lo.y, absf(hi.z - lo.z)))
+			for key: String in ctx._bufs:
+				if key.begins_with("fol_") or key.begins_with("bark"):
+					((ctx._bufs[key] as Dictionary)["buf"] as DressMesh).cut(keep_out)
+			var m := StandardMaterial3D.new()
+			m.albedo_texture = tex
+			m.vertex_color_use_as_albedo = true
+			m.roughness = 0.95
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var cloth := ctx.buf("easter_banner", m, mid, 150.0, false)
+			var rng := ctx.rng_for("easter_banner")
+			var nx := 20
+			var ny := 10
+			var fray: Array[Vector3] = []
+			for k in (nx + 1) * (ny + 1):
+				fray.append(r * rng.randf_range(-0.035, 0.035) + Vector3.UP * rng.randf_range(-0.035, 0.035))
+			var at := func(i: int, j: int) -> Vector3:
+				var fu := float(i) / nx
+				var fv := float(j) / ny
+				var sag := (0.2 + 0.2 * fv) * sin(PI * fu)                      # hung by its top corners: the top edge is a curve
+				var fold := 0.03 * cos(fu * TAU * 5.0)                           # it was folded in five before it was hung
+				var bulge := 0.2 + 0.12 * sin(PI * fu) * sin(PI * fv) + fold + 0.02 * sin(fu * 19.0 + fv * 3.0)
+				var p := mid + r * (fu - 0.5) * bw * (1.0 - 0.03 * sin(PI * fv)) + Vector3.UP * ((fv - 0.5) * bh - sag) + n * bulge
+				if i == 0 or i == nx or j == 0:
+					p += fray[j * (nx + 1) + i]                                   # frayed edges
+				return p
+			var torn := func(i: int, j: int) -> bool:
+				var fu := (i + 0.5) / nx
+				var fv := (j + 0.5) / ny
+				return fu > 0.72 and fv < 0.42 and (fu - 0.72) / 0.28 + (0.42 - fv) / 0.42 > 0.95
+			var streaks: Array[float] = []
+			for i in nx:
+				streaks.append(rng.randf_range(0.25, 0.9) if rng.randf() < 0.45 else 0.0)   # how far down each stain ran
+			for j in ny:
+				for i in nx:
+					if torn.call(i, j):
+						continue                                                 # the corner the wind took
+					var fv := (j + 0.5) / ny
+					var col := Color.WHITE
+					if i % 4 == 0:
+						col = col * 0.9                                          # the fold lines, grimed
+					if 1.0 - fv < streaks[i]:
+						col = col.lerp(Color(0.74, 0.66, 0.52), 0.3 * (1.0 - (1.0 - fv) / streaks[i]) + 0.08)   # rain off the eaves
+					var uv := Rect2(float(i) / nx, 1.0 - float(j + 1) / ny, 1.0 / nx, 1.0 / ny)
+					cloth.quad(at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1), col, uv, n)
+			var iron := _iron(ctx)
+			var hemp := Color(0.62, 0.55, 0.42)   # drawn in the iron bin, which is known to show here
+			for side: int in [0, nx]:
+				# a rope from each top corner up to an iron ring in the wall
+				var corner: Vector3 = at.call(side, ny)
+				var ring := mid + r * (bw * 0.5 + 0.45) * (1.0 if side == nx else -1.0) + Vector3(0, bh * 0.5 + 0.45, 0) + n * 0.04
+				iron.beam(corner, ring, 0.05, 0.05, hemp)
+				iron.box(Transform3D(Basis.IDENTITY, ring), Vector3(0.09, 0.09, 0.09), Color(0.25, 0.2, 0.17))
+			# and a lighter line from the lower left corner, still tied
+			var low: Vector3 = at.call(0, 0)
+			iron.beam(low, mid - r * (bw * 0.5 + 0.4) - Vector3(0, bh * 0.5 + 0.3, 0) + n * 0.04, 0.04, 0.04, hemp)
+			for i in range(1, nx, 2):   # eyelets along the top hem
+				var e: Vector3 = (at.call(i, ny) as Vector3) + n * 0.012 - Vector3(0, 0.07, 0)
+				iron.box(Transform3D(Basis.IDENTITY, e), Vector3(0.045, 0.045, 0.01) if absf(n.z) > 0.5 else Vector3(0.01, 0.045, 0.045), Color(0.2, 0.17, 0.15))
+			banner_at = mid
+			banner_normal = n
+			_log("banner " + place, mid)
+			return
 
 # --- the finds ---------------------------------------------------------------------------------------------------------
 

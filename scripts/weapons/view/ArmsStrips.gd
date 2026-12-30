@@ -103,6 +103,10 @@ static func _plan(rig: ViewmodelRig, st: Dictionary, player: Node3D, home: Vecto
 			return {"dur": 2.0 * float(spec["cycle_time"]) + 0.1, "at": [[0.05, rig.trigger_shot], [0.05 + float(spec["cycle_time"]), rig.trigger_shot]]}
 		"charge":                                              # held until it is full, and let go
 			return {"dur": 1.6, "at": [[0.80, rig.trigger_shot.bind(1.0)]], "each": func(t: float) -> void: rig.charge = clampf((t - 0.05) / 0.55, 0.0, 1.0) if t < 0.80 else 0.0}
+		"thermal":                                             # to the eye, held still until the thermal is warm, and down again
+			var warm := float(spec["ads_time"]) + 0.1
+			return {"dur": warm + 1.6, "every": 3, "at": [], "ads": func(t: float) -> bool: return t < warm + 0.9,
+				"each": func(t: float) -> void: rig.thermal_charge = clampf(minf((t - warm) / 0.6, (warm + 1.15 - t) / 0.25), 0.0, 1.0)}
 		"reload":
 			return {"dur": float(spec["reload_time"]) + 0.2, "every": 3, "at": [[0.05, rig.trigger_reload.bind(float(spec["reload_time"]))]]}
 		"reload_dry":

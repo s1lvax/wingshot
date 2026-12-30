@@ -615,7 +615,7 @@ func _wipe() -> void:
 	var marks: Control = hud.center # the last take's points and medals
 	marks._medals.clear()
 	marks._arcs.clear()
-	marks._note_t = 0.0
+	marks._hit_pops.clear()
 	marks._tier_t = 0.0
 	marks._hit_t = 0.0
 	marks._still = false

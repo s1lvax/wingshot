@@ -11,10 +11,16 @@ uniform float posts = 0.009;       // half thickness of the heavy posts, in lens
 uniform int dots = 4;
 uniform vec3 tint : source_color = vec3(0.9, 0.95, 1.0);
 uniform float edge = 0.88;         // where the eye-box shadow begins
-uniform int kind = 0;              // the player's choice: 0 heavy mil-dot, 1 fine cross, 2 chevron, 3 German post
+uniform int kind = 0;              // the player's choice: 0 heavy mil-dot, 1 fine cross, 2 chevron, 3 German post,
+                                   // and the Mythic ones: 4 void halo, 5 sovereign gold, 6 pulse rangefinder
+uniform vec3 burn = vec3(1.0);     // what a Mythic one is drawn in,
+uniform vec3 hot = vec3(1.0);      // and the parts of it that shine
+uniform float moving = 1.0;        // 0 = reduce motion: no pulse
 uniform float drops[4];            // the bullet's fall at 100, 200, 300 and 400 m, in lens radii below the centre
 uniform float breath = 1.0;        // air left, 0 to 1 (shown as an arc on the rim while it is not full)
 uniform float strain = 0.0;        // 1 while getting the breath back
+uniform float thermal_capable = 0.0; // 1 on M95 .50: segmented thermal loading ring + subtle cool glass wash
+uniform float thermal = 0.0;       // 0..1 charge while holding still scoped
 
 float seg(vec2 p, vec2 a, vec2 b, float w) {
 	vec2 pa = p - a, ba = b - a;
@@ -136,6 +142,56 @@ float reticle(vec2 p, float px) {
 	return ink;
 }
 
+float arc(vec2 p, float r, float mid, float half_open, float w) { // a piece of a ring, in degrees, 0 to the right, down is +
+	float a = abs(mod(degrees(atan(p.y, p.x)) - mid + 540.0, 360.0) - 180.0);
+	vec2 tip = vec2(cos(radians(half_open)), sin(radians(half_open))) * r;
+	vec2 q = vec2(cos(radians(a)), sin(radians(a))) * length(p);
+	return (a < half_open ? abs(length(p) - r) : length(q - tip)) - w;
+}
+float diamond(vec2 p, float big, float w) {
+	return abs(abs(p.x) + abs(p.y) - big) * 0.7071 - w;
+}
+
+// The Mythic ones, as PageLoadout draws them on their cards. x: how far from its lines, y: from those that shine.
+vec2 mythic_reticle(vec2 p) {
+	vec2 a = abs(p);
+	float fine = 0.0018;
+	float d = 9.0;
+	float h = 9.0;
+	if (kind == 4) {               // Void Halo: a ring in three pieces with a brighter one outside, open at the very middle
+		for (int i = 0; i < 3; i++) {
+			d = min(d, arc(p, 0.150, float(i) * 120.0 - 30.0, 50.0, fine * 1.5));
+			h = min(h, arc(p, 0.176, float(i) * 120.0 - 30.0, 30.0, fine * 0.9));
+		}
+		d = min(d, min(seg(vec2(a.x, p.y), vec2(0.215, 0.0), vec2(0.42, 0.0), fine), seg(p, vec2(0.0, 0.215), vec2(0.0, 0.42), fine)));
+		for (int i = 0; i < 3; i++) {
+			h = min(h, length(p - vec2(0.0, 0.255 + 0.055 * float(i))) - 0.0050);
+		}
+		h = min(h, length(p) - 0.0050);
+	} else if (kind == 5) {        // Sovereign Gold: a fine cross set with diamonds, one round the aim
+		vec2 q = a.x > a.y ? a : a.yx;
+		d = min(seg(q, vec2(0.045, 0.0), vec2(0.97, 0.0), fine * 0.8), seg(q, vec2(0.56, 0.0), vec2(0.97, 0.0), posts * 0.55));
+		for (int i = 1; i < 4; i++) {
+			h = min(h, (abs(q.x - 0.12 * float(i)) + q.y - 0.0105) * 0.7071);
+		}
+		h = min(h, min(diamond(p, 0.036, fine * 0.9), length(p) - 0.0042));
+	} else {                       // Pulse Rangefinder: brackets to either side, rungs where the round has fallen to
+		vec2 q = vec2(a.x, p.y);
+		h = arc(q, 0.100, 0.0, 42.0, fine * 1.4);
+		d = min(arc(q, 0.205, 0.0, 26.0, fine), seg(q, vec2(0.245, 0.0), vec2(0.42, 0.0), fine));
+		for (int i = -2; i <= 2; i++) {
+			float t = radians(float(i) * 13.0);
+			d = min(d, seg(q, vec2(cos(t), sin(t)) * 0.205, vec2(cos(t), sin(t)) * (i % 2 == 0 ? 0.225 : 0.215), fine * 0.8));
+		}
+		for (int i = 0; i < 4; i++) {
+			float w = 0.030 + 0.012 * float(3 - i);
+			d = min(d, seg(p, vec2(-w, max(drops[i], 0.02 * float(i + 1))), vec2(w, max(drops[i], 0.02 * float(i + 1))), fine * 0.8));
+		}
+		h = min(h, length(p) - 0.0044);
+	}
+	return vec2(d, h);
+}
+
 void fragment() {
 	vec2 res = 1.0 / SCREEN_PIXEL_SIZE;
 	vec2 p = (FRAGCOORD.xy - res * 0.5) / (res.y * radius);     // lens radii from the screen centre
@@ -147,16 +203,44 @@ void fragment() {
 	float tube = smoothstep(1.0 - px * 2.0, 1.0 + px * 2.0, r);
 	float shadow = smoothstep(edge, 1.02, length(q + lens * 2.2)) * 0.92;
 	float dark = max(tube, shadow) * open;
-	float ink = reticle(p - aim, px) * open * (1.0 - tube);
+	float shows = open * (1.0 - tube);
+	float ink = (kind < 4 ? reticle(p - aim, px) : (kind != 5 ? bars(p - aim, px, 0.42, posts, true) : 0.0)) * shows;
 	// a thin bright rim of the glass and a faint coating colour: reads as a lens, costs no clarity
 	float rim = (1.0 - smoothstep(0.0, px * 5.0, abs(r - 0.992))) * 0.16 * open;
 	// air left: a thin arc along the bottom of the rim, only while it is not full; it reddens when spent
 	float ang = atan(q.x, q.y);                                 // 0 straight down, growing to either side
 	float arc = (1.0 - smoothstep(0.0, px * 3.0, abs(r - 0.955))) * step(abs(ang), 0.55 * breath) * step(breath, 0.995) * open;
+	// M95 .50 thermal loading ring: symmetric 24-segment ring inside the breath arc
+	float th_prog = abs(atan(q.x, -q.y)) / 3.14159265;
+	float th_seg = step(0.16, fract(th_prog * 24.0));
+	float th_band = (1.0 - smoothstep(px * 1.5, px * 5.0, abs(r - 0.900))) * th_seg * thermal_capable * open;
+	float th_track = th_band * 0.22;
+	float th_fill = th_band * step(th_prog, thermal) * 0.92;
+	vec3 th_col = mix(vec3(0.24, 0.88, 0.95), vec3(1.0, 0.88, 0.20), smoothstep(0.85, 1.0, thermal));
+	float th_wash = (1.0 - tube) * thermal_capable * smoothstep(0.25, 1.0, thermal) * 0.13 * open;
 	vec3 col = mix(vec3(0.0), tint, rim);
+	col = mix(col, vec3(0.05, 0.24, 0.32), th_wash);
+	col = mix(col, vec3(0.24, 0.62, 0.72), th_track);
+	col = mix(col, th_col, th_fill);
 	col = mix(col, mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.35, 0.2), strain), arc);
 	float a = max(max(max(dark, ink * 0.96), rim * 0.6), arc * 0.85);
+	a = max(a, max(th_track, max(th_fill, th_wash)));
 	a = max(a, pre * (0.35 + 0.65 * smoothstep(0.2, 1.5, length(p))));
 	a = max(a, (1.0 - tube) * open * 0.035);
-	COLOR = vec4(mix(col, tint * 0.04, step(rim, 0.001) * 0.0), a);
+	if (kind >= 4) {
+		// light on a dark edge, so that it stands out from a white wall as from a dark doorway
+		vec2 lines = mythic_reticle(p - aim);
+		float d = min(lines.x, lines.y);
+		float line = aa(d, px) * shows;
+		float glow = exp(-max(d, 0.0) / 0.006) * 0.22 * shows;
+		if (kind == 6) { // the pulse: out from the aim and gone, and nothing of it over the target for long
+			float beat = fract(TIME / 1.8);
+			glow = max(glow, (1.0 - smoothstep(0.0, px * 2.0, abs(length(p - aim) - 0.40 * beat))) * 0.5 * (1.0 - beat) * smoothstep(0.02, 0.2, beat) * shows * moving);
+		}
+		a = max(a, aa(d - px * 1.2 - 0.0012, px) * 0.6 * shows);
+		float light = max(line, glow);
+		col = mix(col, mix(burn, hot, step(lines.y, lines.x)), light / max(max(a, light), 0.001));
+		a = max(a, light);
+	}
+	COLOR = vec4(col, a);
 }

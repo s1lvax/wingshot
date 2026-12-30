@@ -24,6 +24,7 @@ const FLAGS := GPUParticles3D.EMIT_FLAG_POSITION | GPUParticles3D.EMIT_FLAG_VELO
 	| GPUParticles3D.EMIT_FLAG_ROTATION_SCALE | GPUParticles3D.EMIT_FLAG_CUSTOM
 
 const PROCESS := preload("res://shaders/fx_particles.gdshader")
+const SMOKE := preload("res://shaders/fx_smoke.gdshader")
 
 var _sys: Array[GPUParticles3D] = []
 var _puff_tex: Texture2D
@@ -99,7 +100,28 @@ func burst(kind: int, count: int, pos: Vector3, dir: Vector3, spread: float, spe
 
 ## The smoke puff as a mesh of its own (for clouds that are moved by code, not by the particle system).
 func puff_mesh() -> Mesh:
-	return _mesh("puff", true, false, 0.11)
+	var lumps := FastNoiseLite.new()
+	lumps.noise_type = FastNoiseLite.TYPE_CELLULAR
+	lumps.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	lumps.frequency = 0.018
+	lumps.fractal_octaves = 3
+	var mat := ShaderMaterial.new()
+	mat.shader = SMOKE
+	mat.set_shader_parameter(&"puff_tex", _puff_tex)
+	for relief: bool in [false, true]:
+		var tex := NoiseTexture2D.new()
+		tex.width = 256
+		tex.height = 256
+		tex.seamless = true
+		tex.generate_mipmaps = true
+		tex.invert = true                # round lumps with narrow creases between them
+		tex.as_normal_map = relief
+		tex.bump_strength = 10.0
+		tex.noise = lumps
+		mat.set_shader_parameter(&"billow_normal" if relief else &"billow_tex", tex)
+	var quad := QuadMesh.new()
+	quad.material = mat
+	return quad
 
 func clear() -> void:
 	for p in _sys:
@@ -149,11 +171,15 @@ func _mesh(shape: String, lit: bool, additive: bool, glow_floor: float = 0.0) ->
 	else:
 		mat.albedo_texture = _star_tex if shape == "star" else _puff_tex
 		if lit:
-			mat.proximity_fade_enabled = true
-			mat.proximity_fade_distance = 0.35
-			# smoke scatters light: it should not go black on its shadow side
-			mat.backlight_enabled = true
-			mat.backlight = Color(0.25, 0.25, 0.25)
+			var is_puff := shape == "puff"
+			mat.proximity_fade_enabled = not is_puff
+			if not is_puff:
+				mat.proximity_fade_distance = 0.35
+				# smoke puffs skip proximity depth-read and backlight for smooth FPS in smoke clouds
+				mat.backlight_enabled = true
+				mat.backlight = Color(0.25, 0.25, 0.25)
+			else:
+				mat.disable_receive_shadows = true
 			if glow_floor > 0.0:
 				# a smoke cloud in an unlit room is still grey to the eye, never a black hole
 				mat.emission_enabled = true

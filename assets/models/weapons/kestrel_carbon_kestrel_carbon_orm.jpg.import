@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cnpf0vwrlapgk"
-path.s3tc="res://.godot/imported/kestrel_carbon_kestrel_carbon_orm.jpg-0a46074f119a5c6e825dc150c0d8fed7.s3tc.ctex"
+path.bptc="res://.godot/imported/kestrel_carbon_kestrel_carbon_orm.jpg-0a46074f119a5c6e825dc150c0d8fed7.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "06c9e4757a247552718df1fe0a91d261"
+"md5": "c00008ede34a83ca1364843271fad555"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/kestrel_carbon_kestrel_carbon_orm.jpg"
-dest_files=["res://.godot/imported/kestrel_carbon_kestrel_carbon_orm.jpg-0a46074f119a5c6e825dc150c0d8fed7.s3tc.ctex"]
+dest_files=["res://.godot/imported/kestrel_carbon_kestrel_carbon_orm.jpg-0a46074f119a5c6e825dc150c0d8fed7.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

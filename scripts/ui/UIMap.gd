@@ -7,6 +7,7 @@ const PX_PER_M := 4.0
 
 var id: String = ""
 var title: String = ""
+var sector: String = ""
 var description: String = ""
 var bounds_min: Vector2 = Vector2(-50, -60) # x, z
 var bounds_max: Vector2 = Vector2(50, 60)
@@ -36,6 +37,7 @@ static func _load(map_id: String) -> UIMap:
 	if not (data is Dictionary):
 		return m
 	m.title = str(data.get("name", m.title)).replace("NEXUS // ", "")
+	m.sector = str(data.get("sector", ""))
 	m.description = str(data.get("description", ""))
 	var b: Dictionary = data.get("bounds", {})
 	if b.has("min"):
@@ -110,6 +112,11 @@ static func manifest() -> Dictionary:
 
 static func operator_profile(op_id: String) -> Dictionary:
 	return manifest().get("operators", {}).get(op_id, {"callsign": op_id.to_upper(), "name": "", "age": 0, "from": "", "bio": {"en": ""}})
+
+static func operator_callsign(op_id: String) -> String:
+	if op_id == "":
+		return ""
+	return str(operator_profile(op_id).get("callsign", op_id.to_upper())).to_upper()
 
 ## The words of an announcer event, only when there is exactly one take (so the words always match the voice).
 static func announcer_text(event: String) -> String:

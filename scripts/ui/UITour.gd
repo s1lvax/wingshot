@@ -174,6 +174,7 @@ func _menu_stops() -> void:
 		m.open_view("loadout")
 		await _wait(0.2) # the page puts the focus on your own rifle first
 		(m.loadout.cards["brecha"] as Button).grab_focus()
+		m.loadout._show("brecha") # (a press would put it in the class and save that)
 		await _wait(1.0)
 		await _snap("loadout2")
 	if _on("career"):
@@ -222,7 +223,7 @@ func _menu_stops() -> void:
 		await _strip("page", m.open_view.bind("play"))
 		m.open_view("loadout")
 		await _wait(1.5)
-		await _strip("gun", (m.loadout.cards["harrier"] as Button).grab_focus)
+		await _strip("gun", m.loadout._show.bind("harrier"))
 		await _wait(0.5)
 		await _strip("home", m.open_home)
 	m.open_home()

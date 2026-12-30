@@ -10,16 +10,18 @@ const WIRES: Array[Color] = [Color(0.55, 0.04, 0.03), Color(0.50, 0.40, 0.05), C
 var moved := Transform3D.IDENTITY                    # how far the bomb is from where its poses are written for
 var _case: Node3D
 var _knife: Node3D
+var _knife_id := "knife"
 var _wire: MeshInstance3D
 var _paint: StandardMaterial3D
 var _rest: Transform3D
 var _count := 0
 var _age := 0.0                                      # how far into the first round of it
 
-func _init(rig: ViewmodelRig, defusing: bool) -> void:
+func _init(rig: ViewmodelRig, defusing: bool, knife_id: String = "knife") -> void:
 	if defusing:
-		_knife = (load(WeaponDB.get_model_path("knife", rig.finish)) as PackedScene).instantiate()
-		SkinCatalog.apply_skin(_knife, rig.finish if rig.finish != "" else WeaponDB.local_finish("knife"))
+		_knife_id = "butterfly" if knife_id == "butterfly" else "knife"
+		_knife = (load(WeaponDB.get_model_path(_knife_id, rig.finish)) as PackedScene).instantiate()
+		SkinCatalog.apply_skin(_knife, rig.finish if rig.finish != "" else WeaponDB.local_finish(_knife_id))
 		add_child(_knife)
 		_wire = MeshInstance3D.new()
 		var m := CylinderMesh.new()
@@ -78,9 +80,15 @@ func follow(rig: ViewmodelRig, clip: Dictionary, t: float) -> void:
 		turned = 180.0 * smoothstep(0.0, 0.20, _age)
 		rig._model.visible = false
 	_knife.visible = rig._kind == "knife" or _age > 0.10      # (when what the hand held is out of the way)
-	_knife.transform = eye * rig._right.transform * rig._knife.knife_in_hand(rig._right, 0.0, turned)
+	if _knife_id == "butterfly":
+		_knife.transform = eye * rig._right.transform * Transform3D(Basis.IDENTITY, Vector3(-0.0145, -0.019, 0.011))
+	else:
+		_knife.transform = eye * rig._right.transform * rig._karambit.knife_in_hand(rig._right, 0.0, turned)
 	var c: PackedFloat32Array = rig._seen["L"][1]
 	var from: Vector3 = eye * (rig._left.transform * (rig._left.finger_points("index", c[3], c[4], c[5])[0][3] as Vector3))
+	if not clip.has("wire"):
+		_wire.visible = false
+		return
 	var span: Array = clip["wire"]
 	_wire.visible = t > float(span[0])
 	var to := Vector3(-0.030, -0.42, -0.62)

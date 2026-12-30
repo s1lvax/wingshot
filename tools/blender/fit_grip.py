@@ -5,7 +5,8 @@
 #
 # The weapon is turned into a distance field (1.2 mm a cell). A hand is 6 numbers for where it is and 20 for its
 # joints (the same 20 as HandRig.gd); all of them are moved until the web, the palm and every finger bone lie on the
-# surface, nothing sinks in, and the joints stay near a natural pose. The second hand also sees the first.
+# surface, nothing sinks in, the sleeve behind the wrist no more than the glove, and the joints stay near a natural pose.
+# The second hand also sees the first.
 # A hold can start `from` another one, and `push` says how a move holds the weapon at that moment (x y z, pitch yaw
 # roll on top of the hip pose), so that the wrist is right for it. `moved`: parts of the weapon that are not at rest then
 # ({"part_crane": (0, 0, 0, 0, 0, 100)}, as in a set's tables), `with`: a prop lying in the weapon ({"loader_shrike": the same}),
@@ -19,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 CELL = 0.0012
 FINGERS = ["thumb", "index", "middle", "ring", "pinky"]
 LIMIT = np.array([50, 55, 75] + [88, 104, 66] * 4, float)
+BEND = 62.0                                       # degrees the wrist bends to let the sleeve head for the elbow (as in HandRig.gd)
 # a hand at rest, fingers half closed: what a joint returns to when nothing holds it (degrees)
 REST = np.array([8, 14, 14, 34, 42, 24, 38, 46, 26, 42, 48, 28, 46, 50, 30, 30, 0, 0, 0, 0], float)
 SWING = np.array([0.0, 0.594, -0.804])            # the thumb's swing: straight out in front of the palm (as in HandRig.gd)
@@ -127,10 +129,38 @@ class Field:
     def __init__(self, tris, lo, hi, reach=0.03):
         self.lo = np.asarray(lo, float)
         self.n = np.ceil((np.asarray(hi) - self.lo) / CELL).astype(int) + 1
-        t = tris[((tris.max(1) > self.lo) & (tris.min(1) < np.asarray(hi))).all(1)]
-        wall = np.zeros(self.n, bool)
+        wall = self._wall(tris[((tris.max(1) > self.lo) & (tris.min(1) < np.asarray(hi))).all(1)], self.lo, self.n, CELL)
+        # What is outside is seen on the whole of it, coarsely: the box may cut a hollow thing open, and its inside is no air
+        big = 0.003
+        at = np.minimum(tris.reshape(-1, 3).min(0), self.lo) - 2 * big
+        n = np.ceil((np.maximum(tris.reshape(-1, 3).max(0), hi) - at) / big).astype(int) + 3
+        out = np.zeros(n, bool)
+        out[[0, -1]] = out[:, [0, -1]] = out[:, :, [0, -1]] = True
+        out = self._air(self._wall(tris, at, n, big), out)
+        i, j, k = (np.round((self.lo[a] + np.arange(self.n[a]) * CELL - at[a]) / big).astype(int) for a in range(3))
+        air = self._air(wall, out[np.ix_(i, j, k)])
+        k = int(reach / CELL)
+
+        def near(there):
+            d = np.where(there, 0.0, 1e6).astype(np.float32)
+            for ax in range(3):
+                d = np.moveaxis(d, ax, 0)
+                new = d.copy()
+                for s in range(1, k + 1):
+                    np.minimum(new[s:], d[:-s] + s * s, out=new[s:])
+                    np.minimum(new[:-s], d[s:] + s * s, out=new[:-s])
+                d = np.moveaxis(new, 0, ax)
+            return np.minimum(np.sqrt(d), k) * CELL
+        # (inside, how far it is to the air and not to the next wall: a drum has walls in it)
+        self.d = np.where(air, np.maximum(near(wall) - CELL * 0.35, 0.0), CELL - near(air))
+        self.solid = ~air
+
+    @staticmethod
+    def _wall(t, lo, n, cell):
+        """The cells a heap of triangles runs through."""
+        wall = np.zeros(n, bool)
         edge = np.maximum.reduce([np.linalg.norm(t[:, a] - t[:, b], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))])
-        steps = np.maximum(1, np.ceil(edge / (CELL * 0.6))).astype(int)
+        steps = np.maximum(1, np.ceil(edge / (cell * 0.6))).astype(int)
         for s in np.unique(steps):
             q = t[steps == s]
             i, k = np.meshgrid(np.arange(s + 1), np.arange(s + 1), indexing="ij")
@@ -138,30 +168,15 @@ class Field:
             u, v = i[ok] / s, k[ok] / s
             for part in np.array_split(q, max(1, len(q) * len(u) // 2000000 + 1)):
                 p = part[:, None, 0] * (1 - u - v)[None, :, None] + part[:, None, 1] * u[None, :, None] + part[:, None, 2] * v[None, :, None]
-                c = np.round((p.reshape(-1, 3) - self.lo) / CELL).astype(int)
-                c = c[((c >= 0) & (c < self.n)).all(1)]
+                c = np.round((p.reshape(-1, 3) - lo) / cell).astype(int)
+                c = c[((c >= 0) & (c < n)).all(1)]
                 wall[c[:, 0], c[:, 1], c[:, 2]] = True
-        air = self._air(wall)
-        k = int(reach / CELL)
-        d = np.where(wall, 0.0, 1e6).astype(np.float32)
-        for ax in range(3):
-            d = np.moveaxis(d, ax, 0)
-            new = d.copy()
-            for s in range(1, k + 1):
-                np.minimum(new[s:], d[:-s] + s * s, out=new[s:])
-                np.minimum(new[:-s], d[s:] + s * s, out=new[:-s])
-            d = np.moveaxis(new, 0, ax)
-        d = np.minimum(np.sqrt(d), k) * CELL
-        self.d = np.where(air, np.maximum(d - CELL * 0.35, 0.0), -d)
-        self.solid = ~air
+        return wall
 
     @staticmethod
-    def _air(wall):
-        air = np.zeros_like(wall)
-        for ax in range(3):
-            a = np.moveaxis(air, ax, 0)
-            a[0] = a[-1] = True
-        air &= ~wall
+    def _air(wall, air):
+        """Air spreads from where there is some until walls stop it."""
+        air = air & ~wall
         while True:
             before = air.sum()
             for ax in range(3):
@@ -238,6 +253,8 @@ class Hand:
                 seen.add(k)
                 keep.append(i)
         self.skin = np.array(keep)
+        near = np.where((self.v[:, 1] > 0.062) & (self.v[:, 1] < 0.16))[0]
+        self.sleeve = self.v[near[np.unique(np.round(self.v[near] / 0.010).astype(int), axis=0, return_index=True)[1]]] - self.wrist
         self.zone = {}
         for fi, f in enumerate(FINGERS):
             for k, s in enumerate(self.seg[fi]):
@@ -389,8 +406,11 @@ def fit(hand, field, s, left, elbow=None, rounds=60, say=True):
             out.append([0.05 * (a[fi * 3 + 2] - 0.55 * a[fi * 3 + 1])])
         out.append(stiff * x[3:6])
         if elbow is not None:
-            to = unit(elbow - (rr @ hand.wrist + o))
-            out.append([s.get("wrist", 0.35) * max(0.0, np.degrees(np.arccos(np.clip(rr[:, 1] @ to, -1, 1))) - 22.0)])
+            to = rr.T @ unit(elbow - (rr @ hand.wrist + o))
+            bent = np.degrees(np.arccos(np.clip(to[1], -1, 1)))
+            out.append([s.get("wrist", 0.35) * max(0.0, bent - 22.0)])
+            lie = turn(unit([to[2], 0, -to[0]]), np.radians(min(bent, BEND))) if bent > 0.1 else np.eye(3)
+            out.append(np.minimum(field((hand.sleeve @ lie.T + hand.wrist) @ rr.T + o) * 1000 + dent, 0) * 0.3)
         out.append(s.get("hold", 0.05) * x[:3])
         return np.concatenate([np.atleast_1d(np.asarray(q, float)) for q in out])
 
@@ -456,7 +476,7 @@ def solid(hand, g):
     return np.concatenate([t, cap])
 
 
-KEEP = ("elbow", "on", "turn", "cam", "ease_off")  # these go through as they are
+KEEP = ("elbow", "on", "turn", "about", "cam", "ease_off")  # these go through as they are
 
 
 def view(weapon):

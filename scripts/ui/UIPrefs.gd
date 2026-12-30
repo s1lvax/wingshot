@@ -10,14 +10,22 @@ const BINDABLE := [
 	["fire", "Fire"], ["ads", "Scope"], ["reload", "Reload"], ["inspect", "Inspect weapon"],
 	["weapon_primary", "Rifle"], ["weapon_secondary", "Sidearm"], ["weapon_melee", "Knife"], ["quick_switch", "Last weapon"],
 	[UI.MOLLY_ACTION, "Molly"], ["grenade_flash", "Flashbang"], ["grenade_smoke", "Smoke grenade"],
-	["streak_use", "Use streak"], ["interact", "Plant / defuse"], ["buy_menu", "Buy menu"], ["scoreboard", "Scoreboard"],
+	["streak_use", "Use streak"], ["interact", "Plant / defuse"], ["drop_bomb", "Drop bomb"], ["buy_menu", "Buy menu"], ["scoreboard", "Scoreboard"], ["team_orders", "Team orders"],
 ]
 
+const LEGACY_OPERATORS := {"attack": {"diesel": "veto", "nitro": "vertigo"}, "defense": {"eclipse": "radar", "auditor": "tundra"}}
+
 static var operators := {"attack": "veto", "defense": "radar"}
+
+static func normalize_operator(side: String, op_id: String) -> String:
+	if op_id in UI.OPERATORS.get(side, []):
+		return op_id
+	return str((LEGACY_OPERATORS.get(side, {}) as Dictionary).get(op_id, ""))
 static var video := {} # "full": bool, "vsync": int, only once the player has chosen
 static var crosshair := "dot" # dot, ticks, off
-static var reticles := {} # rifle id -> "mildot" | "cross" | "chevron" | "post"
+static var reticles := {} # rifle id -> "mildot" | "cross" | "chevron" | "post", or a Mythic one (MythicCatalog.RETICLES)
 static var reduce_motion := false
+static var static_cosmetics := false
 static var servers: Array = [] # ["192.168.1.20", ...] most recent first
 static var _defaults: Dictionary = {}
 static var _loaded := false
@@ -41,12 +49,14 @@ static func load_all() -> void:
 		return
 	for side: String in operators:
 		var v := str(cfg.get_value("operators", side, operators[side]))
-		if v in UI.OPERATORS[side]:
-			operators[side] = v
+		var mapped := normalize_operator(side, v)
+		if mapped != "":
+			operators[side] = mapped
 	servers = cfg.get_value("net", "servers", [])
 	crosshair = str(cfg.get_value("hud", "crosshair", "dot"))
 	reticles = cfg.get_value("loadout", "reticles", {})
 	reduce_motion = bool(cfg.get_value("video", "reduce_motion", false))
+	static_cosmetics = bool(cfg.get_value("video", "static_cosmetics", false))
 	_push_choices()
 	if cfg.has_section_key("video", "full"):
 		video["full"] = bool(cfg.get_value("video", "full"))
@@ -71,6 +81,7 @@ static func save() -> void:
 	cfg.set_value("hud", "crosshair", crosshair)
 	cfg.set_value("loadout", "reticles", reticles)
 	cfg.set_value("video", "reduce_motion", reduce_motion)
+	cfg.set_value("video", "static_cosmetics", static_cosmetics)
 	cfg.set_value("game", "defaults", 2)
 	for k: String in video:
 		cfg.set_value("video", k, video[k])
@@ -87,22 +98,33 @@ static func set_video(key: String, value: Variant) -> void:
 
 ## The scope picture chosen for a rifle. The heavy mil-dot unless the player picked another.
 static func reticle(rifle_id: String) -> String:
-	return str(reticles.get(rifle_id, "mildot"))
+	return MythicCatalog.reticle(MatchManager.profile, str(reticles.get(rifle_id, "mildot")))
 
 static func set_reticle(rifle_id: String, id: String) -> void:
-	reticles[rifle_id] = id
+	set_reticles([rifle_id], id)
+
+static func set_reticles(rifle_ids: Array, id: String) -> void:
+	for r: String in rifle_ids:
+		reticles[r] = id
 	_push_choices()
 	save()
 
 static func set_reduce_motion(on: bool) -> void:
 	reduce_motion = on
+	_push_choices()
+	save()
+
+static func set_static_cosmetics(on: bool) -> void:
+	static_cosmetics = on
 	UI.tell_surfaces("moving", 0.0 if on else 1.0)
 	_push_choices()
+	SkinCatalog._hold_still()
 	save()
 
 static func _push_choices() -> void:
 	GameConfig.reticles = reticles.duplicate()
 	GameConfig.reduce_motion = reduce_motion
+	GameConfig.static_cosmetics = static_cosmetics
 	GameConfig.settings_changed.emit()
 
 static func set_operator(side: String, id: String) -> void:

@@ -3,6 +3,8 @@ extends RefCounted
 ## Everything that is not a building's shell: streets and squares, stairs, free-standing walls, piers and iron
 ## columns, platforms, the tile bands of the wall-run lanes, heaps of rubble.
 
+const AftermathTune := preload("res://scripts/world/AftermathTune.gd")
+
 var grounds: Array[Dictionary] = []   # for the dressers, see CONTRACT-map.md
 var _sf: ArchSurface
 var _m: ArchMesher
@@ -101,6 +103,16 @@ func box(b: Dictionary, bi: int) -> void:
 		var long_wall := id.begins_with("muro_")
 		sk[1] = _sf.skin("plaster", ArchSurface.faded(Color("#dccaa2" if long_wall else ["#e2d6b8", "#d9c49c", "#ddd3c2"][int(h01 * 2.99)]), 0.3),
 			0.41 if long_wall else h01, {"wear": 0.58, "under": "stone", "damp": 0.6, "dry": 1.0 if indoor else 0.0})
+	if _map_id == "aftermath" and id == "platform":
+		sk[0] = _sf.skin("tilefloor", AftermathTune.PLATFORM_TINT, h01, AftermathTune.PLATFORM)
+	elif _map_id == "aftermath" and id.begins_with("metro_") and look == "azulejo":
+		var worn := {"wear": lerpf(AftermathTune.AZULEJO_WEAR.x, AftermathTune.AZULEJO_WEAR.y, h01)}
+		worn.merge(AftermathTune.AZULEJO_WET)
+		sk[1] = _sf.skin("azulejo_star", ArchSurface.faded(AftermathTune.AZULEJO, AftermathTune.AZULEJO_FADE), h01, worn)
+	elif _map_id == "aftermath" and id.begins_with("garage_") and look == "concrete":
+		sk[1] = _tinted(sk[1], AftermathTune.GARAGE_WALL)
+	elif _map_id == "aftermath" and id.begins_with("escalator_"):
+		sk[1] = _sf.skin("metal", ArchSurface.faded(Color(str(b["color"]))), h01, {"wear": AftermathTune.ESCALATOR_RUST})
 	if _map_id == "sandgate" and (id == "well" or str(b.get("shape", "")) == "palm"):
 		return  # DressSandgate fits the carved basin and the palm trunks to these boxes
 	if id in Dressing.BOX_IDS:
@@ -134,6 +146,10 @@ func box(b: Dictionary, bi: int) -> void:
 			elif place.begins_with("LARGO") or place.begins_with("ADRO"):
 				pat = "calcada_fan"
 			top = _sf.skin(pat, Color.WHITE, ArchSurface.hash01(id), {"dry": 1.0 if indoor else 0.0})
+		if _map_id == "aftermath":
+			for part: String in AftermathTune.FLOOR_TINT:
+				if id.begins_with(part):
+					top = _tinted(top, AftermathTune.FLOOR_TINT[part])
 		var stair := minf(w, d) <= 0.45
 		if mx.y - mn.y > 0.0 and _sp.ceil_above(c.x, mx.y + 0.05, c.z) > mx.y + 1.6:
 			grounds.append({"id": id, "min": mn, "max": mx, "surface": look if look != "" else "concrete", "place": place, "indoor": indoor, "stair": stair})
@@ -148,9 +164,12 @@ func box(b: Dictionary, bi: int) -> void:
 	var zs := _cuts(mn.z, mx.z, 4.0)
 	for i in xs.size() - 1:
 		for j in zs.size() - 1:
-			if not _sp.face_hidden(bi, 1, 1, mx.y, xs[i], xs[i + 1], zs[j], zs[j + 1]):
+			# face_hidden() looks at five points of a patch. In this corner of the station all five lie under other boxes
+			# and a strip of 1.6 by 2 metres between them does not: without the patch one sees the sky through it.
+			var seam := _map_id == "aftermath" and id in ["platform", "station_roof_11"] and xs[i] == 36.0 and zs[j] == 32.0
+			if seam or not _sp.face_hidden(bi, 1, 1, mx.y, xs[i], xs[i + 1], zs[j], zs[j + 1]):
 				_m.rect(1, 1, mx.y, xs[i], xs[i + 1], zs[j], zs[j + 1], top)
-			if mn.y > -1.9 and not _sp.face_hidden(bi, 1, -1, mn.y, xs[i], xs[i + 1], zs[j], zs[j + 1]):
+			if mn.y > -1.9 and (seam or not _sp.face_hidden(bi, 1, -1, mn.y, xs[i], xs[i + 1], zs[j], zs[j + 1])):
 				_m.rect(1, -1, mn.y, xs[i], xs[i + 1], zs[j], zs[j + 1], sk[2])
 	# the sides. A wall-run band stands a finger proud of the wall it is set in, so the two never fight.
 	var proud := 0.015 if wallrun else 0.0
@@ -183,6 +202,10 @@ func box(b: Dictionary, bi: int) -> void:
 		_stub_beams(mn, mx, sk[1])
 	if kind == "pillar" and hgt > 2.0 and maxf(w, d) <= 1.6 and look != "wood":
 		_pier_bands(mn, mx, sk[1])
+
+## The same finish under a tint. Finishes are shared between boxes, so never change one in place.
+func _tinted(s: ArchSkin, by: Color) -> ArchSkin:
+	return _sf.skin(s.layer, (s.color * by).linear_to_srgb(), s.seed, {"under": s.key.get_slice("|", 1), "wear": s.color.a, "damp": s.damp, "dry": s.dry})
 
 ## What carries the end of the station gallery that sticks out through the breach: its own beams, running on inside,
 ## and a strut down to the wall. All of it hangs above 5 m, clear of any head in the street.

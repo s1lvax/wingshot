@@ -21,6 +21,7 @@ signal chain_kept(kind: String, speed: float) # a movement chain made in time: s
 const WALK_SPEED := MoveSim.WALK_SPEED
 const AVATAR_PATH := "res://scripts/chars/Avatar.gd"
 const AVATAR_STATE_PATH := "res://scripts/chars/AvatarState.gd"
+const Arc := preload("res://scripts/fx/GrenadeArc.gd")
 
 var combatant_id: String = "p1"
 var map_builder: Node
@@ -85,11 +86,14 @@ var speed_fx: float = 0.0
 var _jump_p: bool = false
 var _crouch_p: bool = false
 var _fire_p: bool = false
+var _menu_click: bool = false # the button went down on a menu and is not up yet
 var _reload_p: bool = false
 var _slot: String = ""
 var _throw: String = ""
 var _nade_shown: String = "" # the throwable the weapon view is holding
+var _arc := Arc.new()        # where it would fly
 var _streak: bool = false
+var _drop_bomb_p: bool = false
 
 # Camera feel
 var _eye_h: float = MoveSim.EYE_HEIGHT
@@ -135,6 +139,7 @@ func _ready() -> void:
 	camera.far = 420.0
 	camera.cull_mask = 1 # the world; the weapon is drawn on top from its own camera
 	head.add_child(camera)
+	add_child(_arc)
 
 	# The first-person weapon has its own layer, camera and light so it never pokes into a wall
 	vm_canvas = CanvasLayer.new()
@@ -441,6 +446,9 @@ func _on_spawned(id: String) -> void:
 	_trauma = 0.0
 	_smooth_y = c["pos"].y
 	_shown_weapon = ""
+	_nade_shown = ""
+	if viewmodel != null and viewmodel.has_method("set_bomb_work"):
+		viewmodel.set_bomb_work(false)
 	_ensure_avatar(c)
 	if avatar != null and avatar.has_method("respawn"):
 		avatar.respawn()
@@ -524,6 +532,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("grenade_flash"): _throw = "flash"
 	elif event.is_action_pressed("grenade_smoke"): _throw = "smoke"
 	elif event.is_action_pressed("streak_use"): _streak = true
+	elif event.is_action_pressed("drop_bomb"): _drop_bomb_p = true
 
 ## Called by the match once per simulation tick: what the player is pressing right now.
 func _sample_input() -> MoveInput:
@@ -539,6 +548,7 @@ func _sample_input() -> MoveInput:
 			return o
 		return inp
 	var live := not input_locked and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_menu_click = Input.is_action_pressed("fire") and (_menu_click or not live) # (the shop closes by itself as a round goes live)
 	if live:
 		var v := Input.get_vector("move_left", "move_right", "move_back", "move_forward")
 		inp.right = v.x
@@ -546,9 +556,10 @@ func _sample_input() -> MoveInput:
 		inp.jump = Input.is_action_pressed("jump")
 		inp.crouch = Input.is_action_pressed("crouch")
 		inp.sprint = Input.is_action_pressed("sprint")
-		inp.fire = Input.is_action_pressed("fire")
+		inp.fire = Input.is_action_pressed("fire") and not _menu_click
 		inp.ads = Input.is_action_pressed("ads")
 		inp.interact = Input.is_action_pressed("interact")
+		inp.drop_bomb = _drop_bomb_p
 		inp.jump_pressed = _jump_p
 		inp.crouch_pressed = _crouch_p
 		inp.fire_pressed = _fire_p
@@ -566,6 +577,7 @@ func _sample_input() -> MoveInput:
 	_slot = ""
 	_throw = ""
 	_streak = false
+	_drop_bomb_p = false
 	return inp
 
 ## True when these keys leave no room for an inspect: it must not start, and one that is running ends.
@@ -709,6 +721,7 @@ func _spectate_next(step: int = 1) -> void:
 # ---------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_arc.visible = false # shown again below while there is a throw to aim, and by nothing else
 	if not MatchManager.active or not visible:
 		return
 	var c := _me()
@@ -743,6 +756,8 @@ func _process(delta: float) -> void:
 	is_sliding = c["move_state"] == "sliding"
 	is_wallrunning = c["move_state"].begins_with("wallrun")
 	wallrun_side = 1.0 if c["move_state"] == "wallrun_right" else (-1.0 if c["move_state"] == "wallrun_left" else 0.0)
+	if c["thrusting"] and not is_boosting:
+		GameConfig.rumble(0.35, 0.12, 0.09) # the valve, felt once in the hands; the weapon and the lens do the rest
 	is_boosting = c["thrusting"]
 	var on_floor := b.on_ground()
 	var hspd := b.speed_xz()
@@ -801,10 +816,13 @@ func _process(delta: float) -> void:
 		set_viewmodel_active(true)
 	_drive_viewmodel(c, spec, delta, hspd, on_floor)
 	_drive_avatar(c, b)
+	if c["nade"] != "" and not MatchManager.playback["active"] and not MatchManager._nobody_plays():
+		_arc.show_flight(MatchManager.predict_throw(MatchManager.local_id, c["nade"], yaw + punch.y, pitch + punch.x, global_position),
+			c["nade"], camera.global_transform, delta)
 	_emit_hud_state(c, b)
 
 func _drive_viewmodel(c: Dictionary, spec: Dictionary, delta: float, hspd: float, on_floor: bool, quiet: bool = false) -> void:
-	# A picked throwable sits in the hand until the right click throws it
+	# A picked throwable sits in the hand until the left click throws it
 	var nade: String = c.get("nade", "")
 	if nade != _nade_shown:
 		if nade != "" and viewmodel.has_method("hold_throw"):
@@ -824,7 +842,9 @@ func _drive_viewmodel(c: Dictionary, spec: Dictionary, delta: float, hspd: float
 		viewmodel.equip_weapon(wid, quiet) # quiet: it was in the hands already, no draw
 	# A reload: a magazine is one move, rounds that go in one by one are one for each ("" = stopped before its end)
 	var step := PlayerController._reload_step_of(c)
-	if step != _reload_step:
+	if nade != "":
+		_reload_step = ""
+	elif step != _reload_step:
 		var stage: String = c["reload_stage"]
 		if stage != "" and viewmodel.has_method("reload_stage"):
 			viewmodel.reload_stage(stage, float(spec["reload_start" if stage == "port" else "reload_" + stage]))
@@ -835,6 +855,12 @@ func _drive_viewmodel(c: Dictionary, spec: Dictionary, delta: float, hspd: float
 		_reload_step = step
 	if "charge" in viewmodel:
 		viewmodel.charge = c["charge"]
+	if "thermal_charge" in viewmodel:
+		viewmodel.thermal_charge = float(c.get("thermal", 0.0))
+	if "throw_wind" in viewmodel:
+		viewmodel.throw_wind = float(c.get("nade_wind", 0.0))
+	if "melee_weapon_id" in viewmodel:
+		viewmodel.melee_weapon_id = melee_weapon
 	if viewmodel.has_method("set_bomb_work"):
 		var work: float = maxf(c["planting"], c["defusing"])
 		viewmodel.set_bomb_work(work > 0.0, work, c["defusing"] > 0.0)
@@ -954,6 +980,8 @@ func _emit_hud_state(c: Dictionary, b: MoveBody) -> void:
 	var watch_kind := ""
 	if MatchManager.watched_id != "":
 		watch_kind = str(MatchManager.playback["kind"]) if MatchManager.playback["active"] else "spectate"
+	var pickup := MatchManager.nearest_pickup(MatchManager.local_id) if (c["alive"] and not MatchManager.playback["active"]) else {}
+	var pickup_name: String = str(WeaponDB.WEAPONS.get(str(pickup.get("weapon_id", "")), {}).get("name", ""))
 	hud_updated.emit({
 		"hp": c["hp"], "money": c["money"], "alive": c["alive"], "team": c["team"],
 		"mode": MatchManager.mode, "unlimited_money": MatchManager.mode == "freeplay",
@@ -978,6 +1006,9 @@ func _emit_hud_state(c: Dictionary, b: MoveBody) -> void:
 		"plant_progress": c["planting"], "defuse_progress": c["defusing"],
 		"can_plant": snd and c["alive"] and c["has_bomb"] and MatchManager.phase == "live" and _site_here() != "",
 		"can_defuse": snd and c["alive"] and (c["team"] == "defense" or MatchManager.mode == "freeplay") and MatchManager.phase == "bomb_planted" and global_position.distance_to(bomb["pos"]) < 2.2,
+		"can_pickup_weapon": not pickup.is_empty(),
+		"pickup_weapon_name": pickup_name,
+		"pickup_progress": float(c.get("pickup_progress", 0.0)),
 		"wallrunning": is_wallrunning, "sliding": is_sliding, "speed": b.speed_xz() if b != null else 0.0,
 		"throwable": v.get("nade", ""), "throwable_count": int(v.get(MatchManager.NADE_KEYS.get(v.get("nade", ""), ""), 0)),
 		"nade": v.get("nade", ""), 

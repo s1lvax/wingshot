@@ -199,7 +199,7 @@ func _carried(vel: Vector3, crouch: bool, ads: float, seconds: float = 1.0, step
 	return rig._pivot.transform
 
 ## Into a strafe the weapon is shifted and banked, in a crouch canted and tucked in, whatever weapon it is; and at the
-## eye there is nothing of either.
+## eye there is nothing of either, nor of the steps.
 func test_the_body_is_in_the_arms_and_not_at_the_eye() -> void:
 	for id: String in GUNS:
 		_begin(id)
@@ -214,6 +214,7 @@ func test_the_body_is_in_the_arms_and_not_at_the_eye() -> void:
 			var low := _carried(Vector3.ZERO, true, ads)
 			seen.append([_turned(left, right).z, (right.origin - left.origin).x * 1000.0, _turned(stand, low).z, (low.origin - stand.origin).z * 1000.0])
 			if ads > 0.0:
+				ok(right.origin.distance_to(stand.origin) < 0.0002 and _turned(stand, right).length() < 0.05, "%s: the steps show at the eye: %.2f mm, %.2f degrees" % [id, right.origin.distance_to(stand.origin) * 1000.0, _turned(stand, right).length()])
 				ok(right.origin.distance_to(left.origin) < 0.0002 and absf(seen[1][0]) < 0.05, "%s: a strafe shows at the eye: %s" % [id, str(seen[1])])
 				ok(low.origin.distance_to(stand.origin) < 0.0002 and absf(seen[1][2]) < 0.05, "%s: a crouch shows at the eye: %s" % [id, str(seen[1])])
 			else:
@@ -248,7 +249,7 @@ func test_every_frame_rate_looks_the_same() -> void:
 ## Down on to a foot quicker than up off it, one foot heavier than the other, and no corner anywhere: not a clock.
 func test_the_stride_has_weight() -> void:
 	var walk: Dictionary = ViewClip.tune("merlin")["WALK"]
-	for what: Array in [["the head", func(ph: float) -> float: return Feel.bob(ph, 1.0).y], ["the weapon", func(ph: float) -> float: return (ViewClip.wave(walk, ph)[0] as Vector3).y / 0.0036]]:
+	for what: Array in [["the head", func(ph: float) -> float: return Feel.bob(ph, 1.0).y], ["the weapon", func(ph: float) -> float: return (ViewClip.wave(walk, ph)[0] as Vector3).y / absf(walk["y"][2])]]:
 		var y: Array[float] = []
 		for i in 722:
 			y.append((what[1] as Callable).call(TAU * i / 720.0))
@@ -268,7 +269,8 @@ func test_the_stride_has_weight() -> void:
 
 ## The match with one player in it whom we see through their own eyes: strafing, sprinting, a jump and its landing, and
 ## a knife that meets something.
-## The most that the head tips, swings off its place, bends its knees and nods; and how far a strafe moves the weapon.
+## The most that the head tips, swings off its place, bends its knees and nods, and that the view widens; and how far a
+## strafe moves the weapon.
 func _run_about(calm: bool, watched: bool) -> Dictionary:
 	_setup("snd", {}, [["me", "attack"], ["foe", "defense"]])
 	_arena()
@@ -281,7 +283,7 @@ func _run_about(calm: bool, watched: bool) -> Dictionary:
 	var pc := PlayerController.new()
 	tree.root.add_child(pc)
 	mm.local_input_provider = func() -> MoveInput: return sent.get("me", MoveInput.new())
-	var most := {"tip": 0.0, "sway": 0.0, "dip": 0.0, "nod": 0.0, "arms": 0.0}
+	var most := {"tip": 0.0, "sway": 0.0, "dip": 0.0, "nod": 0.0, "wide": 0.0, "arms": 0.0}
 	var home := Transform3D.IDENTITY
 	_press("me", {})
 	for i in 200:
@@ -292,6 +294,8 @@ func _run_about(calm: bool, watched: bool) -> Dictionary:
 			_press("me", {"forward": 1.0, "sprint": true})
 		elif i == 140:
 			_press("me", {"forward": 1.0, "jump": true, "jump_pressed": true})
+		elif i == 150:
+			pc.add_trauma(1.0)                                # (something goes off beside them)
 		elif i == 185:
 			pc.viewmodel.melee_bite(Vector3(-3.4, 0.8, 0.0), true)
 		_step()
@@ -305,6 +309,7 @@ func _run_about(calm: bool, watched: bool) -> Dictionary:
 		var off: Vector3 = pc.head.global_position - (mm.get_view_pos("me") if watched else pc.global_position)
 		most["tip"] = maxf(most["tip"], rad_to_deg(absf(look.z)))
 		most["nod"] = maxf(most["nod"], rad_to_deg(absf(look.x)))
+		most["wide"] = maxf(most["wide"], absf(pc.camera.fov - GameConfig.base_fov))
 		if i < 140:
 			most["sway"] = maxf(most["sway"], Vector2(off.x, off.z).length() * 1000.0)
 			most["dip"] = maxf(most["dip"], absf(off.y - MoveSim.EYE_HEIGHT) * 1000.0)
@@ -320,41 +325,52 @@ func _run_about(calm: bool, watched: bool) -> Dictionary:
 	mm.stop_match()
 	return most
 
-## "Reduce motion": the head neither tips, bobs nor nods, and the weapon does not swing about, in play or looking on.
+## "Reduce motion": the head neither tips, bobs, nods nor shakes and the view does not widen, in play or looking on; but
+## the weapon is still carried by feet that walk.
 func test_reduce_motion_keeps_the_view_still() -> void:
 	for watched: bool in [false, true]:
 		var who := "looking on" if watched else "in play"
 		var moving := _run_about(false, watched)
 		var calm := _run_about(true, watched)
 		note("%s: %s; with less motion %s" % [who, str(moving), str(calm)])
-		ok(moving["tip"] > 1.0 and moving["sway"] > 4.0 and moving["dip"] > 5.0 and moving["nod"] > 0.5 and moving["arms"] > 8.0, "%s the run is not felt: %s" % [who, str(moving)])
-		ok(calm["tip"] < 0.001 and calm["sway"] < 0.1 and calm["dip"] < 0.1 and calm["nod"] < 0.001 and calm["arms"] < 0.5, "%s it still moves with less motion asked for: %s" % [who, str(calm)])
+		ok(moving["tip"] > 1.0 and moving["sway"] > 4.0 and moving["dip"] > 5.0 and moving["nod"] > 0.5 and moving["arms"] > 8.0 and (watched or moving["wide"] > 1.0), "%s the run is not felt: %s" % [who, str(moving)])
+		ok(calm["tip"] < 0.001 and calm["sway"] < 0.1 and calm["dip"] < 0.1 and calm["nod"] < 0.001 and calm["wide"] < 0.001, "%s the view still moves with less motion asked for: %s" % [who, str(calm)])
+		ok(calm["arms"] > 6.0 and calm["arms"] < moving["arms"] * 0.8, "%s the weapon is a statue, or swings as far as ever, with less motion asked for: %s" % [who, str(calm)])
 
-## The same for what is in the hands: the arms of a runner are held out but do not pump, and nobody is seen to breathe.
-func test_reduce_motion_keeps_the_arms_still() -> void:
+## The same for what is in the hands: nobody is seen to breathe, but walking, running and going along a wall are still in
+## the arms, two thirds as far and without a jerk. Only a frozen rig (screenshots) has none of it.
+func test_less_motion_leaves_the_stride_in_the_arms() -> void:
+	const FRAME := 1.0 / 60.0
 	for id: String in GUNS:
-		var most := {}
-		for calm: bool in [false, true]:
-			GameConfig.reduce_motion = calm
-			_begin(id)
-			rig.debug_freeze = false
-			for how: Array in [["standing", 0.0, 0.0], ["in a run", 7.0, 0.0], ["along a wall", 8.0, -1.0]]:
+		var seen := {}
+		_begin(id)
+		for mode: String in ["full", "less", "frozen"]:
+			GameConfig.reduce_motion = mode == "less"
+			rig.debug_freeze = mode == "frozen"
+			seen[mode] = {}
+			for how: Array in [["standing", 0.0, 0.0], ["walking", 4.9, 0.0], ["in a run", 7.0, 0.0], ["along a wall", 8.0, -1.0]]:
 				rig.game_sprinting = int(how[0] == "in a run")
-				_hold(1.5, 1.0 / 120.0, 0.0, how[1], how[2])
-				var home: Array[Vector3] = []
+				rig._bob_phase = 0.0                            # (the same feet every time)
+				_hold(1.0, FRAME, 0.0, how[1], how[2])
+				var path: Array[PackedVector3Array] = []        # the weapon and both hands
 				var off := 0.0
-				for i in 90:
-					_hold(1.0 / 120.0, 1.0 / 120.0, 0.0, how[1], how[2])
-					var now: Array[Vector3] = [rig._pivot.position, rig._pivot.transform * rig._left.position, rig._pivot.transform * rig._right.position]
-					if i == 0:
-						home = now
+				var jerk := 0.0                                 # how much its speed changes from one picture to the next, m/s
+				for i in 45:
+					_hold(FRAME, FRAME, 0.0, how[1], how[2])
+					path.append(PackedVector3Array([rig._pivot.position, rig._pivot.transform * rig._left.position, rig._pivot.transform * rig._right.position]))
 					for k in 3:
-						off = maxf(off, home[k].distance_to(now[k]) * 1000.0)
-				if calm:
-					ok(off < 0.1, "%s: %s it still moves by %.1f mm with less motion asked for" % [id, how[0], off])
-				else:
-					most[how[0]] = snappedf(off, 0.1)
-			_end()
+						off = maxf(off, path[0][k].distance_to(path[i][k]) * 1000.0)
+						if i > 1:
+							jerk = maxf(jerk, (path[i][k] - 2.0 * path[i - 1][k] + path[i - 2][k]).length() / FRAME)
+				seen[mode][how[0]] = [snappedf(off, 0.1), snappedf(jerk, 0.01)]
+		_end()
 		GameConfig.reduce_motion = false
-		note("%s: millimetres it moves by when less motion is not asked for: %s" % [id, str(most)])
-		ok(most["in a run"] > 15.0 and most["along a wall"] > 8.0, "%s: the run is not in the arms: %s" % [id, str(most)])
+		note("%s: millimetres it moves by, and how suddenly: %s" % [id, str(seen)])
+		ok(seen["less"]["standing"][0] < 0.1, "%s: it breathes with less motion asked for: %s" % [id, str(seen["less"])])
+		for how: String in ["walking", "in a run", "along a wall"]:
+			var full: Array = seen["full"][how]
+			var less: Array = seen["less"][how]
+			ok(full[0] > 15.0, "%s: %s it is hardly in the arms: %s" % [id, how, str(full)])
+			ok(absf(less[0] / full[0] - 0.65) < 0.1, "%s: %s less motion is %.2f of it all" % [id, how, less[0] / full[0]])
+			ok(full[1] < 0.8 and less[1] < 0.5, "%s: %s there is a jerk in it: %s, %s" % [id, how, str(full), str(less)])
+			ok(seen["frozen"][how][0] < 0.1, "%s: %s a frozen rig moves: %s" % [id, how, str(seen["frozen"])])

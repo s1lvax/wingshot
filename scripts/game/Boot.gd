@@ -3,10 +3,18 @@ extends Node
 ## them, holds a port so that nobody updates the game under its feet, and tells the starter when the menu is there.
 ## Run from source there are no packs and no starter: only version() does anything then.
 
+signal update_available(latest: String)
+
 const PACKS := "res://packs.json"                   # the pack names; tools/release writes it into the exported game
+const UPDATE_MANIFEST_URL := "https://dl.wingshot.online/latest/download/manifest.txt"
+const CHECK_INTERVAL_SEC := 90.0
+
+var latest_version: String = ""
 
 var _note := ""                                     # the file in which the starter waits for a word from us
 var _ports := [PacketPeerUDP.new(), PacketPeerUDP.new()]
+var _check_timer: Timer
+var _check_busy: bool = false
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -32,13 +40,78 @@ func _init() -> void:
 			_tell("broken")                         # the starter fetches it again
 			OS.kill(OS.get_process_id())
 
+func _ready() -> void:
+	if DisplayServer.get_name() != "headless" and not "--autoplay" in OS.get_cmdline_user_args() and OS.get_environment("WINGSHOT_NO_UPDATE_CHECK") != "1":
+		_check_timer = Timer.new()
+		_check_timer.wait_time = CHECK_INTERVAL_SEC
+		_check_timer.one_shot = false
+		_check_timer.timeout.connect(check_for_update)
+		add_child(_check_timer)
+		_check_timer.start()
+		get_tree().create_timer(2.0).timeout.connect(check_for_update)
+
 ## The version of the game: application/config/version in project.godot, the only place where it is written.
 func version() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0"))
 
+## Checks the live release manifest for a newer version. Fails quietly when offline.
+func check_for_update() -> void:
+	if _check_busy or update_required():
+		return
+	_check_busy = true
+	var http := HTTPRequest.new()
+	http.timeout = 8.0
+	http.max_redirects = 2
+	http.use_threads = true
+	add_child(http)
+	var err := http.request(UPDATE_MANIFEST_URL, PackedStringArray(["Cache-Control: no-cache"]))
+	if err != OK:
+		http.queue_free()
+		_check_busy = false
+		return
+	var got: Array = await http.request_completed
+	http.queue_free()
+	_check_busy = false
+	if int(got[0]) != HTTPRequest.RESULT_SUCCESS or int(got[1]) != 200:
+		return
+	var body := (got[3] as PackedByteArray).get_string_from_utf8()
+	for raw_line: String in body.split("\n"):
+		var line := raw_line.strip_edges()
+		if line == "":
+			continue
+		var re := RegEx.new()
+		re.compile("^[0-9]+(\\.[0-9]+)+$")
+		if re.search(line) != null:
+			flag_update(line)
+		break
+
+## Records a newer live version and notifies the UI once per version.
+func flag_update(ver: String) -> void:
+	var clean := ver.strip_edges()
+	if clean == "" or not newer(clean, version()):
+		return
+	if clean != latest_version:
+		latest_version = clean
+		update_available.emit(clean)
+
+func clear_update() -> void:
+	latest_version = ""
+
+func update_required() -> bool:
+	return latest_version != "" and newer(latest_version, version())
+
+func has_starter() -> bool:
+	return _starter() != ""
+
 ## Whether an UPDATE button helps against a host with this version: it is newer than ours, and there is a starter.
 func can_update(host_version: String) -> bool:
 	return newer(host_version, version()) and _starter() != ""
+
+## Closes the game. If launched through the starter, it installs the new version automatically.
+func update_and_restart() -> void:
+	if _starter() != "":
+		OS.create_process(_starter(), _starter_args() + PackedStringArray(["--update"]))
+	get_tree().quit(0)
 
 ## Closes the game. The starter brings in the new version, starts it and it joins that host again.
 func update_and_rejoin(address: String, port: int) -> void:

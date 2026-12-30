@@ -1,142 +1,156 @@
 {
  "id": "peregrine",
- "finish": "carbon",
- "source": "kairos-carbon.blend",
- "triangles": {
-  "body": 90870,
-  "part_bolt": 5230,
-  "part_mag": 2300,
-  "part_safety": 2126,
-  "part_trigger": 336
- },
- "triangles_total": 100862,
- "triangles_source": 173636,
+ "source": "weapons_v3.py",
+ "bake_size": 2048,
+ "triangles_source": 68246,
  "checks": {
-  "culling_shows_px": 113
+  "max_normal_error": 2.9265880584716797e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.0884,
-   -0.099,
-   -0.86
-  ],
-  [
-   0.0369,
-   0.1634,
-   0.29
-  ]
- ],
- "length_m": 1.15,
  "anchors": {
-  "grip": [
-   0.0,
-   -0.033,
-   -0.0
-  ],
-  "support": [
-   0.0,
-   0.023,
-   -0.349
-  ],
   "muzzle": [
    0.0,
-   0.058,
+   0.066,
    -0.86
   ],
   "eject": [
-   0.028,
-   0.061,
-   -0.126
+   0.027,
+   0.066,
+   -0.14
   ],
-  "eye": [
+  "support": [
    0.0,
-   0.13,
-   0.131
+   0.013,
+   -0.35
+  ],
+  "grip": [
+   0.0,
+   -0.033,
+   0.0
   ],
   "trigger": [
    0.0,
-   0.00605,
-   -0.084
+   0.002,
+   -0.076
   ],
   "mag": [
    0.0,
-   0.018,
-   -0.17731
+   0.008,
+   -0.175
+  ],
+  "eye": [
+   0.0,
+   0.139,
+   0.131
+  ],
+  "laser": [
+   -0.0235,
+   0.06,
+   -0.508
   ]
  },
+ "atlas": {
+  "fill": 0.5223588511791574,
+  "texels_per_unit": 1397.0767254844775
+ },
  "parts": {
-  "part_bolt": {
+  "part_trigger": {
    "pivot": [
     0.0,
-    0.058,
-    -0.042
+    0.02,
+    -0.074
    ],
-   "note": "Lift on -X, then translate on +X"
-  },
-  "part_mag": {
-   "pivot": [
-    0.0,
-    0.002,
-    -0.173
-   ],
-   "note": "Translate down on -Z"
+   "note": "Rotate -14 degrees about X to squeeze."
   },
   "part_safety": {
    "pivot": [
     0.0,
-    0.028,
-    -0.036
+    0.031,
+    -0.025
    ],
-   "note": "Rotate on Y"
+   "note": "Selector detent. Rotate about X."
   },
-  "part_trigger": {
+  "part_mag": {
    "pivot": [
     0.0,
-    0.018,
-    -0.068
+    0.0,
+    -0.175
    ],
-   "note": "Rotate on -Y"
+   "note": "Withdraw down -Y along the well, reseat +Y."
+  },
+  "part_bolt": {
+   "pivot": [
+    0.0,
+    0.066,
+    -0.039
+   ],
+   "note": "Straight pull along +Z, then drive forward along -Z."
+  },
+  "part_barrel": {
+   "pivot": [
+    0.0,
+    0.066,
+    -0.306
+   ],
+   "note": "Recoil along +Z 0\u201316 mm. Match tube, brake and both damper rods travel together."
   }
  },
  "wear": {
   "lo": [
-   -0.7920000553131104,
-   -0.08868949115276337,
-   -0.11700000613927841
+   -0.8600000441074371,
+   -0.08772000670433044,
+   -0.11010869592428207
   ],
   "hi": [
-   0.3580000102519989,
-   0.03686000406742096,
-   0.14539499580860138
+   0.28997185826301575,
+   0.034050002694129944,
+   0.17205001413822174
   ],
   "spots": [
    [
-    0.026000000536441803,
+    -0.17500001192092896,
     0.0,
-    0.04000000283122063
+    0.00800000037997961
    ],
    [
-    -0.10500000417232513,
-    0.0,
-    -0.01600000075995922
+    -0.14000000059604645,
+    0.027000000700354576,
+    0.06599999964237213
    ],
    [
-    -0.058000002056360245,
-    0.02800000086426735,
-    0.0430000014603138
-   ],
-   [
-    -0.10930868983268738,
+    -0.07600000500679016,
     0.0,
-    0.0
+    0.0020000000949949026
    ]
   ]
  },
- "atlas": {
-  "fill": 0.408722877051519,
-  "texels_per_unit": 1294.5421591725449
+ "finish": "carbon",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 44575,
+  "part_trigger": 676,
+  "part_safety": 1812,
+  "inspection_glass": 216,
+  "part_mag": 6216,
+  "part_bolt": 4540,
+  "eyepiece_glass": 476,
+  "objective_glass": 476,
+  "part_barrel": 9207
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13997
+ "bounds": [
+  [
+   -0.08772,
+   -0.110109,
+   -0.86
+  ],
+  [
+   0.03405,
+   0.17205,
+   0.289972
+  ]
+ ],
+ "length_m": 1.149972,
+ "triangles_total": 68194,
+ "triangles_lod": 13953,
+ "triangles_far": 1548
 }

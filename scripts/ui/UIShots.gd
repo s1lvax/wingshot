@@ -13,6 +13,8 @@ var _n := 0
 
 func _ready() -> void:
 	_main = ui.get_parent()
+	ui.menu.account.required = false # nobody is there to sign in
+	ui.menu.account.close()
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_run.call_deferred()
 
@@ -281,7 +283,12 @@ func _faces() -> void:
 
 ## Where each map's picture is taken from: [eye, what it looks at, field of view]. They go to the output folder; the ones to keep are
 ## graded by hand and put into assets/ui/maps.
-const PIC_FROM := {"ribeira": [Vector3(-37.4, 2.6, 40.0), Vector3(-37.0, 3.0, -4.0), 62.0], "freight": [Vector3(-9.3, 7.15, 1.05), Vector3(20, 3.6, -20), 56.0], "sandgate": [Vector3(-12.2, 1.55, -23.4), Vector3(2.2, 9.4, -66), 54.0]}
+const PIC_FROM := {
+	"aftermath": [Vector3(6.88, 2.4, 9.33), Vector3(-2.17, 2.7, -0.6), 66.0],
+	"ribeira": [Vector3(-37.4, 2.6, 40.0), Vector3(-37.0, 3.0, -4.0), 62.0],
+	"freight": [Vector3(-9.3, 7.15, 1.05), Vector3(20, 3.6, -20), 56.0],
+	"sandgate": [Vector3(-12.2, 1.55, -23.4), Vector3(2.2, 9.4, -66), 54.0],
+}
 func _map_pics() -> void:
 	ui.root.visible = false
 	var mb: Node = _main.get("map_builder")

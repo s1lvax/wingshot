@@ -4,7 +4,8 @@ shader_type canvas_item;
 
 instance uniform vec4 base = vec4(0.2, 0.2, 0.2, 1.0);
 instance uniform vec4 accent = vec4(1.0, 0.7, 0.2, 1.0);
-instance uniform float pattern = 0.0; // SkinPic.PATTERNS, from 1
+instance uniform float pattern = 0.0; // SkinPic.PATTERNS, from 1; 10 and up are Mythic and move
+uniform float motion_scale : hint_range(0.0, 1.0) = 1.0; // 0: they stand still
 
 varying vec4 tint;
 
@@ -70,6 +71,45 @@ float cover(vec2 p) {
 	return 0.0;
 }
 
+// ---------- the Mythic five: weapon_skin.gdshader's own paints, on a weapon as flat as its picture
+#include "res://shaders/mythic_paint.gdshaderinc"
+
+const float UNITS = 6.5; // of the pattern, from one end of a picture to the other
+
+vec3 seen(vec3 light) { // (a picture is drawn in the colours of the screen)
+	return pow(max(light, vec3(0.0)), vec3(0.4545));
+}
+
+// The paint at a place of the picture, `mid` is its middle; in `shine` the light it gives, in `mark` what its accents take.
+vec3 mythic(int k, vec2 at, vec2 mid, float t, out vec3 shine, out vec3 mark) {
+	float scale = UNITS / (mid.x * 2.0);
+	vec3 p = vec3(0.3, (mid.y - at.y) * scale, (mid.x - at.x) * scale);
+	vec3 n = vec3(1.0, 0.0, 0.0);
+	vec3 d = normalize(vec3(-1.0, -0.04, 0.10));
+	float px = max(length(dFdx(at)), length(dFdy(at))) * scale;
+	vec3 ground = pow(base.rgb, vec3(2.2));
+	vec3 other = pow(accent.rgb, vec3(2.2));
+	mark = accent.rgb;
+	Paint m;
+	float h; // (the hole and the folds matter to nobody here)
+	if (k == 10) {
+		vec3 core = mid.x > 3.0 ? vec3(0.0, 0.0, -1.5) : vec3(0.0, 0.10, 0.15); // in the blade of a knife, over the magazine of a gun
+		m = Paint(ground, dark_matter(p, d, px, t, core, 0.20, 1.0, h), vec3(0.0), 0.0, 0.0);
+	} else if (k == 11) {
+		m = kintsugi(p, n, px, t, ground, other, 1.0);
+	} else if (k == 12) { // here it goes through what kills do to it, slowly
+		float kills = 5.5 - 5.5 * cos(t * 0.42);
+		m = reactive(p, n, px, t, ground, kills, 1.0);
+		mark = seen(heat(kills));
+	} else if (k == 13) {
+		m = damascus(p, px, 0.1, t, ground, other, 1.0, h);
+	} else {
+		m = prismatic(p, d, px, 0.1, t, ground, 1.0);
+	}
+	shine = seen(1.0 - exp(-m.shine * 1.4));
+	return seen(m.col) * (1.0 + 0.45 * dot(m.tilt, vec3(0.0, 0.8, 0.6)));
+}
+
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	float light = dot(t.rgb, vec3(0.30, 0.59, 0.11));
@@ -77,7 +117,16 @@ void fragment() {
 	float lo = min(t.r, min(t.g, t.b));
 	float mark = smoothstep(0.30, 0.60, (hi - lo) / max(hi, 0.02)) * step(t.b, t.r) * smoothstep(0.20, 0.45, hi);
 	vec2 p = UV * vec2(TEXTURE_PIXEL_SIZE.y / TEXTURE_PIXEL_SIZE.x, 1.0);
-	vec3 metal = mix(base.rgb, accent.rgb, max(cover(p), mark));
-	vec3 col = metal * clamp((light - 0.13) * 2.9, 0.12, 1.08) + vec3(max(light - 0.42, 0.0) * 0.4); // (the pictures' steel lies at 0.2 to 0.5)
+	vec3 shine = vec3(0.0);
+	vec3 marks = accent.rgb;
+	vec3 metal = base.rgb;
+	if (pattern > 9.5) {
+		metal = mythic(int(pattern + 0.5), p, vec2(TEXTURE_PIXEL_SIZE.y / TEXTURE_PIXEL_SIZE.x, 1.0) * 0.5, TIME * motion_scale + 40.0, shine, marks);
+	}
+	metal = mix(metal, marks, max(cover(p), mark));
+	float lit = clamp((light - 0.13) * 2.9, 0.12, 1.08);
+	lit = pattern > 10.5 && pattern < 11.5 ? mix(lit, 1.0, 0.45) : lit; // (the glaze of Kintsugi lies smooth over the marks of the tools)
+	vec3 col = metal * lit + vec3(max(light - 0.42, 0.0) * 0.4); // (the pictures' steel lies at 0.2 to 0.5)
+	col = 1.0 - (1.0 - min(col, vec3(1.0))) * (1.0 - shine * clamp((light - 0.06) * 4.5, 0.10, 1.0)); // (light of its own needs less of it, but the creases stay dark)
 	COLOR = vec4(clamp(col, 0.0, 1.0), t.a) * tint;
 }

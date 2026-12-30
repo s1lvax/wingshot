@@ -8,12 +8,12 @@
  ],
  "layout": "Event id = file path without _NN and extension. voice/<lang>/<operator>/<event>, voice/any/<operator>/<effort> (language-neutral), announcer/<lang>/<event>, sfx/<event>, music/<name>.",
  "totals": {
-  "files": 961,
+  "files": 966,
   "voice": 696,
   "announcer": 122,
-  "sfx": 140,
+  "sfx": 145,
   "music": 3,
-  "seconds": 1906
+  "seconds": 1909
  },
  "factions": {
   "strikers": {
@@ -35,14 +35,14 @@
  },
  "operators": {
   "veto": {
-   "callsign": "VETO",
+   "callsign": "REAPER",
    "name": "Angus MacRae",
    "age": 54,
-   "from": "Inverness, Scotland",
+   "from": "Inverness / Lisbon Garrison",
    "faction": "strikers",
    "bio": {
-    "en": "Chief sniper instructor for thirty years. He had the final say on who passed. Most didn't.",
-    "pt": "Instrutor-chefe de atiradores durante trinta anos. A última palavra sobre quem passava era dele. Quase ninguém passou."
+    "en": "Ran the Atlantic sniper school until Controlo ordered his graduates onto the Douro platforms. Scratched the serial off his helmet and switched sides.",
+    "pt": "Dirigiu a escola de atiradores até o Controlo mandar os seus alunos disparar no Douro. Riscou o número do capacete e mudou de lado."
    },
    "color": "#38b6c9",
    "voice": {
@@ -54,6 +54,10 @@
      "name": "Luis - European Portuguese",
      "native": "pt-PT"
     }
+   },
+   "role": {
+    "en": "Ex-Directorate Instructor",
+    "pt": "Ex-Instrutor da Direção"
    }
   },
   "diesel": {
@@ -79,14 +83,14 @@
    }
   },
   "vertigo": {
-   "callsign": "VERTIGO",
+   "callsign": "PHANTOM",
    "name": "Margot Marchetti",
    "age": 33,
-   "from": "Marseille, France",
+   "from": "Marseille / Sines Test Corridor",
    "faction": "strikers",
    "bio": {
-    "en": "Trapeze flyer until the circus folded. Vertigo is what the audience felt. She never has.",
-    "pt": "Trapezista até o circo fechar. Vertigens tinha o público. Ela, nunca."
+    "en": "Ex-Directorate exo-flight calibrator. Kept the opaque telemetry visor when she jumped the Sines wall to fly against Controlo.",
+    "pt": "Ex-calibradora de voo exo da Direção. Guardou o visor opaco de telemetria quando saltou o muro de Sines contra o Controlo."
    },
    "color": "#38b6c9",
    "voice": {
@@ -98,6 +102,10 @@
      "name": "Sofia - Melodic and Expressive",
      "native": "pt-PT"
     }
+   },
+   "role": {
+    "en": "Exo-Flight Defector",
+    "pt": "Desertora de Voo Exo"
    }
   },
   "nitro": {
@@ -123,14 +131,14 @@
    }
   },
   "radar": {
-   "callsign": "RADAR",
+   "callsign": "PROPHET",
    "name": "Manuel Ávila",
    "age": 44,
    "from": "Lajes do Pico, Azores",
    "faction": "sentinels",
    "bio": {
-    "en": "Grandson of a whale lookout. Has watched a horizon all his life, so he sees you first.",
-    "pt": "Neto de um vigia da baleia. Passou a vida a olhar o horizonte, por isso vê-te primeiro."
+    "en": "Drafted from Pico's whale lookouts to guard dead river relays. Despises Controlo, yet holds the high catwalks so the inland grid stays lit.",
+    "pt": "Recrutado das vigias do Pico para guardar relés nos rios mortos. Detesta o Controlo, mas segura as passarelas para manter a rede acesa."
    },
    "color": "#e8873a",
    "voice": {
@@ -142,6 +150,10 @@
      "name": "Francisco - Melancholic and Calm",
      "native": "pt-PT"
     }
+   },
+   "role": {
+    "en": "Sector Overwatch",
+    "pt": "Vigia de Setor"
    }
   },
   "eclipse": {
@@ -167,14 +179,14 @@
    }
   },
   "tundra": {
-   "callsign": "TUNDRA",
+   "callsign": "ZERO",
    "name": "Nora Aasen",
    "age": 36,
    "from": "Tromsø, Norway",
    "faction": "sentinels",
    "bio": {
-    "en": "Biathlete who lost an Olympic medal by one shot and has not missed since.",
-    "pt": "Biatleta que perdeu uma medalha olímpica por um tiro e nunca mais falhou."
+    "en": "Former biathlete hired off the northern circuit for winter relay sweeps. Zero loyalty to Decree 09; Controlo pays for silence and a 52 BPM trigger.",
+    "pt": "Ex-biatleta contratada no norte para varrimentos de inverno nos relés. Sem lealdade ao Decreto 09; o Controlo paga silêncio e um pulso a 52 BPM."
    },
    "color": "#e8873a",
    "voice": {
@@ -186,6 +198,10 @@
      "name": "Mariza - Cold and Calm",
      "native": "pt-PT"
     }
+   },
+   "role": {
+    "en": "Cold-Ops Enforcer",
+    "pt": "Operacional de Frio"
    }
   },
   "auditor": {
@@ -2617,7 +2633,7 @@
    "loop": false
   },
   "sfx/death": {
-   "volume": 0.3,
+   "volume": 0.42,
    "files": [
     "sfx/death_01.mp3"
    ],
@@ -2644,6 +2660,61 @@
    ],
    "label": "Dry fire",
    "category": "weapon",
+   "loop": false
+  },
+  "sfx/exo_burst": {
+   "volume": 0.89,
+   "files": [
+    "sfx/exo_burst_01.ogg",
+    "sfx/exo_burst_02.ogg",
+    "sfx/exo_burst_03.ogg"
+   ],
+   "lines": [
+    {
+     "file": "sfx/exo_burst_01.ogg",
+     "dur": 0.24
+    },
+    {
+     "file": "sfx/exo_burst_02.ogg",
+     "dur": 0.24
+    },
+    {
+     "file": "sfx/exo_burst_03.ogg",
+     "dur": 0.24
+    }
+   ],
+   "label": "Exo thrusters: ignition",
+   "category": "world",
+   "loop": false
+  },
+  "sfx/exo_thrust_loop": {
+   "volume": 0.4,
+   "files": [
+    "sfx/exo_thrust_loop_01.ogg"
+   ],
+   "lines": [
+    {
+     "file": "sfx/exo_thrust_loop_01.ogg",
+     "dur": 1.95
+    }
+   ],
+   "label": "Exo thrusters: burn (loop)",
+   "category": "world",
+   "loop": true
+  },
+  "sfx/exo_thrust_stop": {
+   "volume": 0.56,
+   "files": [
+    "sfx/exo_thrust_stop_01.ogg"
+   ],
+   "lines": [
+    {
+     "file": "sfx/exo_thrust_stop_01.ogg",
+     "dur": 0.22
+    }
+   ],
+   "label": "Exo thrusters: release",
+   "category": "world",
    "loop": false
   },
   "sfx/explosion_bomb": {
@@ -2857,7 +2928,7 @@
    "loop": false
   },
   "sfx/hit": {
-   "volume": 1.15,
+   "volume": 0.81,
    "files": [
     "sfx/hit_01.mp3",
     "sfx/hit_02.mp3",
@@ -2942,7 +3013,7 @@
    "loop": false
   },
   "sfx/kill": {
-   "volume": 0.65,
+   "volume": 0.64,
    "files": [
     "sfx/kill_01.mp3",
     "sfx/kill_02.mp3",
@@ -3107,7 +3178,7 @@
    "loop": false
   },
   "sfx/land_heavy": {
-   "volume": 1.22,
+   "volume": 0.97,
    "files": [
     "sfx/land_heavy_01.mp3",
     "sfx/land_heavy_02.mp3"
@@ -3492,7 +3563,7 @@
    "loop": false
   },
   "sfx/slide": {
-   "volume": 0.47,
+   "volume": 0.79,
    "files": [
     "sfx/slide_01.mp3"
    ],
@@ -3777,7 +3848,7 @@
    "loop": true
   },
   "sfx/swap_knife": {
-   "volume": 0.72,
+   "volume": 1.02,
    "files": [
     "sfx/swap_knife_01.mp3"
    ],

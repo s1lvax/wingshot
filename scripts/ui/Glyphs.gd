@@ -47,6 +47,14 @@ static func draw_part(ci: CanvasItem, id: String, box: Rect2, lit: float) -> voi
 	else:
 		draw(ci, id if DEFS.has(id) else "none", box.get_center(), box.size.y * 0.72, Color(UI.TEXT, minf(lit, 1.0) * (0.45 if id == "none" else 0.9)))
 
+## A perk: its sculpted picture, or its glyph while there is none.
+static func draw_perk(ci: CanvasItem, id: String, box: Rect2, lit: float = 1.0) -> void:
+	var pic := UI.icon("res://assets/ui/perks/perk_%s.png" % id)
+	if pic != null:
+		PageLoadout.draw_fit(ci, pic, box, Color(lit, lit, lit))
+	else:
+		draw(ci, id if DEFS.has(id) else "none", box.get_center(), box.size.y * 0.72, Color(UI.TEXT, minf(lit, 1.0) * 0.9))
+
 ## A supply pack: its picture, or a crate in its colour.
 static func draw_pack(ci: CanvasItem, tier: String, box: Rect2, lit: float = 1.0) -> void:
 	var pic := UI.icon("res://assets/ui/packs/pack_%s.png" % tier)

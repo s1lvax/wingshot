@@ -3,16 +3,7 @@ extends Node3D
 ## Add to a UI SubViewport's 3D scene, then animate progress from 0 to 1.
 ## The cone is a single additive surface, with no light or shadow pass.
 const SOURCE := "res://assets/models/ui/supply_case.glb"
-const BEAM := """shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled;
-uniform vec4 tint : source_color;
-void fragment() {
-	float h = 1.0 - UV.y;
-	float shaft = pow(0.5 + 0.5 * cos(UV.x * 87.9646), 8.0);
-	float falloff = (1.0 - h) * (1.0 - h);
-	ALBEDO = tint.rgb * 2.0;
-	ALPHA = tint.a * falloff * (0.50 + 0.45 * shaft);
-}"""
+const BEAM := preload("res://shaders/case_beam.gdshader")
 var _lid: Node3D
 var _beam: MeshInstance3D
 var _material: ShaderMaterial
@@ -24,28 +15,36 @@ var progress := 0.0:
 	set(value):
 		progress = clampf(value, 0, 1)
 		_pose()
+var prism := 0.0: # 1 = the light of a Prestige Vault, whatever the rarity
+	set(value):
+		prism = value
+		_pose()
 
 func _ready() -> void:
 	var model := (load(SOURCE) as PackedScene).instantiate()
 	add_child(model)
 	_lid = model.find_child("lid", true, false)
-	var cone := CylinderMesh.new()
-	cone.bottom_radius = .104
-	cone.top_radius = .224
-	cone.height = .46
-	cone.radial_segments = 24
-	cone.rings = 1
-	cone.cap_bottom = false
-	cone.cap_top = false
-	_material = ShaderMaterial.new()
-	_material.shader = Shader.new()
-	_material.shader.code = BEAM
-	_beam = MeshInstance3D.new()
-	_beam.mesh = cone
-	_beam.material_override = _material
-	_beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam = beam(.104, .224, .46)
+	_material = _beam.material_override
 	model.find_child("anchor_light", true, false).add_child(_beam)
 	_pose()
+
+## The cone of light, standing on its middle. Its shader takes `tint`, `prism` and `motion_scale`.
+static func beam(foot: float, top: float, tall: float) -> MeshInstance3D:
+	var cone := CylinderMesh.new()
+	cone.bottom_radius = foot
+	cone.top_radius = top
+	cone.height = tall
+	cone.radial_segments = 48
+	cone.rings = 6
+	cone.cap_bottom = false
+	cone.cap_top = false
+	var light := MeshInstance3D.new()
+	light.mesh = cone
+	light.material_override = ShaderMaterial.new()
+	(light.material_override as ShaderMaterial).shader = BEAM
+	light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return light
 
 func _pose() -> void:
 	if _lid == null:
@@ -56,3 +55,5 @@ func _pose() -> void:
 	_beam.scale = Vector3(1.47, maxf(.01, light), .84)
 	_beam.position.y = .23 * light
 	_material.set_shader_parameter("tint", Color(rarity, light))
+	_material.set_shader_parameter("prism", prism)
+	_material.set_shader_parameter("motion_scale", 0.0 if Motion.still() else 1.0)

@@ -154,7 +154,7 @@ func _moves() -> Array:
 		["wallrun_left", [20.0, 5.6, 1.2, 32.0], 1.0, 0.09, [[0.0, RUN], [1.0, both.call(RUN, {"jump": true, "jump_pressed": true})], [1.1, RUN]], [Vector3(-0.03, 0, 60), [[Vector3(-1.5, 0, -80), Vector3(-0.5, 9, 80)]]]],
 		["boost", WIDE, 0.95, 0.09, [[0.0, RUN], [1.0, both.call(RUN, {"jump": true, "jump_pressed": true})], [1.1, RUN], [1.25, both.call(RUN, {"jump": true, "jump_pressed": true})]]],
 		["mantle", [90.0, 5.6, 1.1, 32.0, 0.9], 0.9, 0.06, [[0.0, W], [0.75, both.call(W, {"jump": true, "jump_pressed": true})]], [Vector3(0, 0, 6), [[Vector3(-1, 0, -14), Vector3(1, 2.2, 1.5)]]]],
-		["throw", HANDS, 0.0, 0.07, [[0.05, {"throw_grenade": "flash"}], [0.3, {"ads": true}], [0.45, {}]]],
+		["throw", HANDS, 0.0, 0.07, [[0.05, {"throw_grenade": "flash"}], [0.3, {"fire": true, "fire_pressed": true}], [0.45, {}]]],
 		["plant_down", LOW, 0.1, 0.13, [[0.05, bomb], [0.1, {"interact": true}]], [Vector3.ZERO, []]],
 		["plant_up", LOW, 3.1, 0.13, [[0.05, bomb], [0.1, {"interact": true}], [3.4, {}]], [Vector3.ZERO, []]],
 		["defuse_looking_aside", LOW, 0.1, 0.16, [[0.05, func(_t: float) -> Variant:

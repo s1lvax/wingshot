@@ -21,6 +21,8 @@ var feed: HudParts.Feed
 var call_out: HudParts.Call
 var prompt: HudParts.Prompt
 var eyes: HudParts.Eyes
+var orders: HudParts.Orders
+var countdown := HudParts.Countdown.new()
 var letterbox := HudParts.Letterbox.new()
 var _riding := false # the bullet cam has the picture
 
@@ -61,12 +63,22 @@ var away := false:
 			if not _held.is_empty():
 				call_out.say.callv(_held)
 				_held = []
+		else:
+			orders.open = false
 var covered_only := false # the shop closes: the display was on all the time, so it comes back without starting again
+## The seconds before a free for all have the screen: the display comes on as the match does.
+var counting := false:
+	set(v):
+		if v != counting:
+			counting = v
+			_power()
 ## The scoreboard is held open over it: only your own health and weapon stay lit.
 var covered := false:
 	set(v):
 		if v != covered:
 			covered = v
+			if v:
+				orders.open = false
 			queue_redraw()
 			for c: Control in [_upper, markers, center]:
 				Motion.to(c, "self_modulate:a" if c == markers else "modulate:a", 0.0 if v else 1.0, 0.1)
@@ -114,6 +126,7 @@ func _ready() -> void:
 	_add_full(markers)
 	center = HudParts.Center.new()
 	_add_full(center)
+	_add_full(countdown)
 
 	_rig = Control.new()
 	_add_full(_rig)
@@ -135,12 +148,15 @@ func _ready() -> void:
 	eyes = HudParts.Eyes.new()
 	_place(eyes, Control.PRESET_CENTER_BOTTOM, Vector2(-400, -124), Vector2(800, 92))
 	call_out = HudParts.Call.new()
-	_place(call_out, Control.PRESET_CENTER_TOP, Vector2(-500, 184), Vector2(1000, 90)) # under the slot for medals and milestones
+	_place(call_out, Control.PRESET_CENTER_TOP, Vector2(-500, 214), Vector2(1000, 90)) # under the slot for medals and milestones
 	prompt = HudParts.Prompt.new()
 	_place(prompt, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -152), Vector2(600, 64))
-	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, call_out, prompt]:
+	orders = HudParts.Orders.new()
+	add_child(orders)
+	UI.full(orders)
+	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, call_out, prompt, orders]:
 		c.reparent(_rig if c in [vitals, weapon] else _upper, false)
-	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, markers]:
+	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, markers, orders]:
 		c.visible = false
 
 	resized.connect(_fit_markers, CONNECT_DEFERRED) # after the panels have moved
@@ -175,12 +191,15 @@ func _ready() -> void:
 		if is_visible_in_tree():
 			subtitle(speaker, text))
 	MatchManager.match_started.connect(func(_m: String, _map: String) -> void: Badges.tally.clear())
+	MatchManager.round_started.connect(func(_r: int) -> void: orders.clear())
+	MatchManager.team_order_issued.connect(_on_team_order)
 	MatchManager.medal_earned.connect(medal)
 	MatchManager.milestone_reached.connect(milestone)
 	if MatchManager.has_signal("hit_confirmed"):
 		MatchManager.connect("hit_confirmed", _on_hit_confirmed)
 	if MatchManager.has_signal("local_player_hit"):
 		MatchManager.connect("local_player_hit", _on_local_hit)
+	MatchManager.playback_event.connect(_on_playback_event)
 
 ## The panels the site markers slide round: minimap with its words, health and cash, score, streaks, weapon.
 func _fit_markers() -> void:
@@ -251,6 +270,7 @@ func open(p_map: UIMap, later: bool = false) -> void:
 	_flash.color.a = 0.0
 	call_out.visible = false
 	_sub.visible = false
+	orders.clear()
 	_on_state()
 	_held = []
 	_lit.clear()
@@ -260,22 +280,27 @@ func open(p_map: UIMap, later: bool = false) -> void:
 
 func set_dead(dead: bool) -> void:
 	_dead = dead
+	if dead:
+		orders.open = false
 	_power()
 	center.set_aim(center.ads, center.scoped, dead)
 
 ## Which blocks are on: all of them in your own eyes, a team-mate's health and weapon in theirs, the score and the kill
-## feed in the moment after your death, none in a killcam and from the end of a round to the start of the next.
+## feed in the moment after your death, none in a killcam, from the end of a round to the start of the next and in the
+## seconds before a free for all.
 func _power() -> void:
 	var on: Array = []
-	if not away:
+	if not away and not counting:
 		on = [top, feed]
 		if not _dead:
 			on += [radar, vitals, weapon, thruster, markers]
+			if MatchManager.mode == "snd":
+				on.append(orders)
 		elif watching:
 			on += [radar, vitals, weapon, eyes]
 	var delay := 0.0
 	for p: Array in [[radar, Vector2(-26, -12)], [top, Vector2(0, -22)], [feed, Vector2(26, 0)], [vitals, Vector2(-26, 12)], [weapon, Vector2(26, 12)],
-			[thruster, Vector2(0, 16)], [eyes, Vector2(0, 16)], [markers, Vector2.ZERO]]:
+			[thruster, Vector2(0, 16)], [eyes, Vector2(0, 16)], [markers, Vector2.ZERO], [orders, Vector2(-20, 0)]]:
 		var c: Control = p[0]
 		if (c in on) == _lit.get(c, false):
 			continue
@@ -326,6 +351,8 @@ func quiet() -> void:
 	call_out.visible = false
 
 func announce(title: String, sub: String = "", color: Color = UI.TEXT, hold: float = 2.0, icon: String = "") -> void:
+	if HudParts.Countdown.due(): # (the seconds say it all)
+		return
 	if away:
 		_held = [title, sub, color, hold, icon]
 	else:
@@ -359,6 +386,20 @@ func hit(killed: bool, headshot: bool, wallbang: bool = false) -> void:
 
 func _on_hit_confirmed(_target: String, _damage: int, killed: bool, style: Dictionary) -> void:
 	center.hit(killed, bool(style.get("headshot", false)), bool(style.get("wallbang", false)))
+
+func _on_playback_event(sig: String, args: Array) -> void:
+	if sig != "player_hit":
+		return
+	var pb: Dictionary = MatchManager.playback
+	if not bool(pb.get("active", false)) or str(pb.get("kind", "")) != "killcam":
+		return
+	if args.size() < 6 or str(args[1]) != str(pb.get("watch_id", "")):
+		return
+	var killed := bool(args[5])
+	var headshot := str(args[3]) == "head"
+	var wallbang := killed and "WALLBANG" in (pb.get("tags", []) as Array)
+	center.modulate.a = 1.0
+	center.hit(killed, headshot, wallbang)
 
 ## A hit on the local player, with what the match knows about it (asked for in g/CONTRACT-ui.md).
 func _on_local_hit(info: Dictionary) -> void:
@@ -417,7 +458,7 @@ func _read_state() -> void:
 		snd and MatchManager.bomb_state == "carried" and MatchManager.bomb_carrier_id == MatchManager.local_id, snd and s["has_kit"], int(me.get("lives", 3)) if UI.oitc() else -1)
 	center.set_breath(float(me.get("breath", -1.0)), str(me.get("breath_state", "")) == "recovering")
 	weapon.set_state(s, int(me.get("streak_score", 0)), false)
-	thruster.set_state(float(s["boost_ratio"]), bool(s["boost_recharging"]), s["active_streak"] == "stoop")
+	thruster.set_state(float(s["boost_ratio"]), bool(s["boost_recharging"]), s["active_streak"] == "stoop", MatchManager.emp_time_against(me))
 	_low.visible = hp > 0 and hp <= 30 and not away
 	if _low.visible:
 		_low.modulate.a = 0.24 + (0.0 if Motion.still() else 0.30 * HudParts.knock(Time.get_ticks_msec() * 0.0016))
@@ -434,6 +475,11 @@ func _update_prompt(s: Dictionary) -> void:
 		prompt.set_state(use, "PLANT")
 	elif bool(s["can_defuse"]):
 		prompt.set_state(use, "DEFUSE")
+	elif float(s.get("pickup_progress", 0.0)) > 0.0:
+		var prog := float(s["pickup_progress"])
+		prompt.set_state("", "PICKING UP " + str(s.get("pickup_weapon_name", "")), prog, MatchManager.PICKUP_TIME_SEC * (1.0 - prog))
+	elif bool(s.get("can_pickup_weapon", false)):
+		prompt.set_state(use, "HOLD TO PICK UP " + str(s.get("pickup_weapon_name", "")))
 	elif MatchManager.mode == "snd" and MatchManager.phase == "buy":
 		prompt.set_state(UI.action_key("buy_menu"), "BUY")
 	else:
@@ -520,6 +566,91 @@ func _on_bomb(state: String, _pos: Vector3, _site: String, _left: float) -> void
 	if state == "dropped" and is_visible_in_tree():
 		announce("BOMB DROPPED", "", UI.ACCENT, 1.4)
 
+func _on_team_order(sender_id: String, team: String, order: String) -> void:
+	if team != HudParts.local().get("team", ""):
+		return
+	var meta := {}
+	for o: Dictionary in MatchManager.TEAM_ORDERS:
+		if o["id"] == order:
+			meta = o
+			break
+	if meta.is_empty():
+		return
+	var label := str(meta["label"])
+	var ack := str(meta["ack"])
+	var sender_name := str(MatchManager.combatants.get(sender_id, {}).get("name", "TEAM"))
+	orders.set_active(label)
+	if is_visible_in_tree():
+		subtitle(sender_name.to_upper(), "%s  ·  %s" % [label, ack])
+		AudioManager.play_2d("ui_tab", -12.0)
+
+func _consume_input() -> void:
+	var vp := get_viewport()
+	if vp != null:
+		vp.set_input_as_handled()
+
+func _input(event: InputEvent) -> void:
+	if not MatchManager.active or MatchManager.mode != "snd" or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
+		orders.open = false
+		return
+	if _dead or away or covered or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		orders.open = false
+		return
+	_handle_order_event(event)
+
+func _handle_order_event(event: InputEvent) -> bool:
+	if not MatchManager.active or MatchManager.mode != "snd" or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
+		orders.open = false
+		return false
+	if event.is_action_pressed("team_orders") and not event.is_echo():
+		orders.begin_wheel(true)
+		_consume_input()
+		return true
+	if event.is_action_released("team_orders"):
+		if orders.open and orders.hold_mode:
+			var oid := orders.selected_order_id()
+			if oid != "":
+				MatchManager.issue_team_order(MatchManager.local_id, oid)
+			orders.open = false
+			_consume_input()
+			return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+		if kc == KEY_V:
+			if orders.open:
+				orders.open = false
+			else:
+				orders.begin_wheel(false)
+			_consume_input()
+			return true
+	if not orders.open:
+		return false
+	if event is InputEventMouseMotion:
+		if orders.drag((event as InputEventMouseMotion).relative) and orders.selected >= 0 and is_visible_in_tree():
+			AudioManager.play_2d("ui_tab", -22.0)
+		_consume_input()
+		return true
+	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		var oid := orders.selected_order_id()
+		if oid != "":
+			MatchManager.issue_team_order(MatchManager.local_id, oid)
+		orders.open = false
+		_consume_input()
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
+		var idx: int = kc - KEY_1
+		if idx >= 0 and idx < MatchManager.TEAM_ORDERS.size():
+			MatchManager.issue_team_order(MatchManager.local_id, str(MatchManager.TEAM_ORDERS[idx]["id"]))
+			orders.open = false
+			_consume_input()
+			return true
+	if event.is_action_pressed("pause") or (event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT):
+		orders.open = false
+		_consume_input()
+		return true
+	return false
+
 # ---------- per frame: only what moves ----------
 
 func _process(delta: float) -> void:
@@ -537,8 +668,17 @@ func _process(delta: float) -> void:
 		_hurt.modulate.a = _hurt_a
 		_hurt.visible = _hurt_a > 0.0
 	center.tick(delta)
+	counting = HudParts.Countdown.due()
+	countdown.follow(not away and not covered, delta)
 	if call_out.visible:
 		call_out.tick(delta)
+	if orders.visible:
+		orders.tick(delta)
+		if orders.open and orders.hold_mode and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not Input.is_action_pressed("team_orders"):
+			var oid := orders.selected_order_id()
+			if oid != "":
+				MatchManager.issue_team_order(MatchManager.local_id, oid)
+			orders.open = false
 	_sway(delta)
 	if markers.visible:
 		markers.track()
@@ -548,6 +688,7 @@ func _process(delta: float) -> void:
 		_update_perf()
 	_since += delta
 	_beat += delta
+	orders.top_y = radar.position.y + radar.size.y + 30.0 + (28.0 * radar.objective_a if radar.objective != "" else 0.0)
 	if _beat < HALF_BEAT:
 		return
 	_beat = fmod(_beat, HALF_BEAT)

@@ -1,43 +1,13 @@
 {
  "id": "harrier",
- "finish": "carbon",
- "source": "tormenta-carbon.blend",
- "triangles": {
-  "body": 111285,
-  "part_bolt": 5568,
-  "part_mag": 2648,
-  "part_safety": 2126,
-  "part_trigger": 336
- },
- "triangles_total": 121963,
- "triangles_source": 209316,
+ "source": "weapons_v3.py",
+ "bake_size": 2048,
+ "triangles_source": 84945,
  "checks": {
-  "culling_shows_px": 76
+  "max_normal_error": 3.0875205993652344e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.1087,
-   -0.0988,
-   -0.916
-  ],
-  [
-   0.0431,
-   0.198,
-   0.3337
-  ]
- ],
- "length_m": 1.2497,
  "anchors": {
-  "grip": [
-   0.0,
-   -0.033,
-   -0.0
-  ],
-  "support": [
-   0.0,
-   0.014,
-   -0.365
-  ],
   "muzzle": [
    0.0,
    0.067,
@@ -46,97 +16,149 @@
   "eject": [
    0.034,
    0.069,
-   -0.142
+   -0.143
   ],
-  "eye": [
+  "support": [
    0.0,
-   0.156,
-   0.168
+   0.002,
+   -0.363
+  ],
+  "grip": [
+   0.0,
+   -0.033,
+   0.0
   ],
   "trigger": [
    0.0,
-   0.00605,
-   -0.076
+   0.002,
+   -0.07
   ],
   "mag": [
    0.0,
-   0.013,
-   -0.1794
+   0.008,
+   -0.178
+  ],
+  "eye": [
+   0.0,
+   0.155,
+   0.168
+  ],
+  "laser": [
+   -0.036,
+   0.0574,
+   -0.516
   ]
  },
+ "atlas": {
+  "fill": 0.5211337523253543,
+  "texels_per_unit": 1124.6969759445203
+ },
  "parts": {
+  "part_trigger": {
+   "pivot": [
+    0.0,
+    0.02,
+    -0.068
+   ],
+   "note": "Rotate -14 degrees about X to squeeze."
+  },
+  "part_safety": {
+   "pivot": [
+    0.0,
+    0.028,
+    -0.012
+   ],
+   "note": "Selector detent. Rotate about X."
+  },
+  "part_mag": {
+   "pivot": [
+    0.0,
+    0.0,
+    -0.178
+   ],
+   "note": "Withdraw down -Y along the well, reseat +Y."
+  },
   "part_bolt": {
    "pivot": [
     0.0,
     0.067,
     -0.012
    ],
-   "note": "Lift on -X, then translate on +X"
+   "note": "Lift about -Z, then pull +Z 115 mm."
   },
-  "part_mag": {
+  "part_thermal": {
    "pivot": [
     0.0,
-    -0.003,
-    -0.176
+    0.178,
+    -0.139
    ],
-   "note": "Translate down on -Z"
+   "note": "Hinge around +X to raise the sensor, return to zero to engage."
   },
-  "part_safety": {
+  "part_barrel": {
    "pivot": [
     0.0,
-    0.029,
-    -0.029
+    0.067,
+    -0.275
    ],
-   "note": "Rotate on Y"
-  },
-  "part_trigger": {
-   "pivot": [
-    0.0,
-    0.018,
-    -0.06
-   ],
-   "note": "Rotate on -Y"
+   "note": "Heavy recoil stroke +Z 0\u201324 mm, return -Z. Both ram shafts move with the brake."
   }
  },
  "wear": {
   "lo": [
-   -0.8560000658035278,
-   -0.10865861922502518,
-   -0.11700000613927841
+   -0.9160000383853912,
+   -0.10572000592947006,
+   -0.11136868596076965
   ],
   "hi": [
-   0.39400002360343933,
-   0.04311000183224678,
-   0.17994999885559082
+   0.33399438858032227,
+   0.037300001829862595,
+   0.19210001826286316
   ],
   "spots": [
    [
-    0.04800000041723251,
+    -0.17800000309944153,
     0.0,
-    0.049000002443790436
+    0.00800000037997961
    ],
    [
-    -0.11600000411272049,
-    0.0,
-    -0.021000001579523087
-   ],
-   [
-    -0.0820000022649765,
+    -0.14300000667572021,
     0.03400000184774399,
-    0.05100000277161598
+    0.0690000057220459
    ],
    [
-    -0.11939725279808044,
+    -0.07000000029802322,
     0.0,
-    -0.005000000819563866
+    0.0020000000949949026
    ]
   ]
  },
- "atlas": {
-  "fill": 0.40387460758672566,
-  "texels_per_unit": 1042.4294254649735
+ "finish": "carbon",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 56538,
+  "part_trigger": 676,
+  "part_safety": 1812,
+  "part_mag": 3704,
+  "part_bolt": 4276,
+  "eyepiece_glass": 952,
+  "objective_glass": 952,
+  "part_thermal": 6816,
+  "part_barrel": 9190
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13996
+ "bounds": [
+  [
+   -0.10572,
+   -0.111369,
+   -0.916
+  ],
+  [
+   0.0373,
+   0.1921,
+   0.333994
+  ]
+ ],
+ "length_m": 1.249994,
+ "triangles_total": 84916,
+ "triangles_lod": 13930,
+ "triangles_far": 1724
 }

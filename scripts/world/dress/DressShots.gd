@@ -57,7 +57,7 @@ func _ready() -> void:
 	var main: Node = (load("res://scenes/Main.tscn") as PackedScene).instantiate()
 	add_child(main)
 	var args := OS.get_cmdline_user_args()
-	var out_dir := "$HOME/.cache/wingshot-lab/g/dress-tmp/shots"
+	var out_dir := "/home/ravn/.cache/wingshot-lab/g/dress-tmp/shots"
 	var only := ""
 	var i := args.find("--dress-shots")
 	if i >= 0 and i + 1 < args.size():

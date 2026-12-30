@@ -12,16 +12,26 @@ const BEAM_SHADER := preload("res://shaders/fx_beam.gdshader")
 const MARK_SHADER := preload("res://shaders/fx_mark.gdshader")
 const RING_SHADER := preload("res://shaders/fx_ring.gdshader")
 const WHITEOUT_SHADER := preload("res://shaders/fx_whiteout.gdshader")
+const VEIL_SHADER := preload("res://shaders/fx_veil.gdshader")
+const KILL_SHADER := preload("res://shaders/mythic_kill.gdshader")
+const WAKE_SHADER := preload("res://shaders/mythic_wake.gdshader")
 const MAX_BEAMS := 64
 const MAX_MARKS := 400
 const MAX_CASINGS := 40
 const MAX_DROPPED := 10
 const MAX_BOLTS := 24
 const MAX_FLYING := 8                 # bolts in the air that are drawn
+const MAX_SHARDS := MAX_FIRES * UtilityTunables.SHARDS   # pieces of glass: every bottle that can burn at once
 const BOLT_LONG := 0.465              # metres, and how far one goes in: by what it hit, MASONRY first
 const BOLT_DEEP: Array[float] = [0.07, 0.05, 0.12, 0.04, 0.10, 0.0, 0.14, 0.18, 0.22]
 const MAX_LIGHTS := 6
 const MAX_RINGS := 4
+const MAX_FALLS := 4                  # Mythic kill effects at once: each is FALL_SEC long and FALL_M across
+const FALL_SEC := 0.42
+const FALL_M := 1.7
+const WAKE_SEC := 0.36                # what a player sees of their own Mythic trail: so long, so far from the muzzle, so wide
+const WAKE_M := 13.0
+const WAKE_WIDE := 0.75
 const MAX_FIRES := 3
 const BOMB := "res://assets/models/props/bomb.glb"
 const BOMB_SIZE := 0.45
@@ -77,6 +87,8 @@ var _bolts: MultiMesh
 var _bolt: Array[Dictionary] = []         # crossbow bolts that stay where they struck, oldest first: {at: its tip, ahead is -Z; since; way: how the tail swings; in a body: on, bone, fell}
 var _bolts_now: Array[Dictionary] = []    # those of the present while a killcam shows the past
 var _dropped: Array[Dictionary] = []      # empty magazines: the same, each with a mesh of its own ("node")
+var _shards: MultiMesh                    # what is left of a bottle
+var _shard: Array[Dictionary] = []
 var _lights: Array[OmniLight3D] = []
 var _light_life: PackedFloat32Array = PackedFloat32Array()
 var _light_max: PackedFloat32Array = PackedFloat32Array()
@@ -84,6 +96,10 @@ var _light_energy: PackedFloat32Array = PackedFloat32Array()
 var _rings: Array[MeshInstance3D] = []
 var _ring_age: PackedFloat32Array = PackedFloat32Array()
 var _ring_size: PackedFloat32Array = PackedFloat32Array()
+var _falls: Array[MeshInstance3D] = []    # Mythic kill effects, and how old each is
+var _fall_age: PackedFloat32Array = PackedFloat32Array()
+var _own: MeshInstance3D                  # what a player sees of their own Mythic trail, and how old it is
+var _own_age: float = 0.0
 var _grenades: Array[Dictionary] = []
 static var cost_usec: int = 0        ## time spent moving smoke, for the lab
 var _smokes: Array[Dictionary] = []
@@ -103,6 +119,9 @@ var _lab_fire_id: int = -1
 var _fire_lights: Array[OmniLight3D] = []
 var _fire_heat: Array[MeshInstance3D] = []
 var _thrown: Dictionary = {}           # match grenade id -> model
+var _drop_nodes: Dictionary = {}       # dropped weapon id -> ground visual node
+var _drop_ring_mesh: TorusMesh
+var _drop_ring_mat: StandardMaterial3D
 var _streaks: Array[Dictionary] = []
 var _bomb_node: Node3D
 var _bomb_light: OmniLight3D
@@ -117,6 +136,8 @@ var _veil_now: float = 0.0
 var _kit: Dictionary = {}             # "id|team" -> streak machine built at load and parked under the map
 const PARKED := Vector3(0, -400, 0)
 var _warm: int = 4                    # frames left of showing every effect once, too small to see (see _warm_up)
+var _warm_skin: MeshInstance3D
+var _warm_scope: ColorRect
 var _white: float = 0.0
 var _after: float = 0.0
 var _ray := PhysicsRayQueryParameters3D.new()
@@ -135,7 +156,7 @@ var _ash_acc: float = 0.0
 
 const ASH_SHADER := preload("res://shaders/fx_ash.gdshader")
 const MAX_SMOKES := 4
-const PUFFS := 14                    # few and large: every puff is a layer the screen pays for
+const PUFFS := 8                     # optimized puff count: low overdraw while keeping opaque cover
 const MAX_SCORCH := 260
 const ASH_TALL := 24.0
 var _impacts_this_frame: int = 0
@@ -149,6 +170,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	process_priority = 10      # after the bodies: a bolt in one of them goes along with it
+	Avatar.JET_SHADER.set_code(JET)
 	pools = FXPools.new()
 	pools.name = "Particles"
 	add_child(pools)
@@ -169,7 +191,7 @@ func _ready() -> void:
 	_light_energy.resize(MAX_LIGHTS)
 	var ring_mat := ShaderMaterial.new()
 	ring_mat.shader = RING_SHADER
-	ring_mat.render_priority = -7
+	ring_mat.render_priority = -10      # like the heat: what they bend is the picture without marks, so marks go over it
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE * 2.0
 	quad.orientation = PlaneMesh.FACE_Y
@@ -183,9 +205,38 @@ func _ready() -> void:
 		_rings.append(r)
 	_ring_age.resize(MAX_RINGS)
 	_ring_size.resize(MAX_RINGS)
+	var kill_mat := ShaderMaterial.new()
+	kill_mat.shader = KILL_SHADER
+	var facing := QuadMesh.new()
+	facing.size = Vector2.ONE * FALL_M
+	for i in MAX_FALLS:
+		var f := MeshInstance3D.new()
+		f.mesh = facing
+		f.material_override = kill_mat
+		f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		f.extra_cull_margin = FALL_M
+		f.visible = false
+		add_child(f)
+		_falls.append(f)
+	_fall_age.resize(MAX_FALLS)
+	var sheet := PlaneMesh.new()
+	sheet.subdivide_width = 47
+	sheet.subdivide_depth = 23
+	_own = MeshInstance3D.new()
+	_own.mesh = sheet
+	_own.material_override = ShaderMaterial.new()
+	(_own.material_override as ShaderMaterial).shader = WAKE_SHADER
+	_own.material_override.render_priority = 101 # (over the fog, like the arc of a throw)
+	_own.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_own.extra_cull_margin = WAKE_M
+	_own.visible = false
+	add_child(_own)
+	MatchManager.player_hit.connect(func(victim_id: String, attacker_id: String, _amount: int, _zone: String, _dir: Vector3, killed: bool, _weapon: String) -> void:
+		if killed and not MatchManager.playback["active"]:
+			kill_effect(victim_id, attacker_id))
 	var heat_mat := ShaderMaterial.new()
 	heat_mat.shader = HEAT_SHADER
-	heat_mat.render_priority = -8       # before every particle, so fire and smoke draw over it
+	heat_mat.render_priority = -10      # before the marks and every particle: over them it cuts the burnt ground off along its foot
 	var hn := NoiseTexture2D.new()
 	hn.width = 128
 	hn.height = 128
@@ -195,8 +246,8 @@ func _ready() -> void:
 	var hq := QuadMesh.new()
 	for i in MAX_FIRES:
 		var fl := OmniLight3D.new()
-		fl.light_color = Color(1.0, 0.55, 0.2)
-		fl.omni_range = 9.0
+		fl.light_color = Color(1.0, 0.46, 0.13)
+		fl.omni_range = UtilityTunables.FIRE_REACH
 		fl.light_specular = 0.2
 		fl.shadow_enabled = false
 		fl.visible = false
@@ -216,8 +267,13 @@ func _ready() -> void:
 	_puff_node = get_node("SmokePuffs")
 	_scorch = _multimesh(_marks.mesh, MAX_SCORCH, "Scorch")
 	_build_ash()
+	_build_shards()
 	MatchManager.playback_event.connect(_on_playback_event)
 	MatchManager.bullet_landed.connect(_on_bullet_landed)
+	MatchManager.grenade_bounced.connect(_on_grenade_bounced, CONNECT_DEFERRED)      # (it asks the map, which is in the middle of the match's step just now)
+	MatchManager.explosion.connect(func(type: String, pos: Vector3, _radius: float) -> void:
+		if type == "molly_fizzle" and not _past:      # (Main hands on the ones that go off)
+			_shatter(pos, false))
 
 func clear_all() -> void:
 	for g in _grenades:
@@ -244,6 +300,9 @@ func clear_all() -> void:
 	for n: Node in _thrown.values():
 		n.queue_free()
 	_thrown.clear()
+	for n: Node in _drop_nodes.values():
+		n.queue_free()
+	_drop_nodes.clear()
 	for s in _streaks:
 		_park(s)
 	_streaks.clear()
@@ -251,6 +310,8 @@ func clear_all() -> void:
 	_beam.clear()
 	_beams.visible_instance_count = 0
 	_casing.clear()
+	_shard.clear()
+	_shards.visible_instance_count = 0
 	for d in _dropped:
 		(d["node"] as Node3D).queue_free()
 	_dropped.clear()
@@ -265,6 +326,9 @@ func clear_all() -> void:
 		l.visible = false
 	for r in _rings:
 		r.visible = false
+	for f in _falls:
+		f.visible = false
+	_own.visible = false
 	if is_instance_valid(_bomb_node):
 		_bomb_node.queue_free()
 	_bomb_node = null
@@ -279,12 +343,52 @@ func clear_all() -> void:
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3, color: Color) -> void:
 	_tracer(from_pos, to_pos, color, 800.0, 0.034, false)
 
-func tracer(weapon_id: String, from_pos: Vector3, to_pos: Vector3) -> void:
+func tracer(weapon_id: String, from_pos: Vector3, to_pos: Vector3, trail: Dictionary = {}) -> void:
 	var g: Array = GUNS.get(weapon_id, GUNS["merlin"])
 	var col: Color = WeaponDB.get_spec(weapon_id).get("tracer_color", Color(1.0, 0.85, 0.55))
-	_tracer(from_pos, to_pos, col, g[0], g[1], g[5])
+	_tracer(from_pos, to_pos, tinted(col, trail), g[0], g[1], g[5], tinted(VAPOUR, trail))
 
-func _tracer(from_pos: Vector3, to_pos: Vector3, color: Color, speed: float, width: float, vapour: bool) -> void:
+const VAPOUR := Color(0.8, 0.86, 0.9)
+
+## The colour of a Mythic trail in place of a round's own, every bit as bright: it is as easy to see where a shot came from.
+static func tinted(plain: Color, trail: Dictionary) -> Color:
+	if trail.is_empty():
+		return plain
+	var c := (trail["color"] as Color).srgb_to_linear().lerp((trail["hot"] as Color).srgb_to_linear(), 0.3).lerp(Color.WHITE, 0.2)
+	c *= plain.get_luminance() / c.get_luminance()
+	return Color(c, plain.a)
+
+## The first metres of a Mythic trail, for the one whose shot it is: nobody else is told more by it than by any other shot.
+func _wake(from_pos: Vector3, to_pos: Vector3, trail: Dictionary) -> void:
+	var dist := minf(from_pos.distance_to(to_pos), WAKE_M)
+	if dist < 1.0:
+		return
+	var dir := from_pos.direction_to(to_pos)
+	_own.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT), from_pos)
+	_own_age = 0.0
+	_own.visible = true
+	var mat: ShaderMaterial = _own.material_override
+	mat.set_shader_parameter(&"own", dist)
+	mat.set_shader_parameter(&"style", trail["style"])
+	mat.set_shader_parameter(&"ink", trail["color"])
+	mat.set_shader_parameter(&"hot", trail["hot"])
+	mat.set_shader_parameter(&"power", 2.8)
+
+## (As with a kill effect, a slow killcam shows it as slowly, and it only fades for a player who wants nothing to move by itself.)
+func _update_own(delta: float) -> void:
+	if not _own.visible:
+		return
+	_own_age += delta * (float(MatchManager.playback["speed"]) if MatchManager.playback["active"] else 1.0)
+	var k := _own_age / WAKE_SEC
+	_own.visible = k < 1.0
+	var mat: ShaderMaterial = _own.material_override
+	mat.set_shader_parameter(&"left", 1.0 - k * k)
+	var moved := 0.35 if GameConfig.static_cosmetics else k
+	mat.set_shader_parameter(&"reach", WAKE_WIDE * (1.0 - 0.5 * (1.0 - moved) * (1.0 - moved)))
+	mat.set_shader_parameter(&"now", moved * WAKE_SEC)
+	mat.set_shader_parameter(&"run", moved * 6.0)
+
+func _tracer(from_pos: Vector3, to_pos: Vector3, color: Color, speed: float, width: float, vapour: bool, air: Color = VAPOUR) -> void:
 	var dist := from_pos.distance_to(to_pos)
 	if dist < 0.5 or _beam.size() >= MAX_BEAMS:
 		return
@@ -292,7 +396,7 @@ func _tracer(from_pos: Vector3, to_pos: Vector3, color: Color, speed: float, wid
 		"w": width, "col": color, "t": 0.0, "kind": 0})
 	if vapour and _beam.size() < MAX_BEAMS:
 		_beam.append({"a": from_pos, "b": to_pos, "dir": (to_pos - from_pos) / dist, "dist": dist, "speed": speed,
-			"w": 0.03, "col": Color(0.8, 0.86, 0.9), "t": 0.0, "kind": 1})
+			"w": 0.03, "col": air, "t": 0.0, "kind": 1})
 
 ## Flash, smoke and light at a muzzle. `xf`: -Z is the direction of fire.
 func muzzle(weapon_id: String, xf: Transform3D) -> void:
@@ -311,10 +415,13 @@ func muzzle(weapon_id: String, xf: Transform3D) -> void:
 
 ## The round in the air. The flash at the muzzle is not drawn here: another player's body draws its own
 ## in `Avatar.fire()` (it knows where its muzzle really is) and the local player's is the weapon view's.
-func shot(weapon_id: String, muzzle_xf: Transform3D, hit_pos: Vector3, first_person: bool = false) -> void:
+func shot(weapon_id: String, muzzle_xf: Transform3D, hit_pos: Vector3, first_person: bool = false, shooter_id: String = "") -> void:
+	var trail := MythicCatalog.of(shooter_id, "trail")
+	if first_person and not trail.is_empty():
+		_wake(muzzle_xf.origin, hit_pos, trail)
 	if float(WeaponDB.get_spec(weapon_id).get("muzzle_speed", 0.0)) > 0.0:
 		return # a round that really flies is drawn from the match's list, in a killcam from the recorded one: see bullets()
-	tracer(weapon_id, muzzle_xf.origin, hit_pos)
+	tracer(weapon_id, muzzle_xf.origin, hit_pos, trail)
 
 ## Rifle bullets in flight, as the match lists them: `{id, owner, weapon, pos, vel}`. Everyone but the shooter
 ## sees a faint streak behind each; the shooter sees nothing, except the vapour trail Tormenta leaves for all.
@@ -328,9 +435,10 @@ func bullets(list: Array, viewer_id: String) -> void:
 			var w := str(b.get("weapon", ""))
 			# (a crossbow's bolt is slow enough to be followed by the one who shot it)
 			var bolt: bool = WeaponDB.get_spec(w).has("stick_sec")
+			var trail := MythicCatalog.of(str(b.get("owner", "")), "trail")
 			e = {"start": b.get("from", b["pos"]), "mine": str(b.get("owner", "")) == viewer_id and viewer_id != "" and not bolt, "bolt": bolt,
-				"vapour": bool(GUNS.get(w, GUNS["merlin"])[5]),
-				"col": WeaponDB.get_spec(w).get("tracer_color", Color(1.0, 0.85, 0.55)), "pos": b["pos"]}
+				"vapour": bool(GUNS.get(w, GUNS["merlin"])[5]), "air": tinted(VAPOUR, trail),
+				"col": tinted(WeaponDB.get_spec(w).get("tracer_color", Color(1.0, 0.85, 0.55)), trail), "pos": b["pos"]}
 			_bullet[id] = e
 		if e["pos"] != b["pos"] or not e.has("seen"):
 			e["seen"] = _clock
@@ -344,7 +452,7 @@ func bullets(list: Array, viewer_id: String) -> void:
 			if e["vapour"] and a.distance_to(z) > 0.5 and _beam.size() < MAX_BEAMS:
 				# the trail stays in the air a moment after the round has landed
 				_beam.append({"a": a, "b": z, "dir": a.direction_to(z), "dist": a.distance_to(z), "speed": 1e6,
-					"w": 0.2, "col": Color(0.8, 0.86, 0.9), "t": 0.0, "kind": 1})
+					"w": 0.2, "col": e["air"], "t": 0.0, "kind": 1})
 			_bullet.erase(id)
 
 func light(pos: Vector3, color: Color, energy: float, reach: float, life: float) -> void:
@@ -571,19 +679,38 @@ func slide_scrape(pos: Vector3, vel: Vector3, look: String) -> void:
 	if s[0] != METAL:
 		pools.burst(FXPools.DUST, 1, pos + Vector3(0, 0.06, 0), (back + Vector3.UP * 0.3).normalized(), 0.6, 0.5, 1.6, Color(c.r, c.g, c.b, 0.26), 0.14, 0.24)
 
-## Hot wash under a thruster, and dust where it reaches the ground.
-func thrust_wash(pos: Vector3, dt: float) -> void:
-	if randf() < dt * 40.0:
-		pools.emit(FXPools.FIRE, pos + Vector3(0, -0.35, 0), Vector3(randf_range(-0.6, 0.6), -7.0, randf_range(-0.6, 0.6)), Color(0.75, 0.85, 1.0, 0.35), 0.10)
-		pools.emit(FXPools.HAZE, pos + Vector3(0, -0.6, 0), Vector3(randf_range(-0.5, 0.5), -2.5, randf_range(-0.5, 0.5)), Color(0.8, 0.8, 0.8, 0.07), 0.2)
-	if randf() < dt * 14.0:
-		_ray.from = pos
-		_ray.to = pos + Vector3(0, -3.0, 0)
-		var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
-		if not hit.is_empty():
-			var a := randf() * TAU
-			var d := Vector3(cos(a), 0.15, sin(a))
-			pools.emit(FXPools.DUST, (hit["position"] as Vector3) + d * 0.2, d * 3.2, Color(0.7, 0.66, 0.58, 0.22), 0.2)
+## The flame of the thrusters, on the two cones every body carries (Avatar._build_jets): an ion jet two fingers wide that
+## leaves the suit at the small of the back, under the pack of those who have one, down and a little backwards past the hips.
+## White heart, cyan, amber where it cools at the tip. It is all there is: it grows out of the nozzle and draws back into it
+## with `power`, and leaves nothing in the air.
+const JET := """shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, fog_disabled;
+instance uniform float power = 1.0;
+const vec3 WAY = vec3(0.0, -0.36, -0.13);      // from the nozzle to the tip, in metres (+z is the body's front)
+varying float along;      // 0 at the nozzle, 1 at the tip
+varying float on;
+varying vec3 axis;
+void vertex() {
+	on = smoothstep(0.0, 0.8, power);      // (a body shakes the number a little every frame, the flame stands still)
+	along = 0.5 - VERTEX.y / 0.42;
+	NORMAL = normalize(vec3(VERTEX.x, VERTEX.z * -0.34, VERTEX.z * 0.94));      // straight out from WAY
+	VERTEX = NORMAL * mix(0.034, 0.010, along) * sqrt(on) + vec3(0.0, 0.08, 0.16) + WAY * along * on;
+	axis = (MODELVIEW_MATRIX * vec4(WAY, 0.0)).xyz;
+}
+void fragment() {
+	float left = clamp(1.0 - along, 0.0, 1.0);
+	float face = abs(dot(normalize(NORMAL), VIEW)) / max(0.2, length(cross(VIEW, normalize(axis))));      // 1 in the middle, 0 at its edge
+	float a = smoothstep(0.3, 0.95, face) * left * smoothstep(0.0, 0.10, along) * on;
+	vec3 col = mix(vec3(0.0, 0.45, 0.95), vec3(1.6, 0.64, 0.08), smoothstep(0.35, 0.9, along));
+	col = mix(col, vec3(2.0, 3.0, 3.0), smoothstep(0.90, 1.0, face) * left);
+	a *= exp(VERTEX.z * 0.012);      // (it dims with the distance by itself: fog would light up the whole cone)
+	ALBEDO = col * a;
+	ALPHA = a;
+}
+"""
+
+func thrust_wash(_pos: Vector3, _dt: float) -> void:
+	pass # (every body calls it while it burns: no smoke and no dust, nothing between a rifle and what it looks at)
 
 func spawn_casing(world_pos: Vector3, right_dir: Vector3, up_dir: Vector3) -> void:
 	if _casing.size() >= MAX_CASINGS:
@@ -616,6 +743,7 @@ func grenade_explode(gtype: String, pos: Vector3, radius: float = 0.0) -> void:
 		"smoke":
 			smoke_explode(pos, radius if radius > 0.5 else 4.8)
 		"molly":
+			_shatter(pos, true)
 			molly_explode(pos, radius if radius > 0.5 else 3.2)
 
 # names the first build called
@@ -625,42 +753,9 @@ func _spawn_smoke_cloud(pos: Vector3) -> void:
 func _spawn_explosion_flash(pos: Vector3) -> void:
 	flash_explode(pos)
 
-## The thing in the air: a pale canister (flash), a drab canister (smoke), a bottle with a lit rag (molly).
-func grenade_model(gtype: String) -> Node3D:
-	var mi := MeshInstance3D.new()
-	var body := CylinderMesh.new()
-	body.radial_segments = 10
-	body.top_radius = 0.032
-	body.bottom_radius = 0.032
-	body.height = 0.12
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = {"flash": Color(0.62, 0.64, 0.66), "molly": Color(0.30, 0.20, 0.08)}.get(gtype, Color(0.30, 0.36, 0.34))
-	mat.metallic = 0.6
-	mat.roughness = 0.5
-	if gtype == "molly":
-		body.top_radius = 0.014
-		body.bottom_radius = 0.036
-		body.height = 0.2
-		mat.metallic = 0.0
-		mat.roughness = 0.12
-	mi.mesh = body
-	mi.material_override = mat
-	var cap := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.014
-	cm.bottom_radius = 0.02
-	cm.height = 0.03
-	cap.mesh = cm
-	cap.position = Vector3(0, body.height * 0.5 + 0.012, 0)
-	if gtype == "molly":
-		var rag := StandardMaterial3D.new()
-		rag.albedo_color = Color(1.0, 0.6, 0.2)
-		rag.emission_enabled = true
-		rag.emission = Color(1.0, 0.5, 0.12)
-		rag.emission_energy_multiplier = 4.0
-		cap.material_override = rag
-	mi.add_child(cap)
-	return mi
+## The thing in the air.
+func grenade_model(gtype: String) -> ThrowableVisual:
+	return ThrowableVisual.new(gtype)
 
 ## Only for scenes with no match running (the effects lab): throws one with simple bounces.
 func throw_grenade(gtype: String, owner_id: String, origin: Vector3, dir: Vector3) -> void:
@@ -672,7 +767,6 @@ func throw_grenade(gtype: String, owner_id: String, origin: Vector3, dir: Vector
 	_grenades.append({
 		"type": gtype, "owner": owner_id, "node": node,
 		"vel": dir.normalized() * 17.5 + Vector3(0, 3.8, 0),
-		"spin": Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9)),
 		"fuse": 1.5 if gtype == "flash" else 1.7,
 	})
 	AudioManager.play_3d("grenade_throw", origin, 1.0, 30.0)
@@ -693,6 +787,12 @@ func fire(grenade_id: int, cells: PackedVector3Array, seconds_left: float) -> vo
 		# a killcam has the screen: remembered, and lit when it is over
 		_fires_now[grenade_id] = [cells, _clock + seconds_left]
 		return
+	# the match's fire takes over from the one its explosion has just asked for (molly_explode), or there are two in one place
+	if grenade_id >= 0 and not cells.is_empty():
+		_fire_script.clear()
+		for id: int in _fires.keys():
+			if id < 0:
+				_burn(id, PackedVector3Array(), 0.0)
 	_burn(grenade_id, cells, seconds_left)
 
 func _burn(grenade_id: int, cells: PackedVector3Array, seconds_left: float, quiet: bool = false) -> void:
@@ -711,11 +811,10 @@ func _burn(grenade_id: int, cells: PackedVector3Array, seconds_left: float, quie
 		if slot >= 0:
 			_fire_lights[slot].visible = true
 			_fire_lights[slot].light_energy = 0.0
-			_fire_heat[slot].visible = true
+			_fire_heat[slot].visible = GameConfig.graphics_quality != "low"      # (it needs a copy of the whole screen)
 	if fresh and not quiet:
 		var up := cells[0] + Vector3(0, 0.2, 0)
-		pools.burst(FXPools.CHUNK, 14, up, Vector3.UP, 1.4, 2.0, 6.0, Color(0.5, 0.6, 0.5), 0.008, 0.025)
-		pools.burst(FXPools.FIREBALL, 8, up, Vector3.UP, 1.5, 1.0, 4.0, Color(1.0, 0.5, 0.15, 0.8), 0.5, 1.0, 0.3)
+		pools.burst(FXPools.FIREBALL, 8, up, Vector3.UP, 1.5, 1.0, 4.0, Color(1.0, 0.30, 0.05, 0.8), 0.5, 1.0, 0.3)
 		pools.burst(FXPools.SPARK, 20, up, Vector3.UP, 1.6, 3.0, 9.0, Color(1.0, 0.7, 0.3, 1.0), 0.02, 0.05)
 		light(up + Vector3(0, 0.5, 0), Color(1.0, 0.6, 0.25), 9.0, 12.0, 0.25)
 	f["left"] = seconds_left
@@ -819,6 +918,7 @@ func _build_flames() -> void:
 		mat.shader = FLAME_SHADER
 		mat.set_shader_parameter(&"noise_tex", noise)
 		mat.set_shader_parameter(&"bed", is_bed)
+		(_veil.material as ShaderMaterial).set_shader_parameter(&"noise_tex", noise)
 		mat.render_priority = -6 if is_bed else -5      # over marks and heat, under smoke and embers
 		var quad := QuadMesh.new()
 		quad.material = mat
@@ -831,10 +931,16 @@ func _build_flames() -> void:
 
 func flash_explode(pos: Vector3) -> void:
 	light(pos, Color(1.0, 1.0, 0.96), 60.0, 34.0, 0.16)
-	pools.emit(FXPools.FLASH, pos, Vector3.ZERO, Color(1, 1, 1, 1), 7.0)
+	pools.emit(FXPools.FLASH, pos, Vector3.ZERO, Color(0.86, 0.93, 1.0, 0.32), 7.0)
 	pools.emit(FXPools.FLASH, pos, Vector3.ZERO, Color(1, 1, 1, 1), 3.0)
-	pools.burst(FXPools.SPARK, 30, pos, Vector3.UP, 2.0, 6.0, 20.0, Color(1, 1, 1, 1), 0.02, 0.05)
-	pools.burst(FXPools.HAZE, 5, pos, Vector3.UP, 1.5, 0.3, 1.2, Color(0.9, 0.9, 0.88, 0.25), 0.3, 0.6)
+	pools.burst(FXPools.SPARK, 34, pos, Vector3.UP, 2.0, 7.0, 24.0, Color(1.0, 0.95, 0.84, 1.0), 0.02, 0.05)
+	pools.burst(FXPools.HAZE, 6, pos, Vector3.UP, 1.3, 0.5, 1.8, Color(0.30, 0.32, 0.35, 0.42), 0.3, 0.7, 0.1)
+	_ring(pos, UtilityTunables.FLASH_RING)
+	_ray.from = pos + Vector3(0, 0.1, 0)
+	_ray.to = pos + Vector3(0, -0.8, 0)
+	var under := get_world_3d().direct_space_state.intersect_ray(_ray)
+	if not under.is_empty():
+		_mark(under["position"], under["normal"], 5, Color(1, 1, 1, 0.8), 0.55)
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -881,7 +987,7 @@ func smoke_explode(pos: Vector3, radius: float = 4.8) -> void:
 		_smoke_burst(pos)
 
 func _smoke_burst(pos: Vector3) -> void:
-	pools.burst(FXPools.HAZE, 8, pos + Vector3(0, 0.2, 0), Vector3.UP, 1.2, 1.0, 3.0, Color(0.78, 0.8, 0.78, 0.4), 0.4, 0.8)
+	pools.burst(FXPools.HAZE, 8, pos + Vector3(0, 0.2, 0), Vector3.UP, 1.2, 1.0, 3.0, Color(0.34, 0.38, 0.43, 0.4), 0.4, 0.8)
 
 func _cloud(pos: Vector3, radius: float) -> Dictionary:
 	var centre := pos + Vector3(0, 1.3, 0)
@@ -890,11 +996,11 @@ func _cloud(pos: Vector3, radius: float) -> Dictionary:
 		var y := 1.0 - 2.0 * (i + 0.5) / PUFFS
 		var r := sqrt(1.0 - y * y)
 		var a := i * 2.39996
-		var frac := 0.92 if i % 2 == 0 else 0.48
-		if i < 3:
-			frac = 0.1
+		var frac := 0.85 if i % 2 == 0 else 0.52
+		if i < 2:
+			frac = 0.12
 		puffs.append({"off": Vector3(cos(a) * r, y * 0.55, sin(a) * r).normalized() * frac, "reach": 0.0, "at": centre,
-			"size": randf_range(1.45, 1.85), "rot": randf() * TAU, "shade": randf_range(0.42, 0.52), "free": 1.0})
+			"size": randf_range(1.35, 1.65), "rot": randf() * TAU, "shade": randf_range(0.42, 0.52), "free": 1.0})
 	return {"pos": centre, "puffs": puffs, "age": 0.0, "life": 15.5, "radius": radius, "id": -1,
 		"open": 0.5, "next": 0, "fade": 1.0}
 
@@ -922,6 +1028,35 @@ func _ring(pos: Vector3, size: float) -> void:
 			_ring_age[i] = 0.0
 			_ring_size[i] = size
 			return
+
+## The killer's Mythic kill effect about whoever falls, if they have one on. It takes FALL_SEC of the match: a slow killcam
+## shows it as slowly.
+func kill_effect(victim_id: String, killer_id: String) -> void:
+	var how := MythicCatalog.of(killer_id, "kill")
+	var eyes := MatchManager.watched_id if MatchManager.watched_id != "" else MatchManager.local_id
+	if how.is_empty() or victim_id in [killer_id, eyes] or not MatchManager.combatants.has(victim_id):
+		return
+	var i := _falls.find_custom(func(f: MeshInstance3D) -> bool: return not f.visible)
+	if i < 0:
+		i = 0 # (four at once: the first makes room)
+	_fall_age[i] = 0.0
+	_falls[i].global_transform = Transform3D(Basis.IDENTITY, MatchManager.get_view_pos(victim_id) + Vector3(0, 1.05, 0))
+	for key: String in ["ink", "hot", "style"]:
+		_falls[i].set_instance_shader_parameter(key, how["color" if key == "ink" else key])
+	_falls[i].set_instance_shader_parameter(&"at", Vector3.ZERO)
+	_falls[i].visible = true
+	light(_falls[i].global_position, how["color"], 1.6, 3.2, 0.3)
+
+func _update_falls(delta: float) -> void:
+	var speed: float = MatchManager.playback["speed"] if MatchManager.playback["active"] else 1.0
+	for i in MAX_FALLS:
+		if not _falls[i].visible:
+			continue
+		_fall_age[i] += delta * speed
+		var k := _fall_age[i] / FALL_SEC
+		_falls[i].visible = k < 1.0
+		# (one picture of it that fades, for a player who wants nothing to move by itself)
+		_falls[i].set_instance_shader_parameter(&"at", Vector3(k, _fall_age[i], 1.0) if not GameConfig.static_cosmetics else Vector3(0.38, 0.0, 1.0 - k))
 
 # ------------------------------------------------------------------ the bomb
 
@@ -994,6 +1129,51 @@ func _bomb_spot(pos: Vector3, planted: bool) -> Transform3D:
 func bomb_at() -> Vector3:
 	return _bomb_node.global_position if is_instance_valid(_bomb_node) else Vector3.INF
 
+## Authoritative dropped weapons lying on the ground for hold-E pickup.
+func sync_dropped_weapons(drops: Array) -> void:
+	var seen := {}
+	for d: Dictionary in drops:
+		var did := int(d["id"])
+		seen[did] = true
+		var node: Node3D = _drop_nodes.get(did)
+		if not is_instance_valid(node):
+			var wid: String = str(d["weapon_id"])
+			var finish: String = str(d.get("finish", "carbon"))
+			node = Node3D.new()
+			node.name = "DroppedWeapon_%d" % did
+			var model_path := WeaponDB.get_model_path(wid, finish)
+			if ResourceLoader.exists(model_path):
+				var inst := (load(model_path) as PackedScene).instantiate() as Node3D
+				SkinCatalog.apply_skin(inst, finish)
+				inst.position = Vector3(0.0, 0.06, 0.0)
+				inst.rotation = Vector3(0.0, float(d.get("yaw", 0.0)), PI * 0.5)
+				node.add_child(inst)
+			if _drop_ring_mesh == null:
+				_drop_ring_mesh = TorusMesh.new()
+				_drop_ring_mesh.inner_radius = 0.28
+				_drop_ring_mesh.outer_radius = 0.34
+				_drop_ring_mesh.rings = 24
+				_drop_ring_mesh.ring_segments = 6
+				_drop_ring_mat = StandardMaterial3D.new()
+				_drop_ring_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				_drop_ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				_drop_ring_mat.albedo_color = Color(0.96, 0.80, 0.36, 0.55)
+				_drop_ring_mat.no_depth_test = false
+			var ring := MeshInstance3D.new()
+			ring.mesh = _drop_ring_mesh
+			ring.material_override = _drop_ring_mat
+			ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ring.position = Vector3(0.0, 0.02, 0.0)
+			node.add_child(ring)
+			add_child(node)
+			_drop_nodes[did] = node
+		node.global_position = d["pos"]
+	for did: int in _drop_nodes.keys():
+		if not seen.has(did):
+			if is_instance_valid(_drop_nodes[did]):
+				_drop_nodes[did].queue_free()
+			_drop_nodes.erase(did)
+
 func bomb_explode(pos: Vector3) -> void:
 	var p := pos + Vector3(0, 0.5, 0)
 	light(p + Vector3(0, 2.0, 0), Color(1.0, 0.7, 0.36), 90.0, 70.0, 0.9)
@@ -1045,13 +1225,13 @@ func streak(id: String, owner_pos: Vector3, team: String = "attack") -> void:
 		root.add_child(FXKit.build(id, col))
 	var model := root.get_child(0)
 	root.scale = Vector3.ONE
-	var dur: float = {"kite": 6.0, "stoop": 10.0, "eyrie": 8.0}.get(id, 6.0)
+	var dur: float = {"kite": 6.0, "stoop": 10.0, "eyrie": 8.0, "emp": 30.0}.get(id, 6.0)
 	_streaks.append({"id": id, "node": root, "model": model, "pos": owner_pos, "age": 0.0, "life": dur, "col": col, "pulse": 0.0})
 
-## The three machines in both team colours, built once and kept under the map, so calling one in builds nothing
+## The streak machines in both team colours, built once and kept under the map, so calling one in builds nothing
 ## and compiles nothing in the middle of a fight.
 func _build_kit() -> void:
-	for id: String in ["kite", "stoop", "eyrie"]:
+	for id: String in ["kite", "stoop", "eyrie", "emp"]:
 		for team: String in ["attack", "defense", "ffa"]:
 			var root := Node3D.new()
 			add_child(root)
@@ -1075,6 +1255,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_impacts_this_frame = 0
 	_update_beams(delta)
+	_update_own(delta)
 	_update_casings(delta)
 	for i in MAX_LIGHTS:
 		if _light_life[i] > 0.0:
@@ -1093,6 +1274,7 @@ func _process(delta: float) -> void:
 				var sz := _ring_size[i] * (1.0 - pow(1.0 - k, 2.5))
 				_rings[i].scale = Vector3(sz, 1.0, sz)
 				_rings[i].set_instance_shader_parameter(&"strength", 1.0 - k)
+	_update_falls(delta)
 	_follow_playback()
 	_follow_match()
 	_update_bolts()
@@ -1102,7 +1284,8 @@ func _process(delta: float) -> void:
 	_update_smokes(delta)
 	cost_usec += Time.get_ticks_usec() - t0
 	_update_fires(delta)
-	_update_thrown()
+	_update_shards(delta)
+	_update_thrown(delta)
 	_update_bomb(delta)
 	_update_streaks(delta)
 	for i in range(_blast.size() - 1, -1, -1):
@@ -1135,11 +1318,40 @@ func _warm_up() -> void:
 		return
 	_warm -= 1
 	var at := cam.global_position - cam.global_basis.z * 1.5
-	var all: Array[MultiMesh] = [_puffs, _flames, _beds, _beams, _scorch, _marks, _casings, _bolts]
+	var all: Array[MultiMesh] = [_puffs, _flames, _beds, _beams, _scorch, _marks, _casings, _bolts, _shards]
 	if _warm == 3:
+		ThrowableVisual.warm_up(self, at)
 		for kind: int in FXPools.SPEC:
 			pools.emit(kind, at, Vector3.ZERO, Color(0.5, 0.5, 0.5, 0.004), 0.001)
 		_ring(at, 0.002)
+		_falls[0].global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.0005), at)
+		_falls[0].visible = true
+		_fall_age[0] = 0.0
+		_wake(at, at + Vector3.FORWARD * 2.0, MythicCatalog.TRAILS["void_ribbon"])
+		_own.scale = Vector3.ONE * 0.0005
+		if _warm_skin == null:
+			_warm_skin = MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(0.01, 0.01)
+			_warm_skin.mesh = q
+			var sm := ShaderMaterial.new()
+			sm.shader = load("res://shaders/weapon_skin.gdshader")
+			sm.set_shader_parameter(&"pattern_id", 10)
+			sm.set_shader_parameter(&"motion_scale", 1.0)
+			sm.set_shader_parameter(&"base_color", Color("#0d0818"))
+			sm.set_shader_parameter(&"accent_color", Color("#a64dff"))
+			_warm_skin.material_override = sm
+			add_child(_warm_skin)
+		_warm_skin.global_transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.0005), at)
+		if _warm_scope == null and _veil != null and _veil.get_parent() != null:
+			_warm_scope = ColorRect.new()
+			_warm_scope.size = Vector2(1.0, 1.0)
+			_warm_scope.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_warm_scope.modulate.a = 0.004
+			var ssm := ShaderMaterial.new()
+			ssm.shader = load("res://shaders/scope_overlay.gdshader")
+			_warm_scope.material = ssm
+			_veil.get_parent().add_child(_warm_scope)
 	if _warm > 0:
 		for m in all:
 			if m.visible_instance_count == 0:
@@ -1157,8 +1369,15 @@ func _warm_up() -> void:
 			m.visible_instance_count = 0
 	_scorch.visible_instance_count = _scorch_n
 	_marks.visible_instance_count = _mark_count
+	_shards.visible_instance_count = _shard.size()
 	if _fires.is_empty():
 		_fire_heat[0].visible = false
+	if is_instance_valid(_warm_skin):
+		_warm_skin.queue_free()
+		_warm_skin = null
+	if is_instance_valid(_warm_scope):
+		_warm_scope.queue_free()
+		_warm_scope = null
 
 func _update_grenades(delta: float) -> void:
 	if _grenades.is_empty():
@@ -1166,7 +1385,7 @@ func _update_grenades(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	for i in range(_grenades.size() - 1, -1, -1):
 		var g: Dictionary = _grenades[i]
-		var node: Node3D = g["node"]
+		var node: ThrowableVisual = g["node"]
 		g["fuse"] -= delta
 		g["vel"].y -= 18.0 * delta
 		var cur: Vector3 = node.global_position
@@ -1179,14 +1398,14 @@ func _update_grenades(delta: float) -> void:
 			if (g["vel"] as Vector3).length() > 3.0:
 				pools.burst(FXPools.DUST, 2, hit["position"], n, 0.6, 0.4, 1.2, Color(0.7, 0.66, 0.6, 0.25), 0.08, 0.14)
 			g["vel"] = g["vel"].bounce(n) * 0.48
-			g["spin"] *= 0.5
 			if g["vel"].length() < 0.8:
 				g["vel"] = Vector3.ZERO
-				g["spin"] = Vector3.ZERO
-			node.global_position = (hit["position"] as Vector3) + n * 0.05
-		else:
-			node.global_position = nxt
-		node.rotation += g["spin"] * delta
+			nxt = (hit["position"] as Vector3) + n * 0.05
+			node.bounced()
+		_ray.from = nxt
+		_ray.to = nxt + Vector3.DOWN * 0.6
+		var under := space.intersect_ray(_ray)
+		node.follow(nxt, -INF if under.is_empty() else (under["position"] as Vector3).y, delta, i, g["vel"])
 		if g["fuse"] <= 0.0:
 			_detonate_grenade(g)
 			node.queue_free()
@@ -1199,8 +1418,10 @@ func _update_smokes(delta: float) -> void:
 	var wind_dir := _wind.normalized()
 	var cam := get_viewport().get_camera_3d() if not _smokes.is_empty() else null
 	var eye_at := cam.global_position if cam != null else Vector3(0, -9999, 0)
+	var cam_fwd := -cam.global_transform.basis.z if cam != null else Vector3.ZERO
 	var cover := 0.0
-	var hide := _veil_now > 0.995
+	var hide := _veil_now > 0.86
+	var max_puffs: int = 6 if GameConfig.detail_density < 0.75 else PUFFS
 	for i in range(_smokes.size() - 1, -1, -1):
 		var s: Dictionary = _smokes[i]
 		var puffs: Array[Dictionary] = s["puffs"]
@@ -1259,28 +1480,36 @@ func _update_smokes(delta: float) -> void:
 		var grow := smoothstep(0.0, 1.4, float(s["age"]))
 		var thin: float = lerpf(1.0, 0.85, s["open"]) * float(s["fade"])
 		var seen := thin * smoothstep(0.0, 0.5, float(s["age"]))
-		for p in puffs:
+		for pi in puffs.size():
+			var p: Dictionary = puffs[pi]
 			var target := centre + (p.get("dir", Vector3.UP) as Vector3) * float(p["reach"]) * grow
 			var at := (p["at"] as Vector3).lerp(target, minf(1.0, delta * 1.6))
 			p["at"] = at
 			var rim := clampf((p["off"] as Vector3).length(), 0.0, 1.0)
-			var size := radius * float(p["size"]) * 1.9 * (0.35 + 0.65 * grow)
+			var size := radius * float(p["size"]) * 1.38 * (0.35 + 0.65 * grow)
 			var shade: float = p["shade"]
+			var dist := at.distance_to(eye_at)
 			# how deep the eye is in this puff
-			cover += (1.0 - smoothstep(size * 0.18, size * 0.42, at.distance_to(eye_at))) * seen
-			if hide:
+			cover += (1.0 - smoothstep(size * 0.22, size * 0.50, dist)) * seen
+			if hide or pi >= max_puffs:
+				continue
+			if cam != null and (at - eye_at).dot(cam_fwd) < -size * 0.65:
+				continue
+			if _veil_now > 0.45 and dist < size * 0.22:
 				continue
 			_puffs.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3.ONE * size), p["at"]))
-			_puffs.set_instance_color(n, Color(shade, shade * 1.01, shade, lerpf(1.0, 0.5, rim * rim) * seen))
-			_puffs.set_instance_custom_data(n, Color(float(p["rot"]) + float(s["age"]) * 0.03, 0, 0, 0))
+			_puffs.set_instance_color(n, Color(shade, shade * 1.01, shade, lerpf(1.0, 0.72, rim * rim) * seen))
+			_puffs.set_instance_custom_data(n, Color(float(p["rot"]) + float(s["age"]) * 0.03, float(p["rot"]) / TAU, 0, 0))
 			n += 1
 	_puffs.visible_instance_count = n
-	# inside a cloud the screen gets one grey layer and the puffs are not drawn at all: forty layers of
-	# full-screen smoke is what made frames slow in there
-	_veil_now = move_toward(_veil_now, clampf(cover * 0.6, 0.0, 1.0), delta * 4.0)
+	# inside a cloud the screen gets one flat layer and the puffs are skipped: prevents heavy alpha overdraw
+	_veil_now = move_toward(_veil_now, clampf(cover * 0.85, 0.0, 1.0), delta * 7.0)
 	_veil.visible = _veil_now > 0.01
 	if _veil.visible:
-		_veil.color = Color(0.56, 0.52, 0.46, _veil_now * 0.97)      # the cloud seen from outside in daylight
+		var th: float = MatchManager.local_thermal()
+		var veil_a := _veil_now * 0.97 * lerpf(1.0, 0.28, smoothstep(0.25, 1.0, th))
+		var smoke_col := UtilityTunables.SMOKE_INSIDE.lerp(Color(0.14, 0.26, 0.30), smoothstep(0.25, 1.0, th))
+		_veil.color = Color(smoke_col, veil_a)      # thinned cool teal wash when M95 .50 thermal is charged
 	# a box round the clouds only, so the engine sorts them against leaves and glass by where they really are
 	if n > 0:
 		var box := AABB((_smokes[0]["pos"] as Vector3), Vector3.ZERO)
@@ -1478,6 +1707,8 @@ func _on_playback_event(sig: String, args: Array) -> void:
 	match sig:
 		"player_hit":
 			var zone: String = args[3]
+			if args[5]:
+				kill_effect(args[0], args[1])
 			if WeaponDB.WEAPONS.has(args[6]) and MatchManager.combatants.has(args[0]):
 				blood(MatchManager.get_view_pos(args[0]) + Vector3(0, 1.62 if zone == "head" else (0.45 if zone == "leg" else 1.15), 0), args[4], "chest" if zone == "body" else zone)
 		"explosion":
@@ -1485,6 +1716,10 @@ func _on_playback_event(sig: String, args: Array) -> void:
 				flash_explode(args[1])
 			elif args[0] == "smoke":
 				_smoke_burst(args[1])      # the cloud itself comes with the recorded throwables
+			elif str(args[0]).begins_with("molly"):
+				_shatter(args[1], args[0] == "molly")
+		"grenade_bounced":
+			_knock(args[0], args[1], args[2])
 		"bullet_landed":
 			var info: Dictionary = args[3]
 			if not WeaponDB.get_spec(args[1]).has("stick_sec"):
@@ -1563,9 +1798,12 @@ func _update_fires(delta: float) -> void:
 				if roll < 0.55:
 					# embers drifting up out of the flames
 					pools.emit(FXPools.EMBER, p + Vector3(0, randf_range(0.3, 1.2), 0), Vector3(randf_range(-0.6, 0.6), randf_range(1.2, 3.2), randf_range(-0.6, 0.6)) + _wind, Color(1.0, 0.55, 0.15, 1.0), randf_range(0.012, 0.028))
+				elif roll < 0.68:
+					# flecks of ash, carried up
+					pools.emit(FXPools.HAZE, p + Vector3(0, randf_range(0.6, 1.4), 0), Vector3(randf_range(-0.7, 0.7), randf_range(1.6, 3.4), randf_range(-0.7, 0.7)) + _wind, Color(0.02, 0.018, 0.016, 1.0), randf_range(0.05, 0.10))
 				else:
 					# black smoke standing over the fire
-					var dark := randf_range(0.035, 0.07)
+					var dark := randf_range(0.018, 0.045)
 					pools.emit(FXPools.HAZE, p + Vector3(0, randf_range(1.1, 1.9), 0), Vector3(randf_range(-0.2, 0.2), randf_range(1.1, 2.0), randf_range(-0.2, 0.2)) + _wind, Color(dark, dark * 0.95, dark * 0.9, 0.5), randf_range(0.6, 1.1))
 		if slot >= 0:
 			var fl := _fire_lights[slot]
@@ -1579,29 +1817,124 @@ func _update_fires(delta: float) -> void:
 		_fire_rebuild()
 
 ## Thrown flash, smoke and molly in the air: the match moves them, this shows them.
-func _update_thrown() -> void:
+func _update_thrown(delta: float) -> void:
 	var seen := {}
+	var map := MatchManager.map
 	for g: Dictionary in _grenades_shown():
 		if g.get("active", false):
 			continue
 		var id: Variant = g.get("id")
 		seen[id] = true
-		var node: Node3D = _thrown.get(id)
+		var node: ThrowableVisual = _thrown.get(id)
 		if node == null:
 			node = grenade_model(str(g.get("type", "smoke")))
 			add_child(node)
 			_thrown[id] = node
 		var p: Vector3 = g["pos"]
-		var moved := p - node.global_position
-		node.global_position = p
-		if moved.length_squared() > 0.000001 and moved.length_squared() < 4.0:
-			node.rotate(moved.cross(Vector3.UP).normalized() if absf(moved.normalized().y) < 0.99 else Vector3.RIGHT, -moved.length() * 9.0)
-		if g.get("type") == "molly" and randf() < 0.5:
-			pools.emit(FXPools.FIRE, p + Vector3(0, 0.1, 0), Vector3.UP, Color(1.0, 0.6, 0.2, 0.7), 0.08)
+		node.follow(p, map.floor_below(p) if map != null else -INF, delta, int(id), g.get("vel", Vector3.ZERO))
+		if node.kind == "molly" and node.visible and randf() < UtilityTunables.TRAIL * delta:
+			pools.emit(FXPools.FIRE, node.rag(), Vector3.UP * 0.6 + node.velocity * UtilityTunables.TRAIL_KEEPS, Color(1.0, 0.52, 0.15, 0.55), 0.09)
 	for id: Variant in _thrown.keys():
 		if not seen.has(id):
 			(_thrown[id] as Node).queue_free()
 			_thrown.erase(id)
+
+func _on_grenade_bounced(id: int, pos: Vector3, speed: float) -> void:
+	if not _past:
+		_knock(id, pos, speed)
+
+## A throwable strikes something: a breath of what that is made of, and sparks where the can meets a hard thing.
+func _knock(id: int, pos: Vector3, speed: float) -> void:
+	var node: ThrowableVisual = _thrown.get(id)
+	if node != null:
+		node.bounced()
+	var map := MatchManager.map
+	if map == null:
+		return
+	var under := pos.y - map.floor_below(pos)
+	var at := pos - Vector3(0, under, 0)
+	var n := Vector3.UP
+	var look := map.floor_look(pos)
+	if under > 0.35:                                        # not the floor, then: whatever stands nearest
+		var reach := 0.35
+		look = ""
+		for d: Vector3 in [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK, Vector3.UP]:
+			if map.raycast(pos, d, reach):
+				reach = map.hit_dist
+				look = map.box_look[map.hit_box]
+				at = pos + d * reach
+				n = -d
+	if look == "":
+		return
+	var s: Array = LOOKS.get(look, LOOKS["stone"])
+	var col: Color = s[1]
+	var k := clampf(speed / UtilityTunables.KNOCK_FULL, 0.2, 1.0)
+	at += n * 0.02
+	match int(s[0]):
+		WATER:
+			pools.burst(FXPools.DROP, ceili(9 * k), at, n, 0.5, 1.0, 1.0 + 2.6 * k, Color(0.86, 0.92, 0.95, 0.7), 0.015, 0.04)
+		FOLIAGE:
+			pools.burst(FXPools.LEAF, ceili(5 * k), at, n, 0.9, 0.6, 0.8 + 1.4 * k, col, 0.03, 0.06)
+		CLOTH, METAL, GLASS:
+			pools.burst(FXPools.DUST, 1, at, n, 0.6, 0.3, 0.8, Color(0.6, 0.58, 0.54, 0.22), 0.06, 0.11)
+		_:
+			pools.burst(FXPools.DUST, ceili(4 * k), at, n, 0.8, 0.3, 0.5 + 1.3 * k, Color(col.r, col.g, col.b, 0.25 + 0.2 * k), 0.07, 0.15)
+			pools.burst(FXPools.CHUNK, ceili(5 * k), at, n, 0.9, 0.8, 1.0 + 2.2 * k, col.darkened(0.15), 0.006, 0.016)
+	if speed > 3.0 and int(s[0]) in [MASONRY, CERAMIC, METAL] and (node == null or node.kind != "molly"):
+		pools.burst(FXPools.SPARK, ceili((10 if int(s[0]) == METAL else 4) * k), at, n, 0.9, 1.5, 2.0 + 4.0 * k, Color(1.0, 0.78, 0.42, 1.0), 0.014, 0.03)
+
+func _build_shards() -> void:
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.16, 0.42, 0.32, 0.80)
+	glass.metallic = 0.35
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.roughness = 0.06
+	glass.metallic_specular = 0.9
+	var piece := PrismMesh.new()                            # three-cornered and flat, once it is scaled
+	piece.size = Vector3.ONE
+	piece.material = glass
+	_shards = _multimesh(piece, MAX_SHARDS, "Shards")
+
+## A bottle bursts: its glass flies on the way it came, the fuel is thrown out round it and burns at once (`alight`).
+## The bottle itself is gone from this moment, also where the match's word that it is comes a little later.
+func _shatter(pos: Vector3, alight: bool) -> void:
+	var on := Vector3.ZERO
+	var bottle: ThrowableVisual = null
+	for t: ThrowableVisual in _thrown.values():
+		if t.kind == "molly" and t.visible and t.global_position.distance_to(pos) < (1.5 if bottle == null else bottle.global_position.distance_to(pos)):
+			bottle = t
+	if bottle != null:
+		on = Vector3(bottle.velocity.x, 0.0, bottle.velocity.z) * 0.22
+		bottle.hide()
+	var up := pos + Vector3(0, 0.05, 0)
+	for i in UtilityTunables.SHARDS if GameConfig.graphics_quality != "low" else UtilityTunables.SHARDS_LOW:
+		if _shard.size() >= MAX_SHARDS:
+			_shard.pop_front()
+		var a := randf() * TAU
+		var v := Vector3(cos(a), randf_range(0.3, 1.5), sin(a)) * randf_range(0.8, 3.4) + on
+		var wide := lerpf(UtilityTunables.SHARD_SIZE.x, UtilityTunables.SHARD_SIZE.y, pow(randf(), 1.6))
+		_shard.append({"p": up + v * 0.012, "v": v, "spin": Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 26.0,
+			"rot": Basis.from_euler(Vector3(randf(), randf(), randf()) * TAU), "size": Vector3(wide, wide * randf_range(0.5, 1.0), 0.0035),
+			"life": UtilityTunables.SHARD_LIFE * randf_range(0.7, 1.0), "rest": false, "rung": true})
+	var drop := UtilityTunables.DROP_SIZE
+	pools.burst(FXPools.DROP, UtilityTunables.SPLASH, up, Vector3.UP, 1.8, 1.4, 5.2, Color(0.74, 0.40, 0.09, 0.9), drop.x, drop.y)
+	if alight:
+		pools.burst(FXPools.SPARK, UtilityTunables.SPLASH, up, Vector3.UP, 1.8, 1.8, 6.0, Color(1.0, 0.50, 0.14, 1.0), drop.x, drop.y)
+		pools.burst(FXPools.FIRE, 14, up + on * 0.05, Vector3.UP, 2.0, 0.8, 3.6, Color(1.0, 0.62, 0.22, 0.85), 0.16, 0.36, 0.12)
+	else:
+		pools.burst(FXPools.HAZE, 3, up, Vector3.UP, 1.0, 0.3, 1.0, Color(0.7, 0.7, 0.68, 0.25), 0.25, 0.5)
+
+func _update_shards(delta: float) -> void:
+	if _shard.is_empty():
+		return
+	for i in range(_shard.size() - 1, -1, -1):
+		if not _tumble(_shard[i], delta, 0.003, ""):
+			_shard.remove_at(i)
+	for i in _shard.size():
+		var c := _shard[i]
+		_shards.set_instance_transform(i, Transform3D((c["rot"] as Basis) * Basis.from_scale((c["size"] as Vector3) * minf(1.0, float(c["life"]) * 5.0)), c["p"]))
+	_shards.visible_instance_count = _shard.size()
 
 func _update_bomb(delta: float) -> void:
 	if not is_instance_valid(_bomb_node) or _bomb_light == null:
@@ -1656,6 +1989,13 @@ func _update_streaks(delta: float) -> void:
 				if s["pulse"] > 1.0:
 					s["pulse"] = 0.0
 					_ring(node.global_position, 16.0)
+			"emp":
+				node.global_position = base + Vector3(0, 3.0 + 18.0 * rise + sin(age * 2.4) * 0.2, 0)
+				node.rotation.y = age * 2.2
+				s["pulse"] += delta
+				if s["pulse"] > 1.8:
+					s["pulse"] = 0.0
+					_ring(base + Vector3(0, 0.3, 0), 42.0)
 			_:
 				node.global_position = base + Vector3(0, 2.4 + 0.2 * sin(age * 3.0), 0)
 				node.rotation.y = age * 3.0
@@ -1785,7 +2125,7 @@ func _update_beams(delta: float) -> void:
 			var along := start.direction_to(head)
 			var vx := along.cross(Vector3.UP if absf(along.y) < 0.95 else Vector3.RIGHT).normalized()
 			_beams.set_instance_transform(n, Transform3D(Basis(vx, along.cross(vx), along * run), (start + head) * 0.5))
-			_beams.set_instance_color(n, Color(0.8, 0.86, 0.9))
+			_beams.set_instance_color(n, e["air"])
 			_beams.set_instance_custom_data(n, Color(0.2, 1.6, 1.0, 0.0))
 			n += 1
 	_beams.visible_instance_count = n
@@ -1861,5 +2201,8 @@ func _build_whiteout() -> void:
 	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_veil.visible = false
+	var vm := ShaderMaterial.new()
+	vm.shader = VEIL_SHADER
+	_veil.material = vm
 	layer.add_child(_veil)
 	layer.move_child(_veil, 0)

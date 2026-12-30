@@ -81,9 +81,16 @@ const WALLRUN_LEVEL_PART := 0.65
 const WALLRUN_SINK := 0.2
 const WALLRUN_LATE_GRAVITY := 2.0
 const WALLRUN_PULL := 1.5
-const WALLRUN_KICK_OUT := 4.0
-const WALLRUN_KICK_UP := 4.0
-const WALLRUN_KICK_CHAIN: Array[float] = [1.0, 0.8, 0.6]
+## A jump off a wall is a launch: out from it, up, and on the way the run was going (or where the runner looks, if that
+## is away from the wall). Up is weaker off the second and the third wall of a chain.
+const WALLRUN_KICK_OUT := 3.8
+const WALLRUN_KICK_UP := 6.2
+const WALLRUN_KICK_FORWARD := 1.8
+const WALLRUN_KICK_CHAIN: Array[float] = [1.0, 0.9, 0.8]
+## The launch counts this long after the wall has ended (or the grip on it): jumping right at the lip is not a matter of a frame.
+const WALL_COYOTE := 0.12
+## The same wall can be run again only past a gap in it: the new stretch starts at least this far on from where the run left it.
+const WALL_GAP := 3.0
 
 const SLIDE_SPEED := 10.0
 const SLIDE_DURATION := 0.8
@@ -98,12 +105,14 @@ const SLIDE_ENTRY := 1.08
 
 ## Momentum: a chain made in time keeps its speed through the air instead of sagging to AIR_CARRY_SPEED.
 ##   slide into jump   jump in the CHAIN_WINDOW right after the slide's commit ends
-##   wall kick         jump off a wall within CHAIN_WALL_WINDOW of taking it
+##   wall jump         every one: a quick kick off (within CHAIN_WALL_WINDOW of taking the wall, the one called a chain),
+##                     a jump out of a full run, a jump at the lip. It may carry WALL_SPEED_CAP
 ##   landing into slide  slide within CHAIN_WINDOW of touching down: it costs CHAIN_SLIDE_COST, not the full price
 ## Too early or too late and it is the plain move: the air bleeds the extra speed off.
 const CHAIN_WINDOW := 0.15
 const CHAIN_WALL_WINDOW := 0.25
 const CHAIN_SPEED_CAP := 9.5
+const WALL_SPEED_CAP := 10.5
 const CHAIN_SLIDE_COST := 10.0
 const CHAIN_NAMES: Array[String] = ["", "slide_jump", "wall_jump", "land_slide"]
 
@@ -132,6 +141,7 @@ const EMBED := 0.05
 const MANTLE_NUDGE: Array[float] = [0.0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3]
 
 static var _cand := PackedInt32Array()
+static var _strip := PackedInt32Array()
 # Result of _find_wall_beside()
 static var _wf_nx: float = 0.0
 static var _wf_nz: float = 0.0
@@ -167,6 +177,11 @@ static func _overlaps(m: MapData, cand: PackedInt32Array, px: float, py: float, 
 		if px + r > m.x0[i] and px - r < m.x1[i] and py + h > m.y0[i] and py < m.y1[i] and pz + r > m.z0[i] and pz - r < m.z1[i]:
 			return true
 	return false
+
+## Is there room for a body standing with its feet at p?
+static func fits(m: MapData, p: Vector3) -> bool:
+	m.query_xz(p.x - PLAYER_RADIUS, p.x + PLAYER_RADIUS, p.z - PLAYER_RADIUS, p.z + PLAYER_RADIUS, _cand)
+	return not _overlaps(m, _cand, p.x, p.y + 0.05, p.z, PLAYER_RADIUS, PLAYER_HEIGHT - 0.05)
 
 ## How far along the line from (px, pz) to (sx, sz) a box starts, 0 to 1, or INF when the line misses it. The hand feels
 ## for a wall along the whole line, not only at its end: a body hugging a thin wall has the end already behind it.
@@ -214,7 +229,8 @@ static func _find_wall_beside(m: MapData, cand: PackedInt32Array, b: MoveBody, d
 			var nz := 0.0 if on_x else out_z
 			var offset := (m.x0[i] if out_x < 0.0 else m.x1[i]) if on_x else (m.z0[i] if out_z < 0.0 else m.z1[i])
 			# Never twice in a row on the same wall: a wall is its plane, however many boxes it is built from
-			if b.last_wall_box >= 0 and nx == b.last_wall_nx and nz == b.last_wall_nz and absf(offset - b.last_wall_offset) < 0.75:
+			if b.last_wall_box >= 0 and nx == b.last_wall_nx and nz == b.last_wall_nz and absf(offset - b.last_wall_offset) < 0.75 \
+					and not _past_gap(m, b, i, on_x, signf(dir_z if on_x else dir_x)):
 				continue
 			_wf_nx = nx
 			_wf_nz = nz
@@ -224,6 +240,40 @@ static func _find_wall_beside(m: MapData, cand: PackedInt32Array, b: MoveBody, d
 		if nearest < INF:
 			return true
 	return false
+
+## The one way back on to the wall last run on: is box i of it a new stretch, across a gap? It is when the stretch starts
+## at least WALL_GAP on from where the run left the wall, the way the body flies (`way`, 1 or -1 along the plane). So there is no
+## climbing on the spot and no second run on an unbroken wall, however far along it the body has flown. Boxes less
+## than a body's width apart are one stretch.
+static func _past_gap(m: MapData, b: MoveBody, i: int, on_x: bool, way: float) -> bool:
+	var from := b.last_wall_at
+	var a0 := m.z0 if on_x else m.x0
+	var a1 := m.z1 if on_x else m.x1
+	var start := a0[i] if way > 0.0 else a1[i]
+	if (start - from) * way < WALL_GAP:
+		return false
+	# Whatever carries on from it at chest height, back towards the place the run left
+	var face := b.last_wall_offset
+	var chest := b.py + PLAYER_HEIGHT * 0.5
+	if on_x:
+		m.query_xz(face - 0.75, face + 0.75, minf(from, start), maxf(from, start), _strip)
+	else:
+		m.query_xz(minf(from, start), maxf(from, start), face - 0.75, face + 0.75, _strip)
+	var faces := (m.x1 if b.last_wall_nx > 0.0 else m.x0) if on_x else (m.z1 if b.last_wall_nz > 0.0 else m.z0)
+	var more := true
+	while more:
+		more = false
+		for k in _strip:
+			if m.runnable[k] == 0 or chest <= m.y0[k] or chest >= m.y1[k] or absf(faces[k] - face) >= 0.75:
+				continue
+			var near := a0[k] if way > 0.0 else a1[k]
+			var far := a1[k] if way > 0.0 else a0[k]
+			if (start - near) * way > 1e-6 and (far - start) * way > -2.0 * PLAYER_RADIUS:
+				start = near
+				if (start - from) * way < WALL_GAP:
+					return false
+				more = true
+	return true
 
 ## The runnable box still under the hand of a body running on a wall, or -1.
 static func _find_wall_under_hand(m: MapData, cand: PackedInt32Array, b: MoveBody) -> int:
@@ -236,6 +286,34 @@ static func _find_wall_under_hand(m: MapData, cand: PackedInt32Array, b: MoveBod
 		if m.runnable[i] == 1 and y_max > m.y0[i] and y_min < m.y1[i] and _reach(m, i, b.px, b.pz, sx, sz) <= 1.0:
 			return i
 	return -1
+
+## The launch off a wall (its normal is nx, nz), from the wall itself or a moment past its end: out from it, up, and
+## forward. Forward is where the runner looks, kept between the way of the run and straight off the wall: looking into
+## the wall or back over the shoulder it is along the run.
+static func _wall_jump(b: MoveBody, nx: float, nz: float, look_x: float, look_z: float) -> void:
+	var tx := -nz
+	var tz := nx
+	var along := b.vx * tx + b.vz * tz
+	if along < 0.0:
+		tx = -tx
+		tz = -tz
+		along = -along
+	var ahead := maxf(0.0, look_x * tx + look_z * tz)
+	var off := maxf(0.0, look_x * nx + look_z * nz)
+	var l := sqrt(ahead * ahead + off * off)
+	if l < 1e-6:
+		ahead = 1.0
+		l = 1.0
+	var go := minf(along, WALLRUN_SPEED) + WALLRUN_KICK_FORWARD * ahead / l
+	var out := WALLRUN_KICK_OUT + WALLRUN_KICK_FORWARD * off / l
+	b.carry = minf(sqrt(go * go + out * out), WALL_SPEED_CAP)
+	var k := b.carry / sqrt(go * go + out * out)
+	b.vx = (tx * go + nx * out) * k
+	b.vz = (tz * go + nz * out) * k
+	b.vy = WALLRUN_KICK_UP * WALLRUN_KICK_CHAIN[clampi(b.wall_chain, 1, WALLRUN_KICK_CHAIN.size()) - 1]
+	b.thrust_cut = true
+	b.coyote = 0.0
+	b.wallrun_cooldown = 0.2
 
 static func _end_mantle(b: MoveBody) -> void:
 	var dx := b.mtx - b.mfx
@@ -526,25 +604,22 @@ static func step(b: MoveBody, inp: MoveInput, m: MapData, move_mult: float, froz
 			tz = -tz
 			along = -along
 		var wall := _find_wall_under_hand(m, cand, b)
+		if wall >= 0:
+			b.last_wall_at = b.pz if b.wnx != 0.0 else b.px
 
 		if inp.jump_pressed:
-			var keep := minf(along, WALLRUN_SPEED)
-			b.vx = tx * keep + b.wnx * WALLRUN_KICK_OUT
-			b.vz = tz * keep + b.wnz * WALLRUN_KICK_OUT
-			b.vy = WALLRUN_KICK_UP * WALLRUN_KICK_CHAIN[chain]
-			b.thrust_cut = true
+			_wall_jump(b, b.wnx, b.wnz, fwd_x, fwd_z)
 			if b.wallrun_timer <= CHAIN_WALL_WINDOW:
-				# A quick kick off the wall keeps the speed of the run
-				b.carry = minf(sqrt(b.vx * b.vx + b.vz * b.vz), CHAIN_SPEED_CAP)
 				b.chain = 2
 			b.state = MoveBody.AIRBORNE
-			b.wallrun_cooldown = 0.2
 			b.wallrun_timer = 0.0
 			b.wnx = 0.0
 			b.wnz = 0.0
 			jumped = true
 		elif wall < 0 or b.wallrun_timer >= limit or in_forward <= 0.1 or along < WALLRUN_MIN_SPEED:
 			# The wall ended, the grip ran out, or the runner let go: a small step off it
+			if wall < 0 or b.wallrun_timer >= limit:
+				b.coyote = WALL_COYOTE
 			b.vx += b.wnx * 1.5
 			b.vz += b.wnz * 1.5
 			b.state = MoveBody.AIRBORNE
@@ -570,9 +645,12 @@ static func step(b: MoveBody, inp: MoveInput, m: MapData, move_mult: float, froz
 		# Airborne
 		var coyote_jump := false
 		if inp.jump_pressed and b.coyote > 0.0:
-			b.vy = JUMP_SPEED
-			b.thrust_cut = true
-			b.coyote = 0.0
+			if b.last_wall_box >= 0: # off the end of a wall, not off an edge: feet on the ground forget the last wall
+				_wall_jump(b, b.last_wall_nx, b.last_wall_nz, fwd_x, fwd_z)
+			else:
+				b.vy = JUMP_SPEED
+				b.thrust_cut = true
+				b.coyote = 0.0
 			jumped = true
 			coyote_jump = true
 		b.crouching = inp.crouch or (low_before and _overlaps(m, cand, b.px, b.py, b.pz, r, PLAYER_HEIGHT))
@@ -654,6 +732,9 @@ static func step(b: MoveBody, inp: MoveInput, m: MapData, move_mult: float, froz
 				b.last_wall_nx = _wf_nx
 				b.last_wall_nz = _wf_nz
 				b.last_wall_offset = _wf_offset
+				b.last_wall_at = b.pz if _wf_nx != 0.0 else b.px
+				b.coyote = 0.0
+				b.air_burn = 0.0 # a new allowance of thrust for the jump off it, as far as the tank goes
 				b.wallrun_timer = 0.0
 				b.wall_chain += 1
 				b.crouching = false
@@ -816,6 +897,7 @@ static func step(b: MoveBody, inp: MoveInput, m: MapData, move_mult: float, froz
 			# Touchdown: a hard one costs speed and a moment of heavy legs
 			b.land_impact = impact
 			b.land_age = 0.0
+			b.carry = minf(b.carry, CHAIN_SPEED_CAP) # (a wall jump's extra speed is for the air: hops do not take it along the ground)
 			if impact > LAND_SOFT:
 				var kl := minf(1.0, (impact - LAND_SOFT) / (LAND_HARD - LAND_SOFT))
 				b.vx *= 1.0 - kl * LAND_MAX_LOSS

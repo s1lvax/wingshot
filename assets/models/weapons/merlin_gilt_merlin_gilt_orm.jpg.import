@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7mkswyfq7kwy"
-path.s3tc="res://.godot/imported/merlin_gilt_merlin_gilt_orm.jpg-b6d3e2f248d62e9ef0a434666742e60e.s3tc.ctex"
+path.bptc="res://.godot/imported/merlin_gilt_merlin_gilt_orm.jpg-b6d3e2f248d62e9ef0a434666742e60e.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "58716dac3859afe245e57bec21578928"
+"md5": "6dd4ed21714c8e54ecd1a4d93f041c57"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/merlin_gilt_merlin_gilt_orm.jpg"
-dest_files=["res://.godot/imported/merlin_gilt_merlin_gilt_orm.jpg-b6d3e2f248d62e9ef0a434666742e60e.s3tc.ctex"]
+dest_files=["res://.godot/imported/merlin_gilt_merlin_gilt_orm.jpg-b6d3e2f248d62e9ef0a434666742e60e.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

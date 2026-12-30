@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpuw77bmwfxx8"
-path.s3tc="res://.godot/imported/peregrine_gilt_peregrine_gilt_basecolor.jpg-c4a7577eb7f39136d8ba800373369974.s3tc.ctex"
+path.bptc="res://.godot/imported/peregrine_gilt_peregrine_gilt_basecolor.jpg-c4a7577eb7f39136d8ba800373369974.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "53bc6ad4d9fd2ec1c226bed9ef64b883"
+"md5": "08e8aae934b027da41bba21742908730"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/peregrine_gilt_peregrine_gilt_basecolor.jpg"
-dest_files=["res://.godot/imported/peregrine_gilt_peregrine_gilt_basecolor.jpg-c4a7577eb7f39136d8ba800373369974.s3tc.ctex"]
+dest_files=["res://.godot/imported/peregrine_gilt_peregrine_gilt_basecolor.jpg-c4a7577eb7f39136d8ba800373369974.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

@@ -65,7 +65,7 @@ func test_weapon_numbers() -> void:
 		"harrier": [3300, 200, 500, 170, 110, 1.6, 0.09, 1.7, 0.55, 5, 15, 3.6, 220, 0.82],
 		"peregrine": [4750, 100, 400, 105, 75, 0.5, 0.03, 1.0, 0.38, 8, 24, 2.2, 220, 0.94],
 		"acor": [1800, 350, 220, 100, 58, 0.15, 0.0, 0.62, 0.18, 6, 24, 3.14, 160, 1.01],
-		"brecha": [2000, 350, 260, 120, 75, 0.4, 0.03, 0.78, 0.22, 5, 20, 2.56, 90, 0.96],
+		"brecha": [2200, 350, 210, 105, 65, 0.22, 0.0, 0.96, 0.29, 4, 16, 2.30, 65, 0.93],
 		"virote": [2400, 300, 350, 115, 75, 0.0, 0.03, 0.2, 0.24, 1, 12, 1.15, 150, 0.99],
 		"estalo": [400, 500, 115, 58, 42, 0.0, 0.0, 0.32, 0.15, 2, 16, 1.55, 60, 1.05],
 		"fagulha": [600, 450, 85, 40, 30, 0.0, 0.0, 0.28, 0.17, 6, 24, 2.1, 110, 1.03],
@@ -302,7 +302,7 @@ func test_buying() -> void:
 	eq(mm.try_buy("att", "molly")["ok"], true, "second molly")
 	eq(mm.try_buy("att", "molly")["ok"], false, "no third molly")
 	eq(mm.try_buy("att", "frag")["ok"], false, "there is no frag grenade")
-	eq(mm.try_buy("att", "knife")["ok"], false, "the knife is not for sale")
+	eq(mm.try_buy("att", "knife")["ok"], false, "the blade they have already")
 	_to_live()
 	eq(mm.try_buy("att", "smoke")["ok"], false, "nothing is sold once the round is live")
 
@@ -434,14 +434,14 @@ func test_a_player_brings_an_operator_for_each_side() -> void:
 	_setup("snd", {"buy_time": 0.1, "round_time": 0.2, "rounds_to_win": 3}, [["att", "attack"], ["def", "defense"]])
 	var who := func() -> Array: return [mm.combatants["att"]["skin"], mm.combatants["def"]["skin"]]
 	eq(who.call(), ["veto", "radar"], "who says nothing gets the first of each side")
-	mm.set_look("att", {"attack": "nitro", "defense": "tundra", "finishes": {"merlin": "gilt", "shrike": "gold", "bazooka": "ember"}})
-	mm.set_look("def", {"attack": 7, "defense": "nitro", "finishes": "all of them"})
+	mm.set_look("att", {"attack": "vertigo", "defense": "tundra", "finishes": {"merlin": "gilt", "shrike": "gold", "bazooka": "ember"}})
+	mm.set_look("def", {"attack": 7, "defense": "vertigo", "finishes": "all of them"})
 	mm.set_look("nobody", {})
 	eq([mm.combatants["att"]["finishes"], mm.combatants["def"]["finishes"]], [{"merlin": "gilt"}, {}], "only finishes that exist, on weapons that exist")
 	eq(who.call(), ["veto", "radar"], "nobody changes in the middle of a round")
 	_until("round_end")
 	_until("buy")
-	eq(who.call(), ["nitro", "radar"], "the next round: the pick, and no attacker's operator among the defenders")
+	eq(who.call(), ["vertigo", "radar"], "the next round: the pick, and no attacker's operator among the defenders")
 	_until("round_end")
 	_until("buy")
 	eq([mm.combatants["att"]["team"], who.call()], ["defense", ["tundra", "veto"]], "after the switch: the picks for the other side")
@@ -451,11 +451,11 @@ func test_a_player_brings_an_operator_for_each_side() -> void:
 func test_the_pick_in_the_menu_is_who_the_host_plays() -> void:
 	_setup("snd", {})
 	var was: Dictionary = UIPrefs.operators.duplicate()
-	UIPrefs.operators["attack"] = "diesel"
+	UIPrefs.operators["attack"] = "vertigo"
 	UIPrefs._push_operators() # (what the menu does, without writing the owner's settings)
 	mm.dedicated = false
 	mm.start_match("freeplay", "ribeira", {"freeplay_bots": "none"})
-	eq(mm.local_combatant()["skin"], "diesel", "the operator picked in the menu")
+	eq(mm.local_combatant()["skin"], "vertigo", "the operator picked in the menu")
 	UIPrefs.operators = was
 	UIPrefs._push_operators()
 	mm.start_match("freeplay", "ribeira", {"freeplay_bots": "none"})
@@ -476,7 +476,7 @@ func test_streaks() -> void:
 	mm._add_streak_score(a, 200)
 	eq(a["streaks"], ["kite", "stoop"], "500 earns the Stoop")
 	mm._add_streak_score(a, 300)
-	eq(a["streaks"], ["kite", "stoop", "eyrie"], "800 earns the Eyrie")
+	eq(a["streaks"], ["kite", "stoop", "emp"], "800 earns the EMP")
 	eq(a["streak_score"], 0, "and the count starts again")
 	_press("att", {"use_streak": "kite"})
 	_step()
@@ -779,7 +779,7 @@ func test_free_play_never_ends_and_everything_is_free() -> void:
 	eq(mm.team_ids("defense").size(), 3, "three bots as asked")
 	ok(me["has_bomb"], "the player carries the bomb")
 	# The armory is open in the middle of play, and nothing costs anything
-	for item: String in ["peregrine", "molly", "flash", "smoke", "defuse_kit", "streak_kite", "streak_stoop", "streak_eyrie"]:
+	for item: String in ["peregrine", "molly", "flash", "smoke", "defuse_kit", "streak_kite", "streak_stoop", "streak_emp"]:
 		ok(mm.try_buy("me", item)["ok"], "bought %s outside any buy phase" % item)
 	eq(me["money"], money, "money did not drop")
 	eq(me["primary_weapon"], "peregrine", "holding the Kairos")
@@ -858,7 +858,7 @@ func test_a_host_with_guests_plays_again_and_alone_the_end_screen_stays() -> voi
 	_run(14.5)
 	mm.match_started.disconnect(on_start)
 	eq(starts[0], 1, "with a guest the match starts again after the end screen")
-	eq(mm.map_id, "freight", "match auto-rotates to the next map after match end")
+	eq(mm.map_id, "ribeira", "S&D stays on Ribeira after match end")
 	mm.remove_player("def")
 	for i in 40:
 		if mm.phase == "match_end": break
@@ -891,18 +891,23 @@ func test_plant_area_is_the_painted_loop() -> void:
 			for q: Dictionary in m.bot_plan.get("plant", {}).get(s["id"], []):
 				eq(m.site_at(Vector3(q["x"], q["y"], q["z"])).get("id", ""), s["id"], tag + ": bots plant inside the line")
 
-func test_ffa_sniper_selection_and_respawn_persistence() -> void:
+func test_free_for_all_goes_to_forty() -> void:
+	var fresh: Node = load("res://scripts/game/MatchManager.gd").new()
+	eq([fresh.config["ffa_kills"], tree.root.get_node("WeaponDB").FFA_KILLS_TO_WIN], [40, 40], "kills to win, unless the match says otherwise")
+	fresh.free()
+
+func test_ffa_gun_selection_and_respawn_persistence() -> void:
 	_setup("ffa", {"fill_bots": false}, [["me", ""], ["foe", ""]])
 	_arena()
 	var me: Dictionary = mm.combatants["me"]
 	eq([me["primary_weapon"], me["secondary_weapon"]], ["peregrine", "shrike"], "FFA starts with Kairos and Shrike by default")
-	for wid: String in ["merlin", "kestrel", "harrier", "peregrine"]:
-		ok(mm.try_buy("me", wid)["ok"], "FFA lets player pick sniper %s while alive" % wid)
+	for wid: String in ["merlin", "kestrel", "harrier", "peregrine", "acor", "brecha", "virote"]:
+		ok(mm.try_buy("me", wid)["ok"], "FFA lets player pick primary %s while alive" % wid)
 		eq([me["primary_weapon"], me["active_slot"], me["ammo"]], [wid, "primary", int(db.WEAPONS[wid]["mag_size"])], "%s equipped with full mag" % wid)
 	for sec: String in ["shrike", "estalo", "fagulha"]:
 		ok(mm.try_buy("me", sec)["ok"], "FFA lets player pick sidearm %s while alive" % sec)
 		eq([me["secondary_weapon"], me["active_slot"], me["ammo"]], [sec, "secondary", int(db.WEAPONS[sec]["mag_size"])], "%s equipped with full mag" % sec)
-	for bad: String in ["acor", "brecha", "virote", "molly", "defuse_kit", "knife"]:
+	for bad: String in ["molly", "defuse_kit", "knife"]:
 		eq(mm.try_buy("me", bad)["ok"], false, "FFA rejects disallowed item %s" % bad)
 	ok(mm.try_buy("me", "harrier")["ok"], "switch to Tormenta")
 	ok(mm.try_buy("me", "fagulha")["ok"], "switch sidearm to Fagulha")
@@ -945,3 +950,221 @@ func test_ffa_prep_countdown_freezes_players_and_goes_live() -> void:
 	_press("me", {"forward": 1.0, "yaw": 0.0})
 	_run(0.5)
 	ok(mm.combatants["me"]["pos"].distance_to(start_pos) > 0.5, "player moves freely once live")
+
+func test_match_report_payload_and_career_kda() -> void:
+	var main_script := load("res://scripts/game/Main.gd")
+	var prof: Dictionary = mm.new_profile()
+	eq([prof.get("deaths", -1), prof.get("assists", -1)], [0, 0], "new profile tracks career deaths and assists")
+	var bots_only := [{"name": "Bot1", "team": "ffa", "kills": 10, "deaths": 2, "assists": 1, "is_bot": true}]
+	eq(main_script.build_match_report_payload("Bot1", bots_only, "ffa", "ribeira", 120, "eu-1"), {}, "skips bot-only matches")
+	var mixed := [
+		{"name": "BotA", "team": "ffa", "kills": 30, "deaths": 5, "assists": 2, "is_bot": true},
+		{"name": "RAVN", "team": "ffa", "kills": 24, "deaths": 6, "assists": 3, "is_bot": false},
+	]
+	eq(main_script.build_match_report_payload("RAVN", mixed, "freeplay", "ribeira", 120, "eu-1"), {}, "skips freeplay matches")
+	var rep: Dictionary = main_script.build_match_report_payload("RAVN", mixed, "ffa", "freight", 305, "eu-2")
+	eq([rep.get("mode"), rep.get("map_id"), rep.get("winner"), rep.get("duration_s"), rep.get("server_id")],
+		["ffa", "freight", "RAVN", 305, "eu-2"], "reports human match metadata")
+	eq(rep["players"][0], {"name": "RAVN", "kills": 24, "deaths": 6, "assists": 3, "score": 2400, "team": "ffa"},
+		"prioritizes human player first with deaths and assists")
+
+func test_bomb_carrier_randomizes_and_can_be_dropped() -> void:
+	mm.dedicated = true
+	mm.start_match("snd", "ribeira", {"fill_bots": true, "buy_time": 10.0})
+	var seen := {}
+	var prev := ""
+	for r in 8:
+		var cid: String = mm.bomb["carrier_id"]
+		ok(cid != "", "round %d has a bomb carrier" % (r + 1))
+		if r > 0:
+			ok(cid != prev, "bomb carrier does not repeat back to back (%s)" % cid)
+		seen[cid] = true
+		prev = cid
+		mm._start_next_round()
+	ok(seen.size() >= 2, "bomb spreads across multiple attackers")
+	# Drop bomb during live phase with pickup grace cooldown
+	var carrier: String = mm.bomb["carrier_id"]
+	var mate := ""
+	for id: String in mm.team_ids("attack"):
+		if id != carrier:
+			mate = id
+			break
+	mm.phase = "live"
+	mm._priv[carrier]["brain"] = null
+	seqs[carrier] = int(mm.combatants[carrier]["last_seq"])
+	_press(carrier, {"drop_bomb": true})
+	_step()
+	eq([mm.bomb["status"], mm.combatants[carrier]["has_bomb"]], ["dropped", false], "carrier drops the bomb")
+	# Immediate ticks do not re-pick it up for the dropper
+	for i in 10:
+		_press(carrier, {})
+		_step()
+	eq(mm.combatants[carrier]["has_bomb"], false, "dropper does not immediately re-pick up bomb")
+	# Teammate walking onto it picks it up right away
+	mm._priv[mate]["brain"] = null
+	seqs[mate] = int(mm.combatants[mate]["last_seq"])
+	var bpos: Vector3 = mm.bomb["pos"]
+	_place(mate, bpos)
+	_press(mate, {})
+	_step()
+	eq([mm.bomb["status"], mm.bomb["carrier_id"], mm.combatants[mate]["has_bomb"]], ["carried", mate, true], "teammate picks up dropped bomb")
+
+func test_m95_thermal_sight_charges_when_still_and_drains_on_move_or_unscope() -> void:
+	_setup("snd", {}, [["me", "attack"], ["mate", "attack"], ["foe", "defense"]])
+	_arena()
+	_to_live()
+	var keep: String = mm.local_id
+	mm.local_id = "me"
+	mm.give_weapon("me", "harrier")
+	mm.combatants["me"]["active_slot"] = "primary"
+	mm.combatants["me"]["gun_slot"] = "primary"
+	mm.combatants["me"]["ads_progress"] = 1.0
+	mm.combatants["me"]["thermal"] = 0.0
+	_press("me", {"ads": true})
+	_run(2.3)
+	between(float(mm.combatants["me"]["thermal"]), 0.95, 1.0, "M95 .50 thermal charges while still and scoped")
+	ok(mm.thermal_strength_for("foe") > 0.9, "enemy receives thermal highlight")
+	eq(mm.thermal_strength_for("mate"), 0.0, "ally never receives thermal highlight")
+	var bm: MoveBody = mm.get_body("me")
+	bm.vx = 4.0
+	_press("me", {"ads": true, "forward": 1.0})
+	_run(0.35)
+	ok(float(mm.combatants["me"]["thermal"]) < 0.75, "moving drains thermal charge")
+	_press("me", {"ads": false})
+	_run(0.3)
+	eq(float(mm.combatants["me"]["thermal"]), 0.0, "unscoping drains thermal rapidly")
+	# Other snipers do not charge thermal
+	mm.give_weapon("me", "peregrine")
+	mm.combatants["me"]["ads_progress"] = 1.0
+	mm.combatants["me"]["thermal"] = 0.0
+	_press("me", {"ads": true})
+	_run(1.5)
+	eq(float(mm.combatants["me"]["thermal"]), 0.0, "non-M95 sniper has no thermal sight")
+	mm.local_id = keep
+
+func test_snd_buy_phase_resell_refunds_and_blocks_old_items() -> void:
+	_setup("snd", {"buy_time": 20.0}, [["def", "defense"], ["att", "attack"]])
+	var d: Dictionary = mm.combatants["def"]
+	d["money"] = 8000
+	var start_m: int = d["money"]
+	ok(mm.try_buy("def", "kestrel")["ok"], "bought WA-200")
+	ok(mm.try_buy("def", "defuse_kit")["ok"], "bought kit")
+	ok(mm.try_buy("def", "smoke")["ok"], "bought smoke")
+	ok(mm.try_buy("def", "estalo")["ok"], "bought DB-45")
+	ok(MatchManager.can_sell(d, "kestrel"), "freshly bought rifle is sellable")
+	ok(mm.try_sell("def", "kestrel")["ok"], "sold WA-200")
+	eq(d["primary_weapon"], "", "selling primary removes it")
+	ok(mm.try_sell("def", "defuse_kit")["ok"], "sold kit")
+	eq(d["has_defuse_kit"], false, "kit removed")
+	ok(mm.try_sell("def", "smoke")["ok"], "sold smoke")
+	eq(d["smokes"], 0, "smoke removed")
+	ok(mm.try_sell("def", "estalo")["ok"], "sold DB-45")
+	eq(d["secondary_weapon"], WeaponDB.STARTER_WEAPON, "selling sidearm restores starter revolver")
+	eq(d["money"], start_m, "100% refund restores starting money")
+	# Carry over item from earlier round cannot be sold
+	ok(mm.try_buy("def", "merlin")["ok"], "bought R700 Scout")
+	mm._start_next_round()
+	eq(d["primary_weapon"], "merlin", "survived rifle carries over")
+	ok(not mm.try_sell("def", "merlin")["ok"], "cannot sell carried-over item from earlier round")
+	# Cannot sell after buy phase ends
+	ok(mm.try_buy("def", "smoke")["ok"], "bought smoke in round 2")
+	mm.phase = "live"
+	ok(not mm.try_sell("def", "smoke")["ok"], "cannot sell once live phase begins")
+
+func test_full_util_buys_balanced_utility_and_supports_resell() -> void:
+	_setup("snd", {"buy_time": 20.0}, [["def", "defense"], ["att", "attack"]])
+	var d: Dictionary = mm.combatants["def"]
+	var a: Dictionary = mm.combatants["att"]
+	d["money"] = 5000
+	a["money"] = 5000
+	ok(mm.try_buy("def", "full_util")["ok"], "defense buys full utility")
+	eq([d["has_defuse_kit"], d["smokes"], d["flashes"], d["mollies"]], [true, 2, 2, 2], "defense has kit and full grenades")
+	eq(int(d["money"]), 5000 - (400 + 2 * (225 + 150 + 300)), "defense charged exact utility total")
+	ok(not mm.try_buy("def", "full_util")["ok"], "already full utility returns false")
+	ok(mm.try_sell("def", "smoke")["ok"], "individual smoke from full_util is resellable")
+	eq(d["smokes"], 1, "one smoke refunded")
+	# Attack has no kit
+	ok(mm.try_buy("att", "full_util")["ok"], "attack buys full utility")
+	eq([a["has_defuse_kit"], a["smokes"], a["flashes"], a["mollies"]], [false, 2, 2, 2], "attack buys 2/2/2 without kit")
+	# Partial budget fills balanced kit first
+	mm._start_next_round()
+	var a2: Dictionary = mm.combatants["att"]
+	a2["money"] = 700
+	a2["smokes"] = 0; a2["flashes"] = 0; a2["mollies"] = 0
+	ok(mm.try_buy("att", "full_util")["ok"], "partial budget buys what fits")
+	eq([a2["smokes"], a2["flashes"], a2["mollies"]], [1, 1, 1], "balanced 1 smoke, 1 flash, 1 molly for $675")
+	eq(int(a2["money"]), 25, "25 left over")
+	ok(not mm.try_buy("att", "full_util")["ok"], "broke player cannot buy more utility")
+
+func test_hold_interact_picks_up_dropped_enemy_weapon_and_swaps() -> void:
+	_setup("snd", {"fill_bots": false}, [["att", "attack"], ["a2", "attack"], ["def", "defense"]])
+	_arena()
+	_to_live()
+	_place("a2", Vector3(40, 0, 40))
+	var a: Dictionary = mm.combatants["att"]
+	var d: Dictionary = mm.combatants["def"]
+	mm.give_weapon("att", "harrier")
+	a["finishes"]["harrier"] = "gold"
+	a["ammo"] = 3
+	a["reserve"] = 9
+	mm.give_weapon("def", "merlin")
+	d["ammo"] = 4
+	d["reserve"] = 12
+	_place("att", Vector3(0, 0, 0))
+	_place("def", Vector3(1.2, 0, 0))
+	mm._apply_damage("def", "att", 200, "merlin", {}, d["pos"], "body")
+	eq(mm.dropped_weapons.size(), 1, "killed enemy drops primary weapon")
+	var drop: Dictionary = mm.dropped_weapons[0]
+	eq([drop["weapon_id"], drop["ammo"], drop["reserve"], drop["finish"]], ["harrier", 3, 9, "gold"], "drop preserves weapon, ammo, and finish")
+	# Release early cancels pickup without swapping
+	_press("def", {"interact": true})
+	_run(0.20)
+	ok(float(d["pickup_progress"]) > 0.2 and d["primary_weapon"] == "merlin", "holding E shows progress before completion")
+	_press("def", {})
+	_step()
+	eq([float(d["pickup_progress"]), d["primary_weapon"]], [0.0, "merlin"], "releasing E early cancels pickup")
+	# Hold full duration swaps and drops previous primary
+	_press("def", {"interact": true})
+	_run(mm.PICKUP_TIME_SEC + 0.05)
+	_press("def", {})
+	eq([d["primary_weapon"], d["ammo"], d["reserve"], d["finishes"]["harrier"]], ["harrier", 3, 9, "gold"], "full E hold equips dropped gun with its ammo and finish")
+	eq(mm.dropped_weapons.size(), 1, "previous gun dropped in place")
+	eq(mm.dropped_weapons[0]["weapon_id"], "merlin", "dropped gun is the swapped-out primary")
+	# Bomb defuse takes priority over a nearby dropped gun
+	mm.phase = "bomb_planted"
+	mm.bomb = {"status": "planted", "pos": d["pos"], "carrier_id": "", "site": "A", "fuse": 30.0, "fuse_total": 40.0, "defuse_progress": 0.0, "defuser_id": ""}
+	mm._priv["def"]["pickup_cd"] = 0.0
+	_press("def", {"interact": true})
+	_run(0.20)
+	ok(float(d["defusing"]) > 0.0 and float(d["pickup_progress"]) == 0.0, "defusing takes priority over weapon pickup")
+	_press("def", {})
+
+func test_per_round_kda_flush_does_not_double_count() -> void:
+	_setup("snd", {"fill_bots": false}, [["att", "attack"], ["def", "defense"]])
+	_arena()
+	_to_live()
+	var tmp := "user://test_kda_flush.cfg"
+	mm.load_profile(tmp, true)
+	mm.profile = mm.new_profile()
+	mm.local_id = "att"
+	mm._match_saved_deaths = 0
+	mm._match_saved_assists = 0
+	# Round 1: 1 kill, 1 death, 2 assists
+	mm._profile_kill({"weapon_id": "merlin", "tags": [], "headshot": false, "distance": 12.0, "scope_s": 0.0, "victim_bot": false})
+	mm.combatants["att"]["deaths"] = 1
+	mm.combatants["att"]["assists"] = 2
+	mm._note_event("round_started", [2])
+	eq([int(mm.profile["kills"]), int(mm.profile["kda_kills"]), int(mm.profile["deaths"]), int(mm.profile["assists"])], [1, 1, 1, 2], "round 2 flushes round 1 deltas")
+	# Round 2: another kill, +1 death, +1 assist -> total 2K, 2D, 3A
+	mm._profile_kill({"weapon_id": "merlin", "tags": [], "headshot": false, "distance": 18.0, "scope_s": 0.0, "victim_bot": false})
+	mm.combatants["att"]["deaths"] = 2
+	mm.combatants["att"]["assists"] = 3
+	mm._note_event("round_started", [3])
+	eq([int(mm.profile["kills"]), int(mm.profile["kda_kills"]), int(mm.profile["deaths"]), int(mm.profile["assists"])], [2, 2, 2, 3], "round 3 flushes only delta without double counting")
+	# End match + stop_match with no new deaths/assists must not double count
+	mm._profile_match("attack")
+	mm.stop_match()
+	eq([int(mm.profile["kills"]), int(mm.profile["kda_kills"]), int(mm.profile["deaths"]), int(mm.profile["assists"])], [2, 2, 2, 3], "match end and stop_match preserve exact totals")
+	mm.profile_path = ""
+	if FileAccess.file_exists(tmp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))

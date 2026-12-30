@@ -111,19 +111,26 @@ Players vote on the next map in the lobby, and servers rotate arenas automatical
 
 <table>
   <tr>
-    <td width="33%" align="center">
+    <td width="50%" align="center">
       <img src="docs/media/map-ribeira.jpg" alt="Ribeira arena" width="100%">
-      <br><strong>Ribeira</strong>
-      <br><sub>Sunlit riverside alleys, tram line, and rooftop flanks</sub>
+      <br><strong>Ribeira (Sector 04)</strong>
+      <br><sub>Cold riverside alleys, tram line, and rooftop flanks</sub>
     </td>
-    <td width="33%" align="center">
+    <td width="50%" align="center">
+      <img src="docs/media/map-aftermath.jpg" alt="Aftermath arena" width="100%">
+      <br><strong>Aftermath (Sector 07)</strong>
+      <br><sub>Weathered parking deck, burnt metro, and east ravine</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
       <img src="docs/media/map-drydock.jpg" alt="Drydock arena" width="100%">
-      <br><strong>Drydock</strong>
+      <br><strong>Drydock (Sector 11)</strong>
       <br><sub>Container stacks, harbor crane, and upper catwalk</sub>
     </td>
-    <td width="33%" align="center">
+    <td width="50%" align="center">
       <img src="docs/media/map-kasbah.jpg" alt="Kasbah arena" width="100%">
-      <br><strong>Kasbah</strong>
+      <br><strong>Kasbah (Sector 14)</strong>
       <br><sub>Fortress courtyard, stone arches, and radar dish</sub>
     </td>
   </tr>

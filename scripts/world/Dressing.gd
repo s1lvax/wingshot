@@ -5,6 +5,7 @@ extends RefCounted
 ## Nothing here makes collision, so nothing here may hide a player: ground growth stays under 0.5 m, hanging
 ## growth over 2.3 m, tree crowns over 4 m, and every solid-looking prop sits inside a collision box of the map.
 
+const DressAftermath := preload("res://scripts/world/dress/DressAftermath.gd")
 const DRAWS_WATER := true
 const DRAWS_SIGNS := true
 const PROPS: Array[String] = ["car", "bus", "tram", "hauler", "container", "crate", "barrier", "tree", "rubble", "barrel", "sandbags",
@@ -24,7 +25,7 @@ static func build(map_root: Node3D, data: Dictionary) -> void:
 	var ctx := DressCtx.new()
 	ctx.setup(map_root, data)
 	DressGrowth.setup(ctx)
-	if ctx.map_id in ["freight", "sandgate"]:
+	if ctx.map_id in ["freight", "sandgate", "aftermath"]:
 		DressYard.register(ctx)
 	DressProps.build(ctx)
 	DressRubble.breach_spill(ctx)
@@ -41,6 +42,7 @@ static func build(map_root: Node3D, data: Dictionary) -> void:
 	DressStory.build(ctx)
 	DressLife.build(ctx)
 	match ctx.map_id:
+		"aftermath": DressAftermath.build(ctx)
 		"freight": DressFreight.build(ctx)
 		"sandgate": DressSandgate.build(ctx)
 	var stats := ctx.commit_all()

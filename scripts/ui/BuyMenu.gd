@@ -40,6 +40,10 @@ var _go: Go
 var _no: Glass
 var _why: Label
 var _why_icon: TextureRect
+var _eco_bar: Control
+var _eco_btns: Dictionary = {}
+var _full_util_btn: Button
+var _sell_mode := false
 var _ghost: TextureRect # the thing on its way to its slot
 var _shown := ""
 var _want := ""
@@ -59,6 +63,42 @@ func _ready() -> void:
 	_head.offset_bottom = 116
 	_build_list()
 	_build_right()
+	_eco_bar = UI.hbox(6)
+	_eco_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_eco_bar)
+	_eco_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_eco_bar.offset_left = EDGE + LEFT + 28
+	_eco_bar.offset_top = 114
+	_eco_bar.offset_right = EDGE + LEFT + 28 + 258
+	_eco_bar.offset_bottom = 136
+	for pair: Array in [["eco", "ECO"], ["half_buy", "HALF"], ["full_buy", "FULL"]]:
+		var eb := Button.new()
+		eb.text = pair[1]
+		eb.custom_minimum_size = Vector2(78, 22)
+		eb.focus_mode = Control.FOCUS_NONE
+		eb.add_theme_font_override("font", UI.font("cond"))
+		eb.add_theme_font_size_override("font_size", 12)
+		eb.pressed.connect(func() -> void:
+			MatchManager.issue_team_order(MatchManager.local_id, pair[0])
+			refresh())
+		_eco_bar.add_child(eb)
+		_eco_btns[pair[0]] = eb
+	_eco_bar.visible = false
+	_full_util_btn = Button.new()
+	_full_util_btn.text = "FULL UTIL"
+	_full_util_btn.custom_minimum_size = Vector2(158, 22)
+	_full_util_btn.focus_mode = Control.FOCUS_NONE
+	_full_util_btn.add_theme_font_override("font", UI.font("cond"))
+	_full_util_btn.add_theme_font_size_override("font_size", 12)
+	_full_util_btn.pressed.connect(func() -> void: buy_requested.emit("full_util"))
+	add_child(_full_util_btn)
+	_full_util_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_full_util_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_full_util_btn.offset_right = -EDGE
+	_full_util_btn.offset_left = -EDGE - 158
+	_full_util_btn.offset_top = 114
+	_full_util_btn.offset_bottom = 136
+	_full_util_btn.visible = false
 	add_child(_strip)
 	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_strip.offset_left = EDGE
@@ -96,7 +136,7 @@ static func _picture() -> TextureRect:
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return t
 
-## Every category with something to pay for in it, from the weapon table, then the gear, then (Free Play) the streaks.
+## Every category with something to choose in it, from the weapon table, then the gear, then (Free Play) the streaks.
 func _build_list() -> void:
 	var list := UI.vbox(14)
 	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -104,21 +144,24 @@ func _build_list() -> void:
 	list.position = Vector2(EDGE, HEAD)
 	list.custom_minimum_size.x = LEFT
 	var key := 1
+	var pair := UI.hbox(14) # the blades, and beside them the streaks: on a line of their own every card would be too low
+	pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for cat: Array in UI.CATEGORIES + [["streaks", "Streaks"]]:
 		var ids: Array = WeaponDB.STREAKS.map(func(s: Dictionary) -> String: return "streak_" + str(s["id"])) if cat[0] == "streaks" else UI.arsenal(cat[0])
 		if cat[0] == "utility":
 			ids = ids + ["defuse_kit"]
-		if cat[0] != "streaks" and not ids.any(func(id: String) -> bool: return UI.price(id) > 0):
-			continue
 		var box := UI.vbox(6)
-		list.add_child(box)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if cat[0] == "melee":
+			list.add_child(pair)
+		(pair if cat[0] in ["melee", "streaks"] else list).add_child(box)
 		box.add_child(UI.header("Gear" if cat[0] == "utility" else cat[1]))
 		var grid := GridContainer.new()
 		grid.columns = 2 if ids.size() == 4 and cat[0] != "utility" else ids.size()
 		grid.add_theme_constant_override("h_separation", GAP)
 		grid.add_theme_constant_override("v_separation", GAP)
 		box.add_child(grid)
-		_groups.append([cat[0], box, grid])
+		_groups.append([cat[0], pair if cat[0] == "melee" else box, grid])
 		for id: String in ids:
 			var c := Card.new(id)
 			if cat[0] == "sniper" or id == "defuse_kit": # the others with a click: 4, 5 and 6 are the throw keys in a round
@@ -127,6 +170,7 @@ func _build_list() -> void:
 			c.focus_entered.connect(func() -> void: _want = id)
 			c.focus_exited.connect(func() -> void: _want = _shown)
 			c.pressed.connect(_buy.bind(id))
+			c.gui_input.connect(_on_card_input.bind(id))
 			grid.add_child(c)
 			cards[id] = c
 	_ffa_box = UI.vbox(8)
@@ -183,14 +227,18 @@ func _build_right() -> void:
 	_finish_box.add_child(row)
 	for f: String in WeaponDB.FINISHES:
 		var b := PageLoadout.FinishCard.new(f)
-		b.focus_entered.connect(func() -> void: stage.show_weapon(_shown, f))
-		b.focus_exited.connect(func() -> void: stage.show_weapon(_shown, UI.finish(_shown)))
+		b.focus_entered.connect(func() -> void: _stand(_shown, f))
+		b.focus_exited.connect(func() -> void: _stand(_shown, UIData.skin(_shown)))
 		b.pressed.connect(_pick_finish.bind(b))
 		row.add_child(b)
 		_finishes.append(b)
 	picks.add_child(UI.spacer(0, true))
 	_go = Go.new()
-	_go.pressed.connect(func() -> void: _buy(_shown))
+	_go.pressed.connect(func() -> void:
+		if _sell_mode:
+			buy_requested.emit("sell:" + _shown)
+		else:
+			_buy(_shown))
 	picks.add_child(_go)
 	_no = Glass.make(16, 0.8, 14.0)
 	_no.custom_minimum_size.y = 66
@@ -281,7 +329,7 @@ func _fit() -> void:
 	var shown := 0
 	for g: Array in _groups:
 		(g[1] as Control).visible = g[0] != "streaks" or UI.freeplay()
-		if g[1].visible:
+		if g[0] != "streaks": # (no line of their own)
 			shown += 1
 			lines += ceili(_there(g[2]) / float(g[2].columns))
 	var tall := clampf((size.y - HEAD - FOOT - 26.0 * shown - 14.0 * (shown - 1) - GAP * (lines - shown)) / maxf(lines, 1), 78.0, 196.0)
@@ -300,10 +348,10 @@ func _blocked(id: String, me: Dictionary) -> String:
 	if not UI.freeplay() and WeaponDB.WEAPONS.has(id) and not UIData.weapon_open(id):
 		return "LVL %d" % UIData.weapon_unlock_level(id)
 	if UI.ffa_loadout():
-		if not (UI.category(id) in ["sniper", "sidearm"]) or not WeaponDB.WEAPONS.has(id):
+		if not (UI.category(id) in ["sniper", "precision", "sidearm"]):
 			return "UNAVAILABLE"
 		return "CLOSED" if not (MatchManager.phase in ["buy", "live"]) else ""
-	if _have(id, me) >= _most(id) and not (UI.freeplay() and WeaponDB.WEAPONS.has(id)):
+	if _have(id, me) >= _most(id) and not (UI.freeplay() and WeaponDB.WEAPONS.has(id) and UI.category(id) != "melee"): # (a gun taken again is full again)
 		return "EQUIPPED" if _most(id) == 1 else "FULL"
 	if MatchManager.phase != "buy" and not UI.freeplay():
 		return "CLOSED"
@@ -328,7 +376,7 @@ func refresh() -> void:
 	if not is_open or not MatchManager.active:
 		return
 	var me := HudParts.local()
-	var key := [me.get("money", 0), me.get("team", ""), UI.slots(me), me.get("has_defuse_kit", false), me.get("alive", true), me.get("mollies", 0), me.get("flashes", 0), me.get("smokes", 0), MatchManager.phase, (me.get("streaks", []) as Array).size(), UIData.active_class()]
+	var key := [me.get("money", 0), me.get("team", ""), UI.slots(me), me.get("has_defuse_kit", false), me.get("alive", true), me.get("mollies", 0), me.get("flashes", 0), me.get("smokes", 0), MatchManager.phase, (me.get("streaks", []) as Array).size(), UIData.active_class(), me.get("round_buys", []).duplicate(), str(MatchManager.team_eco_orders.get(me.get("team", ""), {}).get("order", ""))]
 	var profile := UI.profile()
 	key.append_array([profile.get("xp", 0), profile.get("prestige", 0), profile.get("unlock_all", false)])
 	if key == _key:
@@ -336,6 +384,47 @@ func refresh() -> void:
 	_head.put(int(me.get("money", 0)), _key.is_empty())
 	_key = key
 	_head.pays = _pays(me)
+	var show_eco := MatchManager.mode == "snd" and MatchManager.phase == "buy"
+	_eco_bar.visible = show_eco
+	if show_eco:
+		var cur_eco := str(MatchManager.team_eco_orders.get(me.get("team", ""), {}).get("order", ""))
+		for oid: String in _eco_btns:
+			var eb: Button = _eco_btns[oid]
+			var on := oid == cur_eco
+			eb.add_theme_color_override("font_color", UI.ON_ACCENT if on else UI.TEXT)
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = UI.ACCENT if on else Color(0.08, 0.09, 0.11, 0.85)
+			sb.border_color = UI.ACCENT if on else UI.LINE_HI
+			sb.set_border_width_all(1)
+			eb.add_theme_stylebox_override("normal", sb)
+			eb.add_theme_stylebox_override("hover", sb)
+			eb.add_theme_stylebox_override("pressed", sb)
+	var show_util := (MatchManager.mode == "snd" and MatchManager.phase == "buy") or UI.freeplay()
+	_full_util_btn.visible = show_util
+	if show_util:
+		var plan := MatchManager.full_util_plan(me)
+		var cost := MatchManager.full_util_cost(me)
+		var money := int(me.get("money", 0))
+		var can_afford_any := UI.freeplay()
+		if not can_afford_any:
+			var eco: Dictionary = WeaponDB.ECONOMY
+			for sub: String in plan:
+				var scost := int(eco["defuse_kit_cost"] if sub == "defuse_kit" else eco[sub + "_cost"])
+				if money >= scost:
+					can_afford_any = true
+					break
+		var full_already := not UI.freeplay() and plan.is_empty()
+		_full_util_btn.disabled = full_already
+		_full_util_btn.text = "FULL UTIL" if UI.freeplay() else ("UTIL FULL" if full_already else "FULL UTIL  %s" % UI.money(cost))
+		_full_util_btn.add_theme_color_override("font_color", UI.MUTED if full_already else (UI.TEXT if can_afford_any else UI.DANGER))
+		var usb := StyleBoxFlat.new()
+		usb.bg_color = Color(0.06, 0.07, 0.09, 0.72) if full_already else Color(0.08, 0.09, 0.11, 0.88)
+		usb.border_color = UI.LINE if full_already else (UI.ACCENT if can_afford_any else UI.DANGER)
+		usb.set_border_width_all(1)
+		_full_util_btn.add_theme_stylebox_override("normal", usb)
+		_full_util_btn.add_theme_stylebox_override("hover", usb)
+		_full_util_btn.add_theme_stylebox_override("pressed", usb)
+		_full_util_btn.add_theme_stylebox_override("disabled", usb)
 	if UI.ffa_loadout():
 		for fc in _ffa_cards:
 			fc.chosen = fc.index == UIData.active_class()
@@ -353,7 +442,7 @@ func refresh() -> void:
 		c.why = _blocked(id, me)
 		c.locked = c.why.begins_with("LVL ")
 		c.chosen = c.most == 1 and c.have == 1
-		c.queue_redraw()
+		c.dress()
 	if not _ghost.visible:
 		_strip.put(me)
 	_verdict()
@@ -376,7 +465,7 @@ func _show(id: String) -> void:
 	stage.visible = model
 	_emblem.visible = not model
 	if model:
-		stage.show_weapon(id, UI.finish(id))
+		_stand(id, UIData.skin(id) if gun else "carbon")
 	else:
 		_emblem.texture = Icons.get_icon(id.replace("streak_", "streak-"))
 		_emblem.modulate = Color(UI.TEXT, 0.92)
@@ -388,8 +477,9 @@ func _show(id: String) -> void:
 		if gun:
 			f.weapon = id
 		f.focus_mode = Control.FOCUS_ALL if gun else Control.FOCUS_NONE
-	# against the gun in your hands
-	var mine: String = UI.slots(HudParts.local()).filter(func(s: String) -> bool: return s != "")[0]
+	# against the gun in your hands, a blade against the other one
+	var slots := UI.slots(HudParts.local())
+	var mine: String = slots[2] if UI.category(id) == "melee" else slots.filter(func(s: String) -> bool: return s != "")[0]
 	_stats.show_rows(_rows(id), _rows(mine) if gun and mine != id else [])
 	_verdict()
 
@@ -400,26 +490,36 @@ static func _rows(id: String) -> Array:
 		return [["Defuse", "%.1fs" % kit, kit / bare, true], ["Without", "%.1fs" % bare, 1.0, false]]
 	if id.begins_with("streak_"):
 		var s := WeaponDB.get_streak(id.trim_prefix("streak_"))
-		return [["Score", str(int(s["score"])), float(s["score"]) / float(WeaponDB.STREAKS[-1]["score"]), false], ["Lasts", "%ds" % int(s["duration"]), float(s["duration"]) / 10.0, false]]
-	return PageLoadout._rows(id).filter(func(r: Array) -> bool: return r[0] != "Price")
+		return [["Score", str(int(s["score"])), float(s["score"]) / float(WeaponDB.STREAKS[-1]["score"]), false], ["Lasts", "%ds" % int(s["duration"]), float(s["duration"]) / maxf(10.0, float(WeaponDB.STREAKS[-1]["duration"])), false]]
+	return PageLoadout._rows(id).filter(func(r: Array) -> bool: return r[0] in ["Cycle", "Body", "Move"] if UI.category(id) == "melee" else r[0] != "Price") # (no more to a blade)
 
 ## The one amber button of the screen, or why there is none.
 func _verdict() -> void:
 	if _shown == "":
 		return
 	if UI.ffa_loadout():
+		_sell_mode = false
 		_go.visible = true
 		_no.visible = false
 		_go.price = ""
 		_go.label = "ACTIVE" if _ffa_shown == UIData.active_class() else "EQUIP"
 		_go.queue_redraw()
 		return
-	var why := _blocked(_shown, HudParts.local())
+	var me := HudParts.local()
+	var why := _blocked(_shown, me)
 	var price := UI.price(_shown)
+	_sell_mode = MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(me, _shown) and why in ["EQUIPPED", "FULL"]
+	if _sell_mode:
+		_go.visible = true
+		_no.visible = false
+		_go.price = "+" + UI.money(price)
+		_go.label = "SELL"
+		_go.queue_redraw()
+		return
 	_go.visible = why == ""
 	_no.visible = why != ""
 	_go.price = "" if UI.freeplay() or UI.ffa_loadout() or price == 0 else UI.money(price)
-	_go.label = ("KEEP" if _have(_shown, HudParts.local()) > 0 else "EQUIP") if UI.ffa_loadout() else ("TAKE" if UI.freeplay() else "BUY")
+	_go.label = ("KEEP" if _have(_shown, me) > 0 else "EQUIP") if UI.ffa_loadout() else ("TAKE" if UI.freeplay() else ("EQUIP" if price == 0 else "BUY"))
 	_go.queue_redraw()
 	var got := why in ["EQUIPPED", "FULL"]
 	_why.text = why
@@ -427,14 +527,20 @@ func _verdict() -> void:
 	_why_icon.texture = Icons.get_icon("check" if got else "lock")
 	_why_icon.modulate = UI.ACCENT if got else UI.DANGER
 
+## A weapon on the stage in a skin: the one it wears, or a finish that is only looked at.
+func _stand(id: String, skin: String) -> void:
+	stage.show_weapon(id, skin if skin in WeaponDB.FINISHES else "carbon")
+	if UIData.script_of("skins") != null and stage._model != null:
+		UIData.script_of("skins").call("apply_skin", stage._model, skin, 1.0)
+
 func _pick_finish(b: PageLoadout.FinishCard) -> void:
 	if b.locked:
 		return
 	UI.set_finish(_shown, b.finish)
 	for f in _finishes:
 		f.weapon = _shown
-	(cards[_shown] as Card).queue_redraw()
-	_strip.queue_redraw()
+	(cards[_shown] as Card).dress()
+	_strip.put(HudParts.local())
 	finish_changed.emit(b.finish)
 
 # ---------- buying ----------
@@ -450,9 +556,7 @@ func _show_ffa_class(idx: int) -> void:
 	_want = gun
 	stage.visible = true
 	_emblem.visible = false
-	stage.show_weapon(gun, UIData.skin(gun))
-	if UIData.script_of("skins") != null and stage._model != null:
-		UIData.script_of("skins").call("apply_skin", stage._model, UIData.skin(gun))
+	_stand(gun, UIData.skin(gun))
 	_title.show_weapon(gun)
 	_notes.show_weapon(gun)
 	_finish_box.modulate.a = 0.0
@@ -499,9 +603,25 @@ func _refuse(id: String) -> void:
 	if _blocked(id, HudParts.local()).ends_with("SHORT"):
 		_head.short = 1.0
 
+func _on_card_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_RIGHT:
+		if MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(HudParts.local(), id):
+			buy_requested.emit("sell:" + id)
+			get_viewport().set_input_as_handled()
+
 ## What the match says to an order.
 func _on_result(ok: bool, id: String, _msg: String) -> void:
-	if not is_open or not cards.has(id):
+	if not is_open:
+		return
+	if id.begins_with("sell:") or id == "full_util":
+		if ok:
+			AudioManager.play_2d("buy_ok", -6.0)
+			_strip.put(HudParts.local())
+			refresh()
+		else:
+			AudioManager.play_2d("buy_fail", -8.0)
+		return
+	if not cards.has(id):
 		return
 	if not ok:
 		_refuse(id)
@@ -630,12 +750,23 @@ class Card extends Tile:
 		set(v):
 			kick = v
 			queue_redraw()
+	var _pic: SkinPic # a weapon, in the skin it wears
 
 	func _init(p_id: String) -> void:
 		super()
 		id = p_id
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		if WeaponDB.WEAPONS.has(id):
+			_pic = SkinPic.new()
+			_pic.weapon = id
+			_pic.show_behind_parent = true
+			add_child(_pic)
+
+	func dress() -> void:
+		if _pic != null:
+			_pic.skin = UIData.skin(id)
+		queue_redraw()
 
 	func pic() -> Texture2D:
 		var p := UI.weapon_pic(id, UI.finish(id) if WeaponDB.WEAPONS.has(id) else "")
@@ -643,24 +774,32 @@ class Card extends Tile:
 
 	func _draw() -> void:
 		var small := size.x < 170.0
+		var narrow := size.x < 120.0 # (four or more in a line)
 		var lit := 1.3 if has_focus() else (1.1 if chosen else 0.86)
 		if why != "" and not chosen and why != "FULL":
 			lit *= 0.45
 		lit += kick * 0.8
 		var box := Rect2(12, 12, size.x - 24, size.y - (46 if small else 52))
-		if id in UI.THROWABLES and size.y < 130.0: # tall things on a low card: between the name and the price
+		if size.y < 90.0: # a low card gives its margins to the picture
+			box = Rect2(12, 7, size.x - 24, size.y - (36 if small else 42))
+		if id in UI.THROWABLES and size.y < 130.0 and not narrow: # tall things on a low card: between the name and the price
 			box = Rect2(12, 7, size.x - 24, size.y - 26)
 		box = box.grow(kick * 9.0)
 		box.position.x += kick * 26.0
 		if not WeaponDB.WEAPONS.has(id) and not id in UI.THROWABLES:
 			box = box.grow(-minf(box.size.y * 0.12, 12.0))
-		PageLoadout.draw_fit(self, pic(), box, Color(lit, lit, lit))
+		if _pic != null:
+			_pic.position = box.position
+			_pic.size = box.size
+			_pic.lit = lit
+		else:
+			PageLoadout.draw_fit(self, pic(), box, Color(lit, lit, lit))
 		if key > 0:
 			draw_rect(Rect2(12, 12, 22, 22), Color(0.03, 0.034, 0.04, 0.8))
 			UI.outline(self, Rect2(12, 12, 22, 22), UI.ACCENT if has_focus() else UI.LINE_HI)
 			UI.draw_text(self, "cond", Vector2(12, 28), str(key), 15, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 22)
 		var y := size.y - 14.0
-		UI.draw_text(self, "head", Vector2(14, y), "KIT" if id == "defuse_kit" else UI.weapon_name(id), 18 if small else 25, UI.TEXT if (chosen or has_focus() or why == "") else Color(UI.TEXT, 0.6))
+		UI.draw_text(self, "head", Vector2(14, y), "KIT" if id == "defuse_kit" else UIData.gun_name(id), 16 if narrow else (18 if small else 25), UI.TEXT if (chosen or has_focus() or why == "") else Color(UI.TEXT, 0.6))
 		if most > 1: # how many you hold
 			for i in most:
 				var r := Rect2(size.x - 14 - (most - i) * 13.0, 14, 9, 9)
@@ -673,8 +812,13 @@ class Card extends Tile:
 		elif chosen:
 			draw_rect(Rect2(0, 0, 4, size.y), UI.ACCENT)
 			draw_chosen(24)
+			if MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(HudParts.local(), id):
+				UI.draw_text(self, "cond", Vector2(0, size.y - 12), "RMB SELL", 10 if narrow else 11, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
 		elif UI.price(id) > 0 and not UI.freeplay() and not UI.ffa_loadout():
-			UI.draw_text(self, "num", Vector2(0, y), UI.money(UI.price(id)), 17 if small else 25, UI.DANGER if why.ends_with("SHORT") else (UI.DIM if why != "" else UI.ACCENT), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
+			var at := Vector2(0, y - (18.0 if small and WeaponDB.WEAPONS.has(id) else 0.0)) # (a gun's name leaves it no room on a small card)
+			UI.draw_text(self, "num", at, UI.money(UI.price(id)), 15 if narrow else (17 if small else 25), UI.DANGER if why.ends_with("SHORT") else (UI.DIM if why != "" else UI.ACCENT), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
+			if MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(HudParts.local(), id):
+				UI.draw_text(self, "cond", Vector2(14, 24 if key > 0 else 18), "RMB SELL", 10, UI.ACCENT)
 
 # ------------------------------------------------------------------ the amber button
 class Go extends Tile:
@@ -758,13 +902,22 @@ class Strip extends Control:
 	var _slots: Array = ["", "", ""]
 	var _gear: Dictionary = {} # id -> [how many, of how many]
 	var _lit: Dictionary = {}  # id -> 1 to 0: just landed
+	var _pics: Array[SkinPic] = [SkinPic.new(), SkinPic.new(), SkinPic.new()]
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		for p in _pics:
+			p.lit = 1.05
+			add_child(p)
 
 	func put(me: Dictionary) -> void:
 		_slots = UI.slots(me)
+		for i in 3:
+			_pics[i].visible = _slots[i] != ""
+			if _pics[i].visible:
+				_pics[i].weapon = _slots[i]
+				_pics[i].skin = UIData.skin(_slots[i])
 		_gear.clear()
 		if not UI.ffa_loadout():
 			for id: String in UI.THROWABLES:
@@ -797,8 +950,9 @@ class Strip extends Control:
 			var r := Rect2(i * (W + 8.0), 0, W, size.y)
 			_cell(r, id, id != "")
 			if id != "":
-				PageLoadout.draw_fit(self, UI.weapon_pic(id, UI.finish(id)), Rect2(r.position.x + 94, 6, W - 104, size.y - 12), Color(1.05, 1.05, 1.05))
-				UI.draw_text(self, "head", Vector2(r.position.x + 12, size.y - 11), UI.weapon_name(id), 20, UI.TEXT)
+				_pics[i].position = Vector2(r.position.x + 94, 6)
+				_pics[i].size = Vector2(W - 104, size.y - 12)
+				UIData.draw_fit(self, "head", Vector2(r.position.x + 12, size.y - 11), UIData.gun_name(id), 20, UI.TEXT, 78)
 			UI.draw_text(self, "cond", Vector2(r.position.x + 12, 21), str(i + 1), 15, UI.ACCENT if id != "" else UI.DIM)
 		for id: String in _gear:
 			var r := place(id)

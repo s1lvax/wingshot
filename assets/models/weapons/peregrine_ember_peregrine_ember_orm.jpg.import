@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://xkmcfktk8ru0"
-path.s3tc="res://.godot/imported/peregrine_ember_peregrine_ember_orm.jpg-f5428f69a75f5764ee79311443d21073.s3tc.ctex"
+path.bptc="res://.godot/imported/peregrine_ember_peregrine_ember_orm.jpg-f5428f69a75f5764ee79311443d21073.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "1167c46c4125337e21cedb3185f45296"
+"md5": "4ec0fc6c81c09326c29879fa7f65b7a8"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/peregrine_ember_peregrine_ember_orm.jpg"
-dest_files=["res://.godot/imported/peregrine_ember_peregrine_ember_orm.jpg-f5428f69a75f5764ee79311443d21073.s3tc.ctex"]
+dest_files=["res://.godot/imported/peregrine_ember_peregrine_ember_orm.jpg-f5428f69a75f5764ee79311443d21073.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

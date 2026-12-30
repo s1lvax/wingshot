@@ -30,6 +30,7 @@ const DEFS := {
 	"streak-kite": [32, 32, '<path d="M15 1v10.200H6.200zM17 1l8.800 10.200H17zM6.200 13.200H15V23zM17 13.200h8.800L17 23zM15 24.500h2v3h-2zM10.500 26l4.500 2.200-4.500 2.300zM21.500 26 17 28.200l4.500 2.300z"/>'],
 	"streak-stoop": [32, 32, '<path d="M1 3c5 1 9 3.500 12 8l2 4v15.500C11 26 9.500 21.500 9 17 7 12.500 4.500 8 1 3zM31 3c-5 1-9 3.500-12 8l-2 4v15.500c4-4.500 5.500-9 6-13.500 2-4.500 4.500-9 8-14zM16 3l2.600 4L16 11.500 13.400 7z"/>'],
 	"streak-eyrie": [32, 32, '<path fill-rule="evenodd" d="M1 17.500C5 11.500 10 8.800 16 8.800s11 2.700 15 8.700c-4 6-9 8.700-15 8.700S5 23.500 1 17.500zM16 11.500a6 6 0 1 0 0 12 6 6 0 0 0 0-12z"/><circle cx="16" cy="17.500" r="3.200"/><path d="M2 8.500 13 5.500 16 7l3-1.500 11 3-.6-3.300L19 2.300l-3 1.900-3-1.900L2.600 5.200z"/>'],
+	"streak-emp": [32, 32, '<path fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" d="M23.5 6.8A12 12 0 1 1 8.5 6.8M19.8 10.6A6.8 6.8 0 1 1 12.2 10.6"/><path d="M18.2 3 11.6 15.8h4.5L13.5 28.5l7.9-14h-4.6z"/>'],
 	"armor": [20, 20, '<path d="M10 1l7 3v6c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V4z"/>'],
 	"arrow": [20, 20, '<path d="M10 2l7 12H3z"/>'],
 	"check": [20, 20, '<path %s d="M3 10.5l4.5 4.5L17 5"/>'],
@@ -82,7 +83,7 @@ static func _build_sheet() -> void:
 			imgs[id] = _outline_of(_plain(pic))
 	for f: String in ResourceLoader.list_directory(Badges.DIR):
 		if f.ends_with(".png"):
-			imgs[f.get_basename()] = _plain(load(Badges.DIR + f), 160)
+			imgs[f.get_basename()] = _plain(UI.icon(Badges.DIR + f), 160) # (UI keeps it: no file is read in the middle of a fight)
 	var x := PAD
 	var y := PAD
 	var row_h := 0

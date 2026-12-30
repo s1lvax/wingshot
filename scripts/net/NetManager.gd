@@ -25,7 +25,7 @@ const SNAPSHOT_EVERY := 2
 const BANLIST_RELOAD_SEC := 15.0
 const RATE_STRIKE_LIMIT := 5
 const RATE_STRIKE_WINDOW_SEC := 10.0
-const LOOK_KEYS: Array[String] = ["attack", "defense", "finishes", "level", "class"]
+const LOOK_KEYS: Array[String] = ["attack", "defense", "finishes", "mythic", "level", "class"]
 const LOBBY_ACTIONS: Array[String] = ["ready", "vote", "start", "config"]
 
 var is_hosting: bool = false
@@ -98,7 +98,7 @@ func join_game(address: String, port: int = DEFAULT_PORT) -> bool:
 
 func close_network() -> void:
 	var was_client := is_connected_client
-	var guests := connected_peers.keys() if is_hosting else []
+	var was_host := is_hosting
 	if multiplayer.multiplayer_peer != null and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
@@ -108,9 +108,8 @@ func close_network() -> void:
 	_last_sent_tick = -1
 	if was_client:
 		MatchManager.end_client()
-	elif not MatchManager.active: # (a match is stopped by whoever leaves it; the lobby stays, without the others)
-		for peer: int in guests:
-			MatchManager.remove_player("p%d" % peer if peer != 1 else "")
+	elif was_host and not MatchManager.active: # (a match is stopped by whoever leaves it)
+		MatchManager.stop_match() # the lobby goes too: it would start a match by itself
 	peer_list_changed.emit()
 
 func get_local_lan_ip() -> String:
@@ -340,6 +339,12 @@ func _lobby_action(action: String, args: Array) -> void:
 	if is_hosting and _rate_ok(peer, "lobby_action", 12, 5.0) and NetManager.valid_lobby_action(action, args):
 		MatchManager.receive_lobby_action("p%d" % peer, action, args)
 
+@rpc("any_peer", "call_remote", "reliable")
+func _team_order(order: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if is_hosting and _rate_ok(peer, "team_order", 6, 5.0) and order in MatchManager.TEAM_ORDER_IDS:
+		MatchManager.issue_team_order("p%d" % peer, order)
+
 ## Host: the lobby as it stands now, to every guest.
 func tell_lobby(state: Dictionary) -> void:
 	if is_hosting:
@@ -463,3 +468,7 @@ func send_buy(item: String) -> void:
 func send_respawn() -> void:
 	if is_connected_client:
 		_respawn.rpc_id(1)
+
+func send_team_order(order: String) -> void:
+	if is_connected_client and order in MatchManager.TEAM_ORDER_IDS and multiplayer.get_peers().has(1):
+		_team_order.rpc_id(1, order)

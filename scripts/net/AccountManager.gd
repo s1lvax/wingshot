@@ -11,7 +11,7 @@ const TIMEOUT_SEC := 10.0
 ## Settings that belong to the machine and not to the player.
 const OF_THE_MACHINE: Array[String] = ["graphics_quality", "render_scale", "detail_density", "upscaler", "fsr_sharpness", "fps_limit"]
 
-var server_url: String = "https://wingshot-api.cesario.sh"
+var server_url: String = "https://api.wingshot.online"
 var settle_sec := 3.0 # from the last change to the upload
 
 var _user := ""
@@ -87,12 +87,99 @@ func load_cloud() -> void:
 	else:
 		sync_finished.emit(false, "Not signed in")
 
+## Marks local progress dirty and pushes immediately when online (used at match end / exit).
+func sync_now() -> void:
+	if not is_logged_in() or MatchManager.profile_path == "":
+		return
+	_edits += 1
+	_unsaved = true
+	_store()
+	if not _busy:
+		_wait.stop()
+		_sync()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _unsaved:
+		_store()
+
 ## Lists live official/public dedicated servers from the directory endpoint. Calls cb(Array[Dictionary]).
 func fetch_servers(cb: Callable) -> void:
 	var got := await _ask(HTTPClient.METHOD_GET, "/api/servers", null, "")
 	if not cb.is_valid():
 		return
 	cb.call(got["servers"] if got.get("ok", false) and got.get("servers") is Array else [])
+
+## Fetches global leaderboard entries sorted by kills, xp, wins, or longest_shot. Calls cb(Array[Dictionary]).
+func fetch_leaderboard(sort: String, cb: Callable, limit: int = 25) -> void:
+	var key := sort if sort in ["kills", "xp", "wins", "longest_shot"] else "kills"
+	var count := clampi(limit, 1, 100)
+	var got := await _ask(HTTPClient.METHOD_GET, "/api/leaderboard?sort=%s&limit=%d" % [key, count], null, "")
+	if not cb.is_valid():
+		return
+	cb.call(got["entries"] if got.get("ok", false) and got.get("entries") is Array else [])
+
+## Fetches the community packs and maps catalog hosted on Cloudflare R2. Calls cb(Dictionary).
+func fetch_community_manifest(cb: Callable) -> void:
+	var got := await _ask(HTTPClient.METHOD_GET, "/api/community/manifest", null, "")
+	if not cb.is_valid():
+		return
+	if got.get("ok", false):
+		cb.call({"schema": int(got.get("schema", 1)), "updated_at": str(got.get("updated_at", "")),
+			"packs": got.get("packs", []) if got.get("packs") is Array else [],
+			"maps": got.get("maps", []) if got.get("maps") is Array else []})
+	else:
+		cb.call({"schema": 1, "updated_at": "", "packs": [], "maps": []})
+
+## Fetches the signed-in player's friends list and live EU room presence. Calls cb(Array[Dictionary]).
+func fetch_friends(cb: Callable) -> void:
+	if not is_logged_in():
+		if cb.is_valid():
+			cb.call([])
+		return
+	var got := await _ask(HTTPClient.METHOD_GET, "/api/friends", null, _token)
+	if not cb.is_valid():
+		return
+	cb.call(got["friends"] if got.get("ok", false) and got.get("friends") is Array else [])
+
+## Adds a friend by username. Calls cb(ok: bool, msg: String).
+func add_friend(username: String, cb: Callable = Callable()) -> void:
+	if not is_logged_in():
+		if cb.is_valid():
+			cb.call(false, "Not signed in")
+		return
+	var got := await _ask(HTTPClient.METHOD_POST, "/api/friends", {"username": username.strip_edges()}, _token)
+	if cb.is_valid():
+		cb.call(bool(got.get("ok", false)), str(got.get("username", "")) if got.get("ok", false) else str(got.get("error", "Offline")))
+
+## Removes a friend by username. Calls cb(ok: bool).
+func remove_friend(username: String, cb: Callable = Callable()) -> void:
+	if not is_logged_in():
+		if cb.is_valid():
+			cb.call(false)
+		return
+	var got := await _ask(HTTPClient.METHOD_POST, "/api/friends/remove", {"username": username.strip_edges()}, _token)
+	if cb.is_valid():
+		cb.call(bool(got.get("ok", false)))
+
+## Sends an anonymous or account-tagged crash/bug report from the desktop client. Fire-and-forget.
+func report_crash(error: String, trace: String = "", extra: Dictionary = {}) -> void:
+	var summary := error.strip_edges().left(500)
+	if summary == "":
+		return
+	var ver := str(ProjectSettings.get_setting("application/config/version", ""))
+	if has_node("/root/NetManager"):
+		ver = str(get_node("/root/NetManager").get("version"))
+	var payload := {
+		"source": "game",
+		"version": ver.left(32),
+		"platform": OS.get_name().left(64),
+		"gpu": RenderingServer.get_video_adapter_name().left(128),
+		"username": _user.left(32),
+		"error": summary,
+		"trace": trace.left(16000),
+		"extra": extra,
+	}
+	_ask(HTTPClient.METHOD_POST, "/api/crash", payload, "")
 
 # ---------------------------------------------------------------------------------------------
 # What travels
@@ -107,12 +194,12 @@ func export_bundle() -> Dictionary:
 		settings[field] = GameConfig.get(field)
 	var keys := {}
 	for action: String in UIPrefs._defaults:
-		var now := InputMap.action_get_events(action)
-		var was: Array = UIPrefs._defaults[action]
+		var now := _at_the_desk(InputMap.action_get_events(action))
+		var was := _at_the_desk(UIPrefs._defaults[action])
 		if now.size() == 1 and (was.is_empty() or not now[0].is_match(was[0])):
 			keys[action] = ["mouse", now[0].button_index] if now[0] is InputEventMouseButton else ["key", now[0].physical_keycode]
 	return {"profile": MatchManager.profile, "settings": settings, "ui_prefs": {"operators": UIPrefs.operators, "crosshair": UIPrefs.crosshair,
-		"reticles": UIPrefs.reticles, "reduce_motion": UIPrefs.reduce_motion, "keys": keys}}.duplicate(true)
+		"reticles": UIPrefs.reticles, "reduce_motion": UIPrefs.reduce_motion, "static_cosmetics": UIPrefs.static_cosmetics, "keys": keys}}.duplicate(true)
 
 ## Puts a bundle in place of what is here, and into this machine's own files. Of each part only what the game knows; what
 ## a profile lacks starts at nothing, so {"profile": {}} is a new career. A part that is missing changes nothing.
@@ -133,19 +220,24 @@ func import_bundle(data: Dictionary) -> void:
 	var ui: Variant = data.get("ui_prefs")
 	if ui is Dictionary:
 		for side: String in UIPrefs.operators:
-			if ui.get("operators") is Dictionary and ui["operators"].get(side) in UI.OPERATORS[side]:
-				UIPrefs.operators[side] = ui["operators"][side]
+			if ui.get("operators") is Dictionary:
+				var mapped := UIPrefs.normalize_operator(side, str(ui["operators"].get(side, "")))
+				if mapped != "":
+					UIPrefs.operators[side] = mapped
 		UIPrefs._push_operators()
 		UIPrefs.crosshair = _like(UIPrefs.crosshair, ui.get("crosshair"))
 		UIPrefs.reticles = _like(UIPrefs.reticles, ui.get("reticles"))
 		if ui.get("keys") is Dictionary:
 			for action: String in UIPrefs._defaults:
 				var event := _event(ui["keys"].get(action))
+				var pad := InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 				InputMap.action_erase_events(action)
-				for ev: InputEvent in ([event] if event != null else UIPrefs._defaults[action]):
+				for ev: InputEvent in ([event] if event != null else _at_the_desk(UIPrefs._defaults[action])) + pad:
 					InputMap.action_add_event(action, ev)
 			UI.keys.clear()
 		UIPrefs.set_reduce_motion(_like(UIPrefs.reduce_motion, ui.get("reduce_motion"))) # (tells everybody, and saves)
+		if ui.has("static_cosmetics"):
+			UIPrefs.set_static_cosmetics(_like(UIPrefs.static_cosmetics, ui.get("static_cosmetics")))
 	GameConfig.save_settings()
 	_importing = false
 
@@ -158,6 +250,10 @@ func _settings() -> Array:
 static func _like(old: Variant, v: Variant) -> Variant:
 	const NUMBERS := [TYPE_INT, TYPE_FLOAT]
 	return type_convert(v, typeof(old)) if typeof(v) == typeof(old) or (typeof(v) in NUMBERS and typeof(old) in NUMBERS) else old
+
+## Of an action's events those of the keyboard and the mouse: the controller's are nobody's choice, and stay.
+static func _at_the_desk(events: Array) -> Array:
+	return events.filter(func(e: InputEvent) -> bool: return e is InputEventKey or e is InputEventMouseButton)
 
 static func _event(v: Variant) -> InputEvent:
 	if not (v is Array and v.size() == 2 and v[1] is int):
@@ -241,6 +337,11 @@ func _sync() -> void:
 	if turn != _turn:
 		return
 	if got["ok"]:
+		var srv_user := str(got.get("username", ""))
+		if srv_user != "" and srv_user != _user:
+			_user = srv_user
+			_store()
+			auth_changed.emit(true, _user)
 		var sent: Dictionary = got["data"] if got.get("data") is Dictionary else {}
 		var cloud: Variant = JSON.to_native(sent) if not sent.is_empty() else {}
 		if not cloud is Dictionary:
@@ -251,6 +352,10 @@ func _sync() -> void:
 			if turn != _turn:
 				return
 			if got["ok"]:
+				if got.get("mutated", false) and got.get("data") is Dictionary and not (got["data"] as Dictionary).is_empty():
+					var srv_cloud: Variant = JSON.to_native(got["data"])
+					if srv_cloud is Dictionary:
+						import_bundle(srv_cloud)
 				_seen = int(got.get("updated_at", 0))
 				_unsaved = edits != _edits
 	_busy = false
@@ -261,6 +366,8 @@ func _sync() -> void:
 		_status = "Synced" if got["ok"] else ("Offline" if got["code"] == 0 else "Error: " + got["error"])
 		if got["ok"] and _unsaved:
 			_wait.start(settle_sec)
+		elif not got["ok"] and _unsaved:
+			_wait.start(15.0)
 	sync_finished.emit(got["ok"], "Synced" if got["ok"] else got["error"])
 
 ## What is on the server and what is here become one; true if this machine's has to go up for that.
@@ -275,8 +382,7 @@ func _settle(cloud: Dictionary, at: int) -> bool:
 		elif _owner == "" and (cloud.is_empty() or (_far(cloud.get("profile")) == NOTHING and _far(MatchManager.profile) != NOTHING)):
 			_owner = me # what was played without an account becomes the account's, if that has not begun yet
 			_unsaved = true
-			if GameConfig.player_name in ["", "Operator"]: # (a callsign nobody has chosen)
-				import_bundle({"settings": {"player_name": _user}})
+			import_bundle({"settings": {"player_name": _user}})
 		else:
 			_change_hands(me, {"profile": {}, "settings": {"player_name": _user}} if cloud.is_empty() else cloud)
 			_seen = at
@@ -327,12 +433,15 @@ func _load() -> void:
 	_aside = _like({}, cfg.get_value("local", "aside", {}))
 	_unsaved = _like(false, cfg.get_value("local", "unsaved", false))
 	_seen = _like(0, cfg.get_value("local", "seen", 0))
+	var env_url := OS.get_environment("WINGSHOT_API_URL")
 	var from := str(cfg.get_value("account", "server_url", ""))
-	if OS.get_environment("WINGSHOT_API_URL") in ["", from]: # a token is for the server that gave it
+	var migrated := env_url == "" and from.begins_with("https://") and from != server_url
+	if env_url in ["", from]: # a token is for the server that gave it
 		_user = str(cfg.get_value("account", "username", ""))
 		_token = str(cfg.get_value("account", "token", ""))
 		if _token != "":
-			server_url = from
+			if not migrated:
+				server_url = from
 			_status = "Pending"
 
 ## Written beside the old one and then put in its place: it may hold the only copy of what was played here before.

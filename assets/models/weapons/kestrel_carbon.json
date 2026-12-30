@@ -1,42 +1,22 @@
 {
  "id": "kestrel",
- "finish": "carbon",
- "source": "velox-carbon.blend",
- "triangles": {
-  "body": 63643,
-  "part_bolt": 2937,
-  "part_mag": 2428,
-  "part_safety": 2128,
-  "part_trigger": 336
- },
- "triangles_total": 71472,
- "triangles_source": 123460,
+ "source": "weapons_v4a.py",
+ "bake_size": 2048,
+ "triangles_source": 88200,
  "checks": {
-  "culling_shows_px": 70
+  "max_normal_error": 3.4749507904052734e-05,
+  "inverted_triangles": 0
  },
- "bounds": [
-  [
-   -0.0589,
-   -0.0958,
-   -0.501
-  ],
-  [
-   0.0362,
-   0.168,
-   0.3487
-  ]
- ],
- "length_m": 0.8497,
  "anchors": {
   "grip": [
    0.0,
    -0.033,
-   -0.0
+   0.0
   ],
-  "support": [
+  "trigger": [
    0.0,
-   0.026,
-   -0.211
+   0.00905,
+   -0.074
   ],
   "muzzle": [
    0.0,
@@ -48,38 +28,47 @@
    0.066,
    0.167
   ],
+  "support": [
+   0.0,
+   0.026,
+   -0.211
+  ],
   "eye": [
    0.0,
    0.137,
    0.147
   ],
-  "trigger": [
-   0.0,
-   0.00905,
-   -0.074
-  ],
   "mag": [
    0.0,
    0.011,
    0.17632
+  ],
+  "laser": [
+   -0.0286,
+   0.028,
+   -0.33
   ]
  },
+ "atlas": {
+  "fill": 0.4948064483843716,
+  "texels_per_unit": 1278.921167603484
+ },
  "parts": {
-  "part_bolt": {
+  "part_trigger": {
    "pivot": [
     0.0,
-    0.07,
-    0.009
+    0.021,
+    -0.058
    ],
-   "note": "Translate on +X"
+   "note": "Rotate -14 degrees about X to squeeze."
   },
-  "part_mag": {
+  "part_barrel": {
    "pivot": [
     0.0,
-    -0.005,
-    0.168
+    0.061,
+    -0.3
    ],
-   "note": "Translate down on -Z"
+   "note": "Gas block, spring and rods: recoil along +Z 0-22 mm on the fixed barrel."
   },
   "part_safety": {
    "pivot": [
@@ -87,56 +76,81 @@
     0.037,
     -0.009
    ],
-   "note": "Rotate on Y"
+   "note": "Selector detent. Rotate about X."
   },
-  "part_trigger": {
+  "part_bolt": {
    "pivot": [
     0.0,
-    0.021,
-    -0.058
+    0.07,
+    0.009
    ],
-   "note": "Rotate on -Y"
+   "note": "Charging handle, bar and carrier: slide +Z 60 mm."
+  },
+  "part_mag": {
+   "pivot": [
+    0.0,
+    -0.005,
+    0.168
+   ],
+   "note": "Withdraw down -Y along the well, reseat +Y."
   }
  },
  "wear": {
   "lo": [
-   -0.44300001859664917,
-   -0.05900000408291817,
-   -0.11700000613927841
+   -0.5010000467300415,
+   -0.059560008347034454,
+   -0.10960479080677032
   ],
   "hi": [
-   0.40700000524520874,
-   0.03616999834775925,
-   0.1469999998807907
+   0.34823077917099,
+   0.033970002084970474,
+   0.16840000450611115
   ],
   "spots": [
    [
-    0.06700000166893005,
+    0.17632001638412476,
     0.0,
-    0.049000002443790436
+    0.01100000087171793
    ],
    [
-    0.22600001096725464,
-    0.0,
-    -0.026000000536441803
-   ],
-   [
-    0.22500000894069672,
+    0.16700001060962677,
     0.02800000086426735,
-    0.04500000178813934
+    0.06599999964237213
    ],
    [
-    0.23431745544075966,
+    -0.07400000095367432,
     0.0,
-    -0.009999999776482582
+    0.009050000458955765
    ]
   ]
  },
- "atlas": {
-  "fill": 0.4190650017402755,
-  "texels_per_unit": 1427.8493692390707
+ "finish": "carbon",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 61378,
+  "part_trigger": 676,
+  "part_barrel": 8312,
+  "part_safety": 1812,
+  "part_bolt": 4476,
+  "inspection_glass": 216,
+  "part_mag": 8656,
+  "eyepiece_glass": 356,
+  "objective_glass": 712
  },
- "bake_size": 2048,
- "emission_peak": 0.0,
- "triangles_lod": 13995
+ "bounds": [
+  [
+   -0.05956,
+   -0.109605,
+   -0.501
+  ],
+  [
+   0.03397,
+   0.1684,
+   0.348231
+  ]
+ ],
+ "length_m": 0.849231,
+ "triangles_total": 86594,
+ "triangles_lod": 13948,
+ "triangles_far": 1728
 }

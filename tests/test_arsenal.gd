@@ -147,6 +147,55 @@ func test_free_play_hands_over_whatever_is_taken() -> void:
 	mm.try_buy("att", "shrike")
 	eq(_slots(c), ["peregrine", "shrike", "secondary"], "and so is a sidearm, with the rifle still on the back")
 
+func test_a_blade_is_swapped_and_not_bought() -> void:
+	_setup("snd", {"buy_time": 5.0}, TWO)
+	var c: Dictionary = mm.combatants["att"]
+	mm.select_class("att", 0, {"melee": "knife"})
+	var money: int = c["money"]
+	eq([mm.try_buy("att", "butterfly"), c["melee"], c["active_slot"]], [{"ok": true, "msg": "Equipped Butterfly Knife"}, "butterfly", "secondary"], "the Butterfly goes in its slot, the gun stays in the hand")
+	eq([mm.try_buy("att", "butterfly")["ok"], c["money"]], [false, money], "the one worn is not to be had again, and none of it costs anything")
+	_tap("melee")
+	eq(mm.get_active_weapon(c), "butterfly", "slot 3 takes it out")
+	mm.try_buy("att", "knife")
+	eq(mm.get_active_weapon(c), "knife", "with a blade out the other one is in the hand at once")
+	mm.try_buy("att", "butterfly")
+	mm._reset_for_new_half(c)
+	mm._prepare_for_round(c, 0)
+	eq(c["melee"], "butterfly", "the class goes on again for the second half, with the blade chosen since")
+	# The Butterfly has to be earned; what a guest has earned the host takes their word for
+	var kept := [mm.local_id, mm.profile]
+	mm.dedicated = false
+	mm.local_id = "att"
+	mm.profile = {"xp": 0}
+	c["melee"] = "knife"
+	eq([mm.try_buy("att", "butterfly")["ok"], c["melee"], mm.try_buy("def", "butterfly")["ok"]], [false, "knife", true], "locked here, a guest's word for theirs")
+	mm.profile = {"unlock_all": true}
+	eq([mm.try_buy("att", "butterfly")["ok"], c["melee"]], [true, "butterfly"], "open")
+	mm.dedicated = true
+	mm.local_id = kept[0]
+	mm.profile = kept[1]
+	_to_live()
+	eq([mm.try_buy("att", "knife")["ok"], c["melee"]], [false, "butterfly"], "not once the round is live")
+	# Free play: any time, and in the hand
+	_setup("freeplay", {"freeplay_bots": "targets", "freeplay_bot_count": 1}, [["att", "attack"]])
+	c = mm.combatants["att"]
+	var gun: String = c["active_slot"]
+	eq([mm.try_buy("att", "butterfly")["ok"], mm.get_active_weapon(c)], [true, "butterfly"], "free play: at once")
+	_tap("last")
+	eq(c["active_slot"], gun, "Q: the gun again")
+	mm.give_weapon("att", "knife")
+	eq(mm.get_active_weapon(c), "knife", "handed over, it is the one that was named")
+	# A heavy cut on its way belonged to the other blade
+	c = _range("knife", 1.5)
+	for swap: bool in [true, false]:
+		_press("att", {"yaw": 0.0, "ads": true})
+		_run(0.1)
+		if swap:
+			mm.give_weapon("att", "butterfly")
+		_press("att", {"yaw": 0.0})
+		_run(1.5)
+		eq(mm.combatants["def"]["hp"] == 100, swap, "a heavy cut, the blade changed before it lands: %s" % swap)
+
 # --- What each new weapon does -----------------------------------------------------------------------------------
 
 ## Two players `dist` metres apart in the live phase, "att" with this weapon in the hand and up.
@@ -177,14 +226,17 @@ func test_damage_falls_with_distance() -> void:
 	eq([at.call("acor", "body", 3.0), at.call("acor", "body", 12.0), at.call("acor", "body", 20.0), at.call("acor", "body", 28.0), at.call("acor", "body", 90.0)],
 		[100.0, 100.0, 91.0, 82.0, 82.0], "Acor to the body: 100 up to 12 m, 82 from 28 m")
 	eq([at.call("acor", "head", 90.0), at.call("acor", "leg", 90.0)], [220.0, 58.0], "its head and leg do not change")
-	eq([at.call("brecha", "head", 35.0), at.call("brecha", "head", 35.1)], [260.0, 115.0], "Brecha to the head drops past 35 m")
-	eq([at.call("brecha", "body", 15.0), at.call("brecha", "body", 25.0), at.call("brecha", "body", 60.0)], [120.0, 87.5, 55.0], "to the body from 15 to 35 m")
-	eq([at.call("brecha", "leg", 15.0), at.call("brecha", "leg", 35.0)], [75.0, 35.0], "and to the leg")
+	eq([at.call("brecha", "head", 18.0), at.call("brecha", "head", 25.0), at.call("brecha", "head", 32.0)], [210.0, 147.5, 85.0], "Brecha to the head drops from 18 to 32 m")
+	eq([at.call("brecha", "body", 8.0), at.call("brecha", "body", 9.0), at.call("brecha", "body", 15.0), at.call("brecha", "body", 60.0)],
+		[105.0, 100.5, 73.5, 42.0], "to the body from 8 to 22 m")
+	eq([at.call("brecha", "leg", 8.0), at.call("brecha", "leg", 22.0)], [65.0, 28.0], "and to the leg")
 	eq(at.call("merlin", "body", 150.0), 90.0, "the other rifles hit as hard anywhere")
 	# And in the match
 	eq(_damage("acor", 9.0, 1.15), 100, "a body at 9 m")
 	between(_damage("acor", 20.0, 1.15), 90, 92, "a body at 20 m")
-	eq(_damage("brecha", 45.0, 1.15), 55, "Brecha, a body at 45 m")
+	eq(_damage("brecha", 45.0, 1.15), 42, "Brecha, a body at 45 m")
+	ok(_damage("brecha", 9.0, 1.15) >= 100, "one to the body is enough at 9 m")
+	between(_damage("brecha", 11.0, 1.15), 85, 95, "and not at 11")
 	eq(_damage("estalo", 12.0, 1.15), 58, "Estalo, a body")
 	eq(_damage("virote", 40.0, 1.15), 115, "Virote, a body at 40 m with the drop allowed for")
 
@@ -322,8 +374,11 @@ func test_an_empty_brecha_is_fed_through_the_port() -> void:
 	eq(c["reload_stage"], "port", "straight into the open port")
 	_run(0.46)
 	eq([c["ammo"], c["reload_stage"]], [1, "shell"], "one round after 0.45 s, the rest from below")
-	_run(2.56 - 0.46 + 0.02)
-	eq([c["ammo"], c["reserve"], c["reloading"]], [5, 15, false], "full 2.56 s after it ran dry")
+	var full: float = db.get_spec("brecha")["reload_time"]
+	_run(full - 0.46 - 0.04)
+	eq(c["reloading"], true, "still at it just before %.2f s" % full)
+	_run(0.06)
+	eq([c["ammo"], c["reserve"], c["reloading"]], [4, 12, false], "full %.2f s after it ran dry" % full)
 	c["ammo"] = 1
 	_press("att", {"yaw": 0.0, "pitch": 1.2, "reload": true})
 	_step()
@@ -380,8 +435,8 @@ func test_a_bought_sidearm_waits_behind_the_rifle() -> void:
 	mm.try_buy("att", "brecha")
 	mm.try_buy("att", "fagulha")
 	eq(_slots(c), ["brecha", "fagulha", "primary"], "behind a rifle a new sidearm stays on the belt")
-	eq([mm.rounds(c, "primary"), mm.rounds(c, "secondary")], [[5, 20], [6, 24]], "loaded, both")
-	eq(c["money"], 9000 - 400 - 2000 - 600, "paid")
+	eq([mm.rounds(c, "primary"), mm.rounds(c, "secondary")], [[4, 16], [6, 24]], "loaded, both")
+	eq(c["money"], 9000 - 400 - 2200 - 600, "paid")
 
 func test_bots_shop_in_the_whole_armoury() -> void:
 	_setup("snd", {"fill_bots": true, "max_per_team": 5})

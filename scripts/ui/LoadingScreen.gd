@@ -96,7 +96,7 @@ func finish() -> void:
 
 ## Three pairs of a key and what it does, the ones people miss.
 static func _worth_knowing() -> Array:
-	var all := [["jump", "Thrust"], ["crouch", "Slide"], ["quick_switch", "Last weapon"], ["streak_use", "Streak"], ["inspect", "Inspect"], ["scoreboard", "Scores"], ["buy_menu", "Buy"], ["interact", "Plant / defuse"]]
+	var all := [["jump", "Thrust"], ["crouch", "Slide"], ["quick_switch", "Last weapon"], ["streak_use", "Streak"], ["inspect", "Inspect"], ["scoreboard", "Scores"], ["buy_menu", "Buy"], ["interact", "Plant / defuse"], ["drop_bomb", "Drop bomb"]]
 	all.shuffle()
 	var out: Array = []
 	for a: Array in all.slice(0, 3):
@@ -133,6 +133,8 @@ class Face extends Control:
 		UI.draw_fade(self, Rect2(w * 0.55, 0, w * 0.45, h), Color(0.018, 0.021, 0.026, 0.80), true)
 		var x := EDGE
 		var name := _map.title.to_upper()
+		if _map.sector != "":
+			UI.draw_text(self, "cond", Vector2(x, h - 384), Motion.scramble(_map.sector, _t * 1.4), 17, UI.ACCENT)
 		UI.draw_text(self, "stencil", Vector2(x - 6, h - 168), Motion.scramble(name, _t * 1.4), 250, UI.TEXT)
 		UI.draw_text(self, "head", Vector2(x, h - 126), Motion.scramble(UI.mode_name(_mode).to_upper(), _t), 34, UI.TEXT)
 		if _mode != "freeplay":

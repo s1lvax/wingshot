@@ -129,7 +129,7 @@ func test_line_up() -> void:
 		st.still = true
 		tree.root.add_child(st)
 		var list := []
-		for s: String in ["veto", "diesel", "vertigo", "nitro", "veto"]:
+		for s: String in ["veto", "vertigo", "veto", "vertigo", "veto"]:
 			list.append({"name": s, "skin": s, "side": "attack", "weapon_id": "peregrine", "finish": "carbon", "kills": 3})
 		st.show_players(list, true)
 		if ok(await _wait(st.ready_to_show, 60.0), level + ": the line-up is ready"):

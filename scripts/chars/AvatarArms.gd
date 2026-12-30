@@ -26,6 +26,7 @@ const IN_FRONT := Vector3(0.0, -0.46, -0.30)            # what both hands carry 
 const ROUND_THE_LEFT := Vector3(-0.40, -0.06, 0.0)      # a rifle goes to the back and comes from it past the left arm, the left hand on it
 const MOVES := 1 << 20                                  # numbers from here on are stretches of moves, below are weapons
 const ON_WALL := Vector3(0.30, -0.40, -0.12)            # where a hand feels its way along a wall, from its shoulder: the body leans 30 degrees away, so this is at the ribs
+const SHRUGS := 0.07                                    # metres a shoulder goes up, ahead or back to the butt of a rifle at the eye
 const FLAT_ON_WALL := Vector3(0.15, 0.30, -0.94)        # and its fingers
 const HALF_ROUND := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))      # a bone's axes (left, up, ahead) seen as (right, up, back)
 
@@ -144,7 +145,7 @@ var _loose: String = ""                  # the part that is off the weapon, how 
 var _off_by: float = 0.0
 var _to_belt: float = 0.0
 var _belt_goal: float = 0.0
-var _brings: String = ""                 # the part the left hand has with it, and the hold it has it in
+var _brings: String = ""                 # the part a hand has with it, and the hold it has it in
 var _brought: String = ""
 var _busy_for: float = 0.0               # how long they have been at it, where the thing is, and where the take has the right hand, about its middle
 var _thing := Vector3.ZERO
@@ -284,6 +285,10 @@ func solve(dt: float) -> void:
 	gun.mover.go(place, at, b.get_rotation_quaternion(), sec, dt, 0.0, arc)
 	at = gun.mover.at
 	b = Basis(gun.mover.turn)
+	if place == HELD and kind == &"rifle" and aimed > 0.0:      # behind a sight the shoulder comes to the butt, wherever the head has put that
+		var gap := at + b * (gun.butt - gun.grip) - (sh_r + inv * _p.chest * AvatarHolds.POCKET)
+		_p._shrug(AvatarPose.SH_R, _flat * gap.limit_length(SHRUGS) * aimed)
+		sh_r = inv * (_p.rp[UA_R] - _mid)
 	_place(gun.node, at - b * gun.grip, b)
 	var spins := place != AWAY and moves.spins(gun.mover.left > 0.95)
 	if spins:
@@ -462,12 +467,12 @@ func _held(shoulder: Vector3, kind: StringName) -> Transform3D:
 	at += shoulder
 	if aimed > 0.0:
 		# the sight at the right eye, wherever the head is
-		var line := Basis(Vector3.RIGHT, _p.pitch)
+		var line := Basis(Vector3.RIGHT, _p.pitch) * Basis(Vector3.BACK, -_p.level)
 		var head := _flat.transposed() * (_p.rp[AvatarPose.HEAD] - _mid)
 		var eye := head + line * Basis(Vector3.BACK, -deg_to_rad(gun.hold["aim"][1])) * Vector3(0.032, 0.075, -0.09)
 		at = at.lerp(eye - line * (gun.eye - gun.grip + Vector3(0, 0, gun.hold["aim"][2])), aimed)
 		b = Basis(b.get_rotation_quaternion().slerp(line.get_rotation_quaternion(), aimed))
-	var calm := 1.0 - 0.85 * aimed
+	var calm := 1.0 - 0.92 * aimed
 	var off := moves.jolt_at      # right, up, back
 	var ang := moves.jolt_turn + moves.arc + moves.turn * 0.35 * aimed      # raised, to the left, tipped to the left
 	if going > 0.01:
@@ -475,10 +480,12 @@ func _held(shoulder: Vector3, kind: StringName) -> Transform3D:
 		var a := TAU * (step - float(s[4]))
 		off += Vector3(-cos(a) * float(s[1]), -cos(a * 2.0) * float(s[0]), 0.0) * going * calm
 		ang += Vector3(-cos(a * 2.0 - 0.6) * deg_to_rad(s[3]), cos(a + 0.75) * deg_to_rad(s[2]), -cos(a) * deg_to_rad(s[2]) * 0.6) * going * calm
-		if one_hand:      # carried in one hand: it goes with the arm
-			var arm := cos(a + 0.75)
-			off += Vector3(0.0, 0.045 * arm, -0.085 * arm)
-			ang.x += 0.22 * arm
+		# the shoulders pump it as they go round over the legs: ahead and up with the left foot, back and down with the right
+		var arm := cos(a + 0.75)
+		# carried in one hand it goes with the arm; in both it is never nearer to the chest than the hold has it. From one to the other goes with the hold
+		var one := _h[AvatarHolds.ONE] * minf(going, 1.0)
+		off += Vector3(0.0, 0.045 * arm, -0.085 * arm) * one + Vector3(0.0, 0.5 * float(s[0]) * arm, -0.7 * float(s[1]) * (1.0 + arm)) * (going * (1.0 - aimed) * (1.0 - one))
+		ang.x += 0.22 * arm * one
 	if _p.still > 0.0:
 		off.y += sin(_p.clock * 1.9 - 0.5) * 0.004 * _p.still * calm
 		ang += Vector3(sin(_p.clock * 1.9 - 0.9) * 0.012, sin(_p.clock * 0.7) * 0.014, 0.0) * _p.still * calm
@@ -518,10 +525,11 @@ static func _too_far(to: Vector3, back: Vector3, far: float) -> float:
 	var along := to.dot(back)
 	return maxf(0.0, -along - sqrt(maxf(along * along - to.length_squared() + far * far, 0.0)))
 
-## A hand at the pouches on the left of the belt.
-func _belt(sec: float) -> Array:
+## A hand at the pouches on its side of the belt.
+func _belt(s: int) -> Array:
+	var side := -1.0 if s == 0 else 1.0
 	var hips := _flat.transposed() * (_p.rp[AvatarPose.HIPS] - _mid)
-	return [BELT, hips + Vector3(-0.19, 0.03, -0.11), _p._hand_basis(0, Vector3(0.30, -0.75, -0.55), Vector3(1, 0.15, 0.1)), sec, Vector2(0.6, 0.5)]
+	return [BELT, hips + Vector3(0.19 * side, 0.03, -0.11), _p._hand_basis(s, Vector3(-0.30 * side, -0.75, -0.55), Vector3(-side, 0.15, 0.1)), 0.0, Vector2(0.6, 0.5)]
 
 ## Round by round there is no time for the belt: the next one comes off the front of the vest.
 func _vest(s: int) -> Array:
@@ -567,8 +575,8 @@ func _in_hold(s: int, name: String, at: Vector3, b: Basis) -> Array:
 	if name == "l_support":
 		return _left_on_gun(at, b)
 	var tube: bool = gun.spec.has("reload_shell")
-	if name == "l_pouch" or name == "l_quiver" or (tube and name.contains("_pouch")):
-		return _vest(s) if tube else _belt(0.0)
+	if name.contains("_pouch") or name == "l_quiver":
+		return _vest(s) if tube else _belt(s)
 	var h := _hold(name)
 	if h["cam"]:
 		var look := Basis(Vector3.RIGHT, _p.pitch)
@@ -577,7 +585,7 @@ func _in_hold(s: int, name: String, at: Vector3, b: Basis) -> Array:
 	var with := Transform3D(Basis.IDENTITY, h["at"])
 	if gun.parts.has(h["on"]):
 		var gone := gun.gone(h["on"])
-		var deep := smoothstep(0.0, 1.0, _to_belt) if s == 0 and h["on"] == _loose else 0.0
+		var deep := smoothstep(0.0, 1.0, _to_belt) if h["on"] == _loose else 0.0
 		if (tube and h["on"] == "round") or h["on"] == "bolt_arrow":
 			# on their way in all the time; the first of it is for its owner's eye and would lead through the armpit
 			var home: Vector3 = (gun.at_rest[h["on"]] as Transform3D).origin
@@ -586,7 +594,7 @@ func _in_hold(s: int, name: String, at: Vector3, b: Basis) -> Array:
 			gone.origin += off.limit_length(0.12) - off
 		with = Transform3D(Basis(Quaternion.IDENTITY.slerp(gone.basis.get_rotation_quaternion(), h["with"])), gone * (h["at"] as Vector3))
 		if deep > 0.0:
-			var belt := _vest(s) if tube else _belt(0.0)
+			var belt := _vest(s) if tube else _belt(s)
 			_brings = h["on"]
 			_brought = name
 			return [WORK, (at + b * (with.origin - gun.grip)).lerp(belt[1], deep), Basis((b * with.basis * (h["turn"] as Basis)).get_rotation_quaternion().slerp((belt[2] as Basis).get_rotation_quaternion(), deep)), 0.0, h["curl"]]

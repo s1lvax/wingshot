@@ -3,7 +3,8 @@ extends RefCounted
 # a ledge, the thrusters, a throw, the work at the bomb. (Keys, letters and poses: ViewClip.gd, Grip.gd.)
 
 # What has just happened. Each is a short curve from nothing to nothing on top of all the rest; a heavy weapon shows more,
-# and so does a harder landing, a faster slide, a stronger jump (ViewmodelRig says how hard).
+# and so does a harder landing, a faster slide, a stronger jump (ViewmodelRig says how hard). "eye" is how much of it is
+# left with the sights at the eye (0.3 where it does not say), "calm" how much under Reduce Motion (nothing).
 const JOLTS := {
 	# the legs push off and the weapon stays behind; where the climb ends it floats up
 	"jump": {"y": [[0.0, 0.0], [0.07, -0.034], [0.28, 0.026], [0.66, 0.0]], "z": [[0.0, 0.0], [0.08, 0.016], [0.36, 0.0]],
@@ -26,8 +27,14 @@ const JOLTS := {
 	"wall": {"x": [[0.0, 0.0], [0.08, 0.034], [0.32, 0.0]], "y": [[0.0, 0.0], [0.08, -0.028], [0.24, 0.010], [0.42, 0.0]], "p": [[0.0, 0.0], [0.08, -5.0], [0.24, 2.0], [0.42, 0.0]], "t": [[0.0, 0.0], [0.10, -4.0], [0.32, 0.0]], "r": [[0.0, 0.0], [0.10, -10.0], [0.30, 3.0], [0.48, 0.0]]},
 	"off": {"x": [[0.0, 0.0], [0.09, 0.040], [0.34, -0.008], [0.56, 0.0]], "y": [[0.0, 0.0], [0.08, -0.028], [0.30, 0.020], [0.60, 0.0]], "z": [[0.0, 0.0], [0.08, 0.018], [0.32, 0.0]],
 		"p": [[0.0, 0.0], [0.08, -6.0], [0.28, 6.0], [0.60, 0.0]], "t": [[0.0, 0.0], [0.11, -7.0], [0.36, 3.0], [0.60, 0.0]], "r": [[0.0, 0.0], [0.11, -12.0], [0.36, 5.0], [0.62, 0.0]]},
-	# the thrusters: the pack kicks the shoulders up and the weapon is left hanging in the arms
-	"boost": {"y": [[0.0, 0.0], [0.05, -0.046], [0.20, 0.014], [0.42, 0.0]], "z": [[0.0, 0.0], [0.05, 0.032], [0.28, 0.0]],
+	# the thrusters light: the weapon settles by a centimetre, is drawn in and rolls into the shoulder, and the arms of the suit
+	# take it up like a damper. They go out: its weight comes back, once and lightly. (In between it floats: _burn in the rig)
+	"boost": {"eye": 0.05, "calm": 0.4, "y": [[0.0, 0.0], [0.06, -0.009], [0.19, 0.0012], [0.32, 0.0]], "z": [[0.0, 0.0], [0.08, 0.012], [0.30, 0.0]],
+		"p": [[0.0, 0.0], [0.06, -0.9], [0.19, 0.2], [0.32, 0.0]], "r": [[0.0, 0.0], [0.10, 3.5], [0.26, -0.3], [0.38, 0.0]]},
+	"boost_off": {"eye": 0.05, "calm": 0.4, "y": [[0.0, 0.0], [0.07, -0.005], [0.18, 0.0008], [0.28, 0.0]],
+		"p": [[0.0, 0.0], [0.07, -0.6], [0.18, 0.1], [0.28, 0.0]], "r": [[0.0, 0.0], [0.08, -0.9], [0.24, 0.0]]},
+	# over a ledge with the hands full: the body goes up and the weapon is left hanging in the arms
+	"ledge": {"y": [[0.0, 0.0], [0.05, -0.046], [0.20, 0.014], [0.42, 0.0]], "z": [[0.0, 0.0], [0.05, 0.032], [0.28, 0.0]],
 		"p": [[0.0, 0.0], [0.05, -9.0], [0.18, 5.0], [0.44, 0.0]], "r": [[0.0, 0.0], [0.06, 4.0], [0.22, -2.0], [0.40, 0.0]]},
 }
 
@@ -84,6 +91,9 @@ const POSES := {
 	"l_yank": {"cam": true, "by": "pinch", "at": Vector3(-0.150, -0.015, -0.43), "f": Vector3(0.62, 0.02, -0.78), "b": Vector3(-0.50, 0.74, -0.42), "curl": NIP},
 }
 
+# the weapon goes down out of the picture while a throwable is in the hand
+const AWAY := {"y": [[0.0, 0.0], [0.08, -0.34], [0.46, -0.34], [0.47, 0.0]], "z": [[0.0, 0.0], [0.08, 0.06], [0.46, 0.06], [0.47, 0.0]], "p": [[0.0, 0.0], [0.08, -26.0], [0.46, -26.0], [0.47, 0.0]]}
+
 const CLIPS := {
 	# over a ledge: the match takes a quarter of a second over it. The hand slaps down, pushes, and comes back from below
 	"mantle": {"dur": 0.50, "mix": 0.07, "aimed": 0.6,
@@ -92,13 +102,40 @@ const CLIPS := {
 		"head": {"p": [[0.0, 0.0], [0.09, -1.6], [0.26, 1.0], [0.46, 0.0]], "r": [[0.0, 0.0], [0.12, 1.8], [0.40, 0.0]]},
 		"L": [[0.0, "l_support"], [0.085, "l_ledge", {"ease": "hit", "open": 1.0}], [0.21, "l_press", {"ease": "go", "open": 0.0}], [0.27, "l_press"], [0.50, "l_support", {"open": 0.7}]],
 		"do": [[0.07, "snd", "cloth", -15.0, 1.25]]},
-	# a throw over the shoulder. In the hand at 0.10, where it waits for the click (ViewmodelRig.throw_hold); it leaves
-	# at 0.30, with the arm out in front, and the weapon is back at 0.46 (the match's own times)
-	"throw": {"dur": 0.66, "mix": 0.0,
-		"gun": {"y": [[0.0, 0.0], [0.05, -0.20], [0.46, -0.20], [0.47, 0.0]], "z": [[0.0, 0.0], [0.05, 0.04], [0.46, 0.04], [0.47, 0.0]], "p": [[0.0, 0.0], [0.05, -20.0], [0.46, -20.0], [0.47, 0.0]]},
+	# A throw over the shoulder. In the hand at 0.10, where it waits for the click (ViewmodelRig.throw_hold); it leaves at
+	# 0.30, with the arm out in front, and the weapon is back at 0.46 (the match's own times). While it waits the free hand
+	# makes it ready ("prime", on a clock of its own from the moment it was picked): never longer than the throw itself.
+	# The flash snaps up; the pin sticks, then comes free with a jerk; the thumb has the spoon until it flies.
+	"throw": {"dur": 0.66, "mix": 0.10, "gun": AWAY,
 		"head": {"p": [[0.0, 0.0], [0.10, 0.0], [0.22, 0.9], [0.33, -1.5], [0.60, 0.0]], "t": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.0], [0.34, 0.9], [0.60, 0.0]], "r": [[0.0, 0.0], [0.10, 0.0], [0.22, -0.9], [0.34, 0.9], [0.62, 0.0]]},
-		"R": [[0.0, "r_grip"], [0.03, "r_grip"], [0.10, "r_show"], [0.215, "r_back", {"open": 0.0}], [0.30, "r_out", {"ease": "hit", "open": 0.0, "via": Vector3(0.050, 0.110, 0.0)}], [0.41, "r_down", {"ease": "go", "via": Vector3(-0.02, 0.02, -0.03)}], [0.46, "r_down"], [0.56, "r_grip"]],
-		"L": [[0.0, "l_support"], [0.07, "l_away"], [0.10, "l_away"], [0.21, "l_aim"], [0.25, "l_aim"], [0.38, "l_drop"], [0.46, "l_drop"], [0.64, "l_support", {"open": 0.6}]]},
+		"R": [[0.0, "r_grip"], [0.10, "r_show"], [0.215, "r_back", {"open": 0.0}], [0.30, "r_out", {"ease": "hit", "open": 0.0, "via": Vector3(0.050, 0.110, 0.0)}], [0.41, "r_down", {"ease": "go", "via": Vector3(-0.02, 0.02, -0.03)}], [0.46, "r_down"], [0.56, "r_grip"]],
+		"L": [[0.0, "l_support"], [0.10, "l_away"], [0.21, "l_aim"], [0.25, "l_aim"], [0.38, "l_drop"], [0.46, "l_drop"], [0.64, "l_support", {"open": 0.6}]],
+		"prime": {
+			"hand": {"x": [[0.30, 0.0], [0.345, 0.010], [0.42, 0.0]], "y": [[0.0, -0.07], [0.10, 0.014], [0.17, -0.004], [0.24, 0.0]],
+				"p": [[0.0, -26.0], [0.10, 7.0], [0.18, -2.0], [0.26, 0.0]], "r": [[0.0, 10.0], [0.10, -4.0], [0.20, 0.0], [0.30, 0.0], [0.35, -6.0], [0.46, 0.0]]},
+			"L": [[0.0, "l_support"], [0.05, "l_support"], [0.23, "l_ring_flash", {"open": 0.5}], [0.28, "l_tug_flash", {"open": 0.0}], [0.32, "l_tug_flash"], [0.42, "l_pull_flash", {"ease": "go", "open": 0.0}], [0.58, "l_away", {"open": 0.0}]],
+			"do": [[0.32, "kick", Vector3(0.30, 0.05, 0.10), Vector3(-1.0, -1.4, -2.0)], [0.55, "drop", "pin", UtilityTunables.PIN_OFF]]}},
+	# The smoke is heavy: up slowly, in both hands. Its pin takes a pull that turns the whole canister, and the free hand
+	# goes back under it. It is put, not flicked: a deep swing with the body behind it
+	"throw_smoke": {"dur": 0.66, "mix": 0.10, "gun": AWAY,
+		"head": {"p": [[0.0, 0.0], [0.10, 0.0], [0.22, 1.3], [0.34, -2.3], [0.62, 0.0]], "t": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.5], [0.35, 1.2], [0.62, 0.0]], "r": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.3], [0.35, 1.4], [0.64, 0.0]]},
+		"R": [[0.0, "r_grip"], [0.10, "r_show"], [0.215, "r_back", {"open": 0.0, "via": Vector3(0.030, -0.070, 0.030)}], [0.30, "r_out", {"ease": "hit", "open": 0.0, "via": Vector3(0.030, 0.075, 0.0)}], [0.42, "r_down", {"ease": "go", "via": Vector3(-0.02, 0.0, -0.05)}], [0.46, "r_down"], [0.56, "r_grip"]],
+		"L": [[0.0, "l_support"], [0.10, "l_away"], [0.225, "l_aim", {"via": Vector3(0.0, -0.05, 0.0)}], [0.27, "l_aim"], [0.40, "l_drop"], [0.46, "l_drop"], [0.64, "l_support", {"open": 0.6}]],
+		"prime": {
+			"hand": {"x": [[0.26, 0.0], [0.33, 0.004], [0.38, 0.018], [0.50, 0.0]], "y": [[0.0, -0.12], [0.12, -0.07], [0.30, 0.008], [0.38, -0.004], [0.46, 0.0]],
+				"p": [[0.0, -16.0], [0.12, -9.0], [0.32, 2.0], [0.44, 0.0]], "r": [[0.26, 0.0], [0.34, 3.0], [0.385, -9.0], [0.50, 0.0]]},
+			"L": [[0.0, "l_support"], [0.05, "l_support"], [0.25, "l_ring_smoke", {"open": 0.5}], [0.31, "l_tug_smoke", {"open": 0.0}], [0.37, "l_tug_smoke"], [0.47, "l_pull_smoke", {"ease": "go", "open": 0.0}], [0.64, "l_brace", {"open": 0.8}]],
+			"do": [[0.37, "kick", Vector3(0.55, 0.05, 0.15), Vector3(-1.5, -2.2, -3.0)], [0.50, "drop", "pin", UtilityTunables.PIN_OFF]]}},
+	# The bottle comes up slopping. The free hand fetches a lighter: the thumb strikes it, the rag catches
+	"throw_molly": {"dur": 0.66, "mix": 0.10, "gun": AWAY,
+		"head": {"p": [[0.0, 0.0], [0.10, 0.0], [0.22, 1.1], [0.33, -1.7], [0.60, 0.0]], "t": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.4], [0.34, 1.1], [0.60, 0.0]], "r": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.6], [0.34, 1.5], [0.62, 0.0]]},
+		"R": [[0.0, "r_grip"], [0.10, "r_show"], [0.215, "r_back", {"open": 0.0, "via": Vector3(0.050, 0.030, 0.0)}], [0.30, "r_out", {"ease": "hit", "open": 0.0, "via": Vector3(0.085, 0.130, 0.0)}], [0.41, "r_down", {"ease": "go", "via": Vector3(-0.03, 0.03, -0.03)}], [0.46, "r_down"], [0.56, "r_grip"]],
+		"L": [[0.0, "l_support"], [0.10, "l_away"], [0.21, "l_aim"], [0.25, "l_aim"], [0.38, "l_drop"], [0.46, "l_drop"], [0.64, "l_support", {"open": 0.6}]],
+		"prime": {
+			"hand": {"y": [[0.0, -0.11], [0.10, -0.055], [0.30, 0.006], [0.42, 0.0]], "p": [[0.0, -10.0], [0.14, 5.0], [0.30, -1.0], [0.42, 0.0]],
+				"r": [[0.0, 16.0], [0.10, 10.0], [0.26, -5.0], [0.40, 2.0], [0.52, 0.0]]},
+			"L": [[0.0, "l_support"], [0.10, "l_away"], [0.27, "l_flint", {"open": 0.0}], [0.31, "l_flint"], [0.345, "l_lit", {"open": 0.0}], [0.47, "l_lit"], [0.64, "l_away", {"open": 0.0}]],
+			"do": [[0.33, "strike"], [0.40, "catch"], [0.47, "snuff"], [0.64, "drop", "lighter", UtilityTunables.LIGHTER_OFF]]}},
 	# the bomb brought up in front, its code typed in, and set down hard
 	"plant": {"dur": 3.20, "mix": 0.10,
 		"gun": {"y": [[0.0, 0.0], [0.20, -0.34]], "x": [[0.0, 0.0], [0.20, 0.06]], "z": [[0.0, 0.0], [0.20, 0.10]], "p": [[0.0, 0.0], [0.20, -34.0]], "t": [[0.0, 0.0], [0.20, 20.0]]},

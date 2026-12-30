@@ -17,12 +17,13 @@ const M := Transform3D(Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 
 const BASE_GRIP := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))
 const BASE_UNDER := Basis(Vector3(0, -1, 0), Vector3(1, 0, 0), Vector3(0, 0, 1))
 # what the stride does to a throwable, and to a weapon whose set has no table of its own (see ViewClip.wave)
-const WALK := {"x": [0.0045, 0.0, 0.0, 0.0], "y": [0.0, 0.0, -0.0026, 1.2], "p": [0.0, 0.0, 0.55, 1.6], "t": [0.4, 0.0, 0.0, 0.0], "r": [1.0, 0.0, 0.0, 0.0]}
-const RUN := {"x": [0.019, 0.0, 0.0, 0.0], "y": [0.0, 0.0, -0.011, 1.2], "z": [0.012, 1.57, 0.0, 0.0], "p": [0.0, 0.0, 2.4, 1.6], "t": [3.4, 0.0, 0.0, 0.0], "r": [3.8, 0.0, 0.0, 0.0]}
+const WALK := {"x": [0.0099, 0.0, 0.0, 0.0], "y": [0.0, 0.0, -0.0057, 1.2], "p": [0.0, 0.0, 1.21, 1.6], "t": [0.88, 0.0, 0.0, 0.0], "r": [2.2, 0.0, 0.0, 0.0]}
+const RUN := {"x": [0.0257, 0.0, 0.0, 0.0], "y": [0.0, 0.0, -0.0149, 1.2], "z": [0.0162, 1.57, 0.0, 0.0], "p": [0.0, 0.0, 3.24, 1.6], "t": [4.59, 0.0, 0.0, 0.0], "r": [5.13, 0.0, 0.0, 0.0]}
 const ELBOW_R := Vector3(0.30, -0.46, 0.22)
 const ELBOW_L := Vector3(0.30, -0.95, -0.32)      # in the mirrored space: the left elbow is at -x
 
 var current_weapon_id: String = "shrike"
+var melee_weapon_id: String = "knife"
 var finish: String = ""
 var operator_team: String = "attack"
 var debug_freeze := false                         # screenshots: stop idle motion
@@ -70,6 +71,7 @@ var _s_cam := Spring3.new(6.5, 0.6)                 # a knock to the eye itself 
 var _time := 0.0
 var _bob_phase := 0.0
 var _ads := 0.0
+var _heat := 0.0            # the kills a Reactive Core shows
 var _mouse := Vector2.ZERO
 var _last_cam_y := 0.0
 var _vy := 0.0
@@ -89,6 +91,7 @@ var _leapt := false
 var _running := false
 var _jolts: Array = []                              # what has just happened to it: [curves, seconds since, how hard, which side]
 var _rumble := 0.0
+var _burn := 0.0                                    # how far the thrusters carry the weapon: 1 while they burn
 var _off := "l_support"                             # where the free hand is while nothing else is asked of it
 var _off_w := 0.0
 var _work: BombWork
@@ -113,6 +116,9 @@ var _last_shot := -9.0                              # by _time
 var debug_rounds := -1                              # tests and strips: what the magazine holds
 var charge := 0.0                                   # GAME hook, set every frame: how far a held trigger has charged the weapon, 0..1
 var _coil := 0.0                                    # the same as the weapon shows it: let go, it falls back in a moment
+var thermal_charge := 0.0                           # GAME hook, set every frame: how far a thermal scope has warmed up, 0..1
+var _hood := Spring3.new()                          # its housing (a set's THERMAL), in x: 0 it stands open, 1 it is shut over the optic
+var _lamp: StandardMaterial3D                       # and what its lights give more than they are painted
 var _lit: Dictionary[String, BaseMaterial3D] = {}   # parts that glow by themselves (a set's GLOW): part -> its own material
 var _spent: BaseMaterial3D                          # of the one that fell out last: it must not go before the thing itself
 var _ads_prev := 0.0
@@ -124,7 +130,7 @@ var game_vel := Vector3.ZERO                        # GAME hook, set every frame
 var game_crouching := false                         # GAME hook, set every frame
 var _host: Node                                     # the player controller above us (speed_fx)
 var _sprint := 0.0                                  # 0 hip, 1 fully into the sprint carry
-var _pace := 0.0                                    # how far the stride swings it
+var _pace := 0.0                                    # how far the stride swings it: how fast the feet go, times _stir
 var _grit := 0.0                                    # how hard the ground of a slide is felt
 var _fall := 0.0                                    # the fastest it has come down since the feet left the ground, m/s
 var _hand_l := {"a": "l_support", "b": "l_support", "w": 0.0}
@@ -227,8 +233,16 @@ func set_operator(team: String, skin: String = "") -> void:
 # Every weapon loaded and its hands solved while the match loads: 30 to 60 ms each, a stall if left to the first draw.
 # `spread`: one a frame, so that the loading picture keeps moving
 func warm_up(spread: bool = false) -> void:
-	for type: String in NADE_HOLD:
+	for type: String in UtilityTunables.HOLD:
 		_ready_nade(type)
+	if _vm_cam != null:                                     # what they show is drawn once, too small to see: the hands' own lens needs other shaders than the world's
+		var speck := Node3D.new()
+		speck.transform = Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0.0, 0.0, -0.5))
+		for type: String in _nade_scene:
+			speck.add_child(_make_nade(type))
+		_fx.warm_up(speck)
+		_vm_cam.add_child(speck)
+		get_tree().process_frame.connect(speck.queue_free, CONNECT_ONE_SHOT)
 	var was := current_weapon_id
 	for id: String in WeaponDB.WEAPONS:
 		if not _pose_cache.has(WeaponDB.get_model_path(id, finish)):
@@ -245,7 +259,7 @@ func warm_up(spread: bool = false) -> void:
 func equip_weapon(weapon_id: String, quiet: bool = false) -> void:
 	var same := weapon_id == current_weapon_id
 	current_weapon_id = weapon_id
-	if not quiet and not same and _swap_t < 0.0 and _act != "throw" and is_instance_valid(_model) and _model.visible:
+	if not quiet and not same and _swap_t < 0.0 and _act != "throw" and _act != "bomb" and is_instance_valid(_model) and _model.visible:
 		_swap_t = _put_away()
 		if _swap_t >= 0.0:
 			return
@@ -277,6 +291,7 @@ func _swap() -> void:
 	_kind = WeaponView.kind_of(weapon_id)
 	_knife = _butterfly if weapon_id == "butterfly" else _karambit
 	_stop_action()
+	_coil = 0.0
 	if is_instance_valid(_model):
 		_pivot.remove_child(_model)
 		_model.queue_free()
@@ -383,6 +398,15 @@ func _bind() -> void:
 	_fx.warm(Vector3.ZERO, 0.0)
 	for p: String in _tune.get("GLOW", []):
 		_own_glow(p)
+	if _tune.has("THERMAL"):                                 # (the file has it shut)
+		var hood := _parts["thermal"] as MeshInstance3D
+		_rest["thermal"] = hood.transform * Transform3D(_euler(Vector3(_tune["THERMAL"]["open"], 0, 0)), Vector3.ZERO)
+		_hood = Spring3.new(_tune["THERMAL"]["spring"][0], _tune["THERMAL"]["spring"][1])
+		_lamp = StandardMaterial3D.new()                     # its lights once more, over whatever skin it wears
+		_lamp.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_lamp.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_lamp.albedo_texture = (hood.mesh.surface_get_material(0) as BaseMaterial3D).emission_texture
+		hood.material_overlay = _lamp
 
 # A part's material is its own from now on (the weapon has one for all of it): what hangs on to the old one keeps its light
 func _own_glow(p: String) -> void:
@@ -405,15 +429,22 @@ func _build_poses() -> void:
 	_poses["l_away"] = {"xf": Transform3D(Basis(Vector3.UP, deg_to_rad(-30.0)) * BASE_UNDER, Vector3(0.20, -0.52, -0.12)), "curl": open_hand, "cam": true}
 	# turned in across the body, so the eye sees the fingers come round and not the open heel of the fist
 	_poses["r_show"] = {"xf": Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-12.0)) * Basis(Vector3.UP, deg_to_rad(58.0)) * BASE_GRIP, Vector3(0.20, -0.17, -0.40)), "curl": fist, "cam": true}
-	# the hands that are off the weapon were placed behind a 68 degree lens: through a longer one they sit further away
-	var lens := tan(deg_to_rad(34.0)) / tan(deg_to_rad(float(_view.get("fov", 68.0)) * 0.5))
 	for n: String in _poses:
 		if _poses[n].get("cam", false):
 			var xf: Transform3D = _poses[n]["xf"]
-			xf.origin.z *= lens
+			xf.origin.z *= _lens()
 			_poses[n]["xf"] = xf
 	for n: String in BODY.POSES:
 		_poses[n] = Grip.make(_left if n.begins_with("l_") else _right, null, BODY.POSES[n])
+	for n: String in UtilityTunables.LEFT:                     # the free hand at a throwable: in its space, or in that of the lighter beside it
+		var fit: Array = UtilityTunables.LEFT[n]
+		_poses[n] = {"xf": fit[0], "curl": HandRig.curl_deg(fit[1]), "nade": UtilityTunables.LIGHTER_AT if n in ["l_flint", "l_lit"] else Transform3D.IDENTITY}
+	for type: String in UtilityTunables.PIN_AT:                # on the pin's ring as it takes up the slack, and with the pin out
+		var pin := Transform3D(Basis.IDENTITY, UtilityTunables.PIN_AT[type])
+		for to: Array in [["l_tug_", UtilityTunables.TUG, Vector3.ZERO], ["l_pull_", UtilityTunables.PULL, UtilityTunables.PULL_TURN]]:
+			var p: Dictionary = (_poses["l_ring_" + type] as Dictionary).duplicate()
+			p["xf"] = M * pin * Transform3D(_euler(to[2]), to[1]) * pin.affine_inverse() * M * (p["xf"] as Transform3D)
+			_poses[to[0] + type] = p
 	for n: String in ["off", "saw", "cut"]:                    # the Karambit's hand, whatever weapon is put away for it
 		var fist_at := _knife._fist(self, n)
 		_poses["r_knife_" + n] = {"xf": Transform3D(Basis(fist_at[1] as Quaternion), fist_at[0]), "curl": _knife.grasp_fwd(self), "cam": true, "elbow": fist_at[2]}
@@ -440,10 +471,16 @@ func _build_poses() -> void:
 			p["xf"] = xf
 			_poses[n] = p
 
+# What is off the weapon was placed behind a 68 degree lens: through a longer one it sits this much further away
+func _lens() -> float:
+	return tan(deg_to_rad(34.0)) / tan(deg_to_rad(float(_view.get("fov", 68.0)) * 0.5))
+
 # Where a hand is in a pose, in the weapon's space (the left one's mirrored)
 func _resolve(name: String, left: bool) -> Transform3D:
 	var p: Dictionary = _poses.get(name, _poses["l_support" if left else "r_grip"])
 	var xf: Transform3D = p["xf"]
+	if p.has("nade"):
+		return M * _nade.transform * (p["nade"] as Transform3D) * M * xf if is_instance_valid(_nade) else _resolve("l_away", left)
 	if p.get("cam", false):
 		var inv := _pivot.transform.affine_inverse()
 		if p.has("swing"):                                    # an arm that runs along with the legs
@@ -483,7 +520,13 @@ func _elbow(name: String, left: bool, rest: Vector3) -> Vector3:
 # How an arm that runs along with the legs is swung just now: it grows and dies away with the stride, as the weapon does
 func _pumped(swing: Dictionary) -> Array:
 	var s := ViewClip.wave(swing, _bob_phase)
-	return [(s[0] as Vector3) * minf(_pace, 1.0), (s[1] as Vector3) * minf(_pace, 1.0)]
+	var much := minf(_pace, _stir())
+	return [(s[0] as Vector3) * much, (s[1] as Vector3) * much]
+
+# How much of the feet is in the hands. "Reduce motion" is for the eye, which has none of it (nor of breath, knocks and
+# shaking); the weapon is still carried by somebody who walks, only more quietly.
+func _stir() -> float:
+	return 0.0 if debug_freeze else (0.65 if GameConfig.reduce_motion else 1.0)
 
 func _apply_hands() -> void:
 	if _knife.owns_hands:
@@ -512,7 +555,7 @@ func _apply_hands() -> void:
 		var pull := 0.0
 		if not left and _clip.has("finger"):
 			pull = ViewClip.ev(_clip["finger"], _act_t)
-		elif not left and _coil > 0.0:
+		elif not left and _coil > 0.0 and _tune.has("CHARGE"):
 			pull = ViewClip.ev(_tune["CHARGE"]["finger"], _coil)
 		if pull > 0.0:
 			c = c.duplicate()                                # or the pose itself would be bent further with every frame
@@ -525,8 +568,10 @@ func _apply_hands() -> void:
 			elbow = elbow.lerp(_mix[side][2], back)
 		_seen[side] = [xf, c, elbow]
 		(_left if left else _right).apply(xf, c, _pivot.transform.affine_inverse() * elbow)
-		if not left and is_instance_valid(_nade) and _nade.visible:
+		if not left and is_instance_valid(_nade):
 			_nade.transform = xf * _nade_in_hand
+	if is_instance_valid(_nade):
+		_take_along()
 	if _work != null:
 		_work.follow(self, _clip, _act_t)
 
@@ -574,7 +619,7 @@ func trigger_shot(charged: float = 0.0) -> void:
 	var dry := _rounds() == 0
 	_recoil(_tune["RECOIL_RAIL" if rail else "RECOIL"])
 	# two barrels side by side: the right one first, the left one last
-	_fx.flash(float(_view.get("flash", 1.0)) * (2.0 if rail else 1.0), float(_view.get("bores", 0.0)) * (-1.0 if dry else 1.0), float(_view.get("lit", 1.0)))
+	_fx.flash(float(_view.get("flash", 1.0)) * (2.0 if rail else 1.0), float(_view.get("bores", 0.0)) * (-1.0 if dry else 1.0), float(_view.get("lit", 1.0)), float(_view.get("ahead", -0.02)))
 	if _scope != null:
 		_scope.kick(float(spec["recoil_pitch"]) * float(_spec.get("recoil_mult", 1.0)))
 	# GAME takes the next shot this much before the cycle is over: everything is home by then
@@ -620,11 +665,12 @@ const VAPOUR_CODE := """shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
 uniform float a = 0.2;
 uniform float len = 50.0;
+uniform vec3 tint = vec3(0.86, 0.91, 1.0);
 varying float h;
 void vertex() { h = VERTEX.y / len + 0.5; }
 void fragment() {
 	float rim = abs(dot(normalize(NORMAL), normalize(VIEW)));
-	ALBEDO = vec3(0.86, 0.91, 1.0);
+	ALBEDO = tint;
 	ALPHA = a * (0.4 + 0.6 * rim) * smoothstep(0.0, 0.06, h) * smoothstep(1.0, 0.45, h);
 }"""
 static var _vapour_shader: Shader
@@ -661,6 +707,8 @@ func _on_shot_fired(shooter_id: String, weapon_id: String, _from: Vector3, to: V
 	mat.shader = _vapour_shader
 	mat.set_shader_parameter("a", 0.16 if _ads > 0.8 else 0.34)
 	mat.set_shader_parameter("len", length)
+	var tint := FXManager.tinted(Color(0.86, 0.91, 1.0), MythicCatalog.of(shooter_id, "trail"))
+	mat.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
 	var trail := MeshInstance3D.new()
 	trail.mesh = mesh
 	trail.material_override = mat
@@ -732,7 +780,7 @@ func trigger_heavy_attack() -> void:
 
 # `type`: flash, smoke or molly (the model shown in the hand). Cuts whatever the hands were doing, bolt and reload
 # included: the match has already put the throwable in the hand. `_low` is GAME's; there is one throw, overhand.
-# A throwable's model and the fingers closed on it, once: done while the match loads, it took a third of a second
+# A throwable's model in its pieces and the fingers closed on it, once: done while the match loads
 func _ready_nade(type: String) -> bool:
 	if _nade_grip.has(type):
 		return true
@@ -740,50 +788,89 @@ func _ready_nade(type: String) -> bool:
 	if not ResourceLoader.exists(path):
 		return false
 	_nade_scene[type] = load(path) as PackedScene
-	var nade := _nade_scene[type].instantiate() as Node3D
-	# upright in the fist (its top at the thumb), the spoon or rag towards the eye, the fingers closed on the body
-	var g: Array = NADE_HOLD.get(type, [0.025, 0.0])
-	var at := Transform3D(Basis(Vector3(-0.643, 0.766, 0), Vector3(0, 0, -1), Vector3(-0.766, -0.643, 0)), HandRig.PALM + Vector3(-float(g[0]) + 0.005, 0.0, -float(g[1])))
-	_nade_grip[type] = [at, _right.solve_grasp(WeaponView.collision_mesh(nade), at.affine_inverse(), {})]
-	nade.free()
+	ThrowableVisual.pieces(type, type)
+	if type == "molly":
+		ThrowableVisual.whole("lighter")
+		ThrowableVisual.fuel_material()
+	var hold: Array = UtilityTunables.HOLD[type]
+	_nade_grip[type] = [(hold[0] as Transform3D).translated(HandRig.PALM), HandRig.curl_deg(hold[1])]
 	return true
 
 func trigger_throw(type: String = "flash", _low: int = -1) -> void:
 	if _act == "bomb":
 		return
 	_ready_now()
-	_start_action("throw", 0.66)
+	_gun_away = _act == "throw" and is_instance_valid(_nade)  # (from one throwable to the next it does not come back in between)
+	_start_action("throw", 0.66, false, "" if type == "flash" else "throw_" + type)
 	throw_hold = false
+	_priming = false
+	_prime_t = 0.0
+	_prime_did = 0
+	_ring = 0.0
+	_fuel_at = Vector3.ZERO
+	_fuel_v = Vector3.ZERO
+	_slosh.snap(Vector3.ZERO)
 	_knife.owns_hands = false                                # the knife is away until the throw is over
 	if _ready_nade(type):
-		_nade = _nade_scene[type].instantiate() as Node3D
+		_nade_type = type
+		_nade = _make_nade(type)
 		_pivot.add_child(_nade)
 		if type == "molly":
-			_fx.light_rag(_nade)
-		_set_layer(_nade)
+			(_nade.get_node("lighter") as Node3D).visible = false
 		_nade.visible = false
 		_nade_in_hand = _nade_grip[type][0]
+		var held := Transform3D(_euler(UtilityTunables.HELD[type][1]), UtilityTunables.HELD[type][0])
+		held.origin.z *= _lens()
+		_poses["r_show"]["xf"] = held * _nade_in_hand.affine_inverse()
 		for pose: String in ["r_show", "r_back"]:
 			_poses[pose]["curl"] = _nade_grip[type][1]
 
-# the body's radius, and how far the fist sits below the model's origin (metres)
+# As the hand holds it: the body, and pin, spoon, fuel and lighter as things of their own
+func _make_nade(type: String) -> Node3D:
+	var nade := _nade_scene[type].instantiate() as Node3D
+	var cut := ThrowableVisual.pieces(type, type).duplicate()
+	ThrowableVisual.mesh_in(nade).mesh = cut["body"]
+	cut.erase("body")
+	if type == "molly":
+		cut["lighter"] = ThrowableVisual.whole("lighter")
+	for piece: String in cut:
+		var mi := MeshInstance3D.new()
+		mi.name = piece
+		mi.mesh = cut[piece]
+		mi.material_override = ThrowableVisual.fuel_material() if piece == "fuel" else null
+		nade.add_child(mi)
+	_set_layer(nade)
+	return nade
+
 const NADE_WEIGHT := 0.8
 const CARRY_AT := Vector3(0.24, -0.30, -0.14)       # what a held throwable swings about (camera space)
-const NADE_HOLD := {"flash": [0.021, 0.004], "smoke": [0.029, 0.004], "molly": [0.032, 0.030]}
 static var _nade_grip: Dictionary = {}                       # type -> [its place in the hand, the fingers round it]
 static var _nade_scene: Dictionary[String, PackedScene] = {}
 var _nade_in_hand := Transform3D.IDENTITY
+var _nade_type := ""
+var _gun_away := false
+var _priming := false                                        # the free hand is at it
+var _prime_t := 0.0
+var _prime_did := 0                                          # how much of the prime's `do` list is done
+var _ring := 0.0                                             # how far the pin's ring is turned flat
+var _slosh := Spring3.new(UtilityTunables.SLOSH["freq"], UtilityTunables.SLOSH["damp"])     # how the fuel stands: rise along x and z
+var _fuel_at := Vector3.ZERO
+var _fuel_v := Vector3.ZERO
 
-# GAME's hook: a picked throwable waits in the hand (the throw held at 0.10 s) until the right click; it leaves 0.20 s after.
+# GAME's hook: a picked throwable waits in the hand until released; pulling back follows throw_wind (0..1).
 var throw_hold := false
+var throw_wind := 0.0
 func hold_throw(type: String) -> void:
 	trigger_throw(type)
 	throw_hold = _act == "throw"
+	_priming = throw_hold
+	throw_wind = 0.0
 
 func release_throw(_low: bool) -> void:
 	throw_hold = false
 
 func cancel_throw() -> void:
+	throw_wind = 0.0
 	if _act == "throw":
 		_stop_action()
 		_take_out(float(_spec["draw_block"]))
@@ -798,16 +885,29 @@ func aim_punch(deg: float, dir: Vector2 = Vector2.UP) -> void:
 	if _scope != null:
 		_scope.kick(deg * 0.035)
 
+func _clear_bomb_work() -> void:
+	if is_instance_valid(_work):
+		if _work.get_parent() == self:
+			remove_child(_work)
+		_work.queue_free()
+	_work = null
+	for ch in get_children():
+		if ch is BombWork:
+			remove_child(ch)
+			ch.queue_free()
+
 func set_bomb_work(active: bool, _progress: float = 0.0, defusing: bool = false) -> void:
-	if active and _act != "bomb":
-		_ready_now()
-		_start_action("bomb", 0.0, false, "defuse" if defusing else "plant")
-		_act_dur = 99.0                                      # (until the match says so)
-		_knife.owns_hands = false
-		_work = BombWork.new(self, defusing)
-		add_child(_work)
-		_set_layer(_work)
-	elif not active and _act == "bomb":
+	if active:
+		if _act != "bomb" or not is_instance_valid(_work):
+			_ready_now()
+			_start_action("bomb", 0.0, false, "defuse" if defusing else "plant")
+			_act_dur = 99.0                                      # (until the match says so)
+			_knife.owns_hands = false
+			_clear_bomb_work()
+			_work = BombWork.new(self, defusing, melee_weapon_id)
+			add_child(_work)
+			_set_layer(_work)
+	elif _act == "bomb" or _work != null:
 		_stop_action()
 		_take_out(float(_spec["draw_block"]))
 
@@ -830,12 +930,15 @@ func get_muzzle_offset_world(cam: Camera3D) -> Vector3:
 # Starts a move: the weapon's own when its set has one by that name (`dry`: the magazine's last round is gone), else one
 # of the rig's. `seconds`: what the match gives it; 0 = as written. `variant`: another of the set's moves in its place.
 func _start_action(name: String, seconds: float, dry: bool = false, variant: String = "") -> void:
-	if _act == "throw":
+	if _act == "throw" or _act == "bomb" or _work != null or is_instance_valid(_nade):
 		_stop_action()                                       # the weapon and the hands come back first
 	_clip = ViewClip.of(_stem, variant if variant != "" else name, dry)
 	# (its own way only from rest, and from one step of a reload into the next)
 	var own := _act.begins_with("reload_") if name.begins_with("reload_") else _act == "" or _act == name
 	_blend_from_here(float(_clip.get("mix", MIX)) if own else MIX)
+	if name == "shot" and _mix.has("parts"):
+		(_mix["parts"] as Dictionary).erase("barrel")        # (the blow is not eased into)
+	_index(int(_clip.get("index", 0)))
 	_reset_parts()
 	_act = name
 	_act_t = 0.0
@@ -855,11 +958,11 @@ func _stop_action() -> void:
 	if is_instance_valid(_nade):
 		_nade.queue_free()
 	_nade = null
-	if _work != null:
-		_work.queue_free()
-	_work = null
+	_clear_bomb_work()
 	throw_hold = false
+	throw_wind = 0.0
 	_knife.owns_hands = _kind == "knife"
+	_index()
 	if _act_t >= _act_dur:
 		if _act in ["reload", "reload_port", "reload_end"]:
 			_stay = {}
@@ -872,6 +975,16 @@ func _stop_action() -> void:
 	_reset_parts()
 	_hand(true, "l_support", "l_support", 0.0)
 	_hand(false, "r_grip", "r_grip", 0.0)
+
+# A drum's pockets are all alike: it rests at the one it was last turned to. A move begins `on` pockets short of where it ends.
+func _index(on: int = 0) -> void:
+	if not _parts.has("drum"):
+		return
+	var seen: Transform3D = _seen["parts"].get("drum", _rest["drum"])
+	var at := ((_rest["drum"] as Transform3D).basis.inverse() * seen.basis).get_euler().z
+	var turn := Transform3D(Basis(Vector3.BACK, snappedf(at, TAU / 8.0) + on * TAU / 8.0), Vector3.ZERO)
+	for rest: Dictionary in [_rest, _rest_in]:
+		rest["drum"] = (rest["drum"] as Transform3D) * turn
 
 func _reset_parts() -> void:
 	for p: String in _parts:
@@ -886,7 +999,7 @@ func _pose_parts() -> void:
 	for p: String in _parts:
 		var to: Transform3D = _rest[p]
 		var tab: Dictionary = moves.get(p, _stay.get(p, {}))
-		if _coil > 0.0 and tab.is_empty() and _tune["CHARGE"]["parts"].has(p):
+		if _coil > 0.0 and tab.is_empty() and _tune.has("CHARGE") and _tune["CHARGE"]["parts"].has(p):
 			var m := ViewClip.at(_tune["CHARGE"]["parts"][p], _coil)
 			var hum := (m[0] as Vector3) * _coil * randf_range(-0.09, 0.09)      # it trembles on its pins
 			to = to * Transform3D(_euler(m[1]), (m[0] as Vector3) + hum)
@@ -922,12 +1035,37 @@ func _pose_parts() -> void:
 	for p: String in _lit:
 		var keys: Array = _clip.get("glow", {}).get(p, [])
 		var v := ViewClip.ev(keys, _act_t) if not keys.is_empty() else 1.0
-		if keys.is_empty() and _coil > 0.0:
+		if keys.is_empty() and _coil > 0.0 and _tune.has("CHARGE"):
 			v = ViewClip.ev(_tune["CHARGE"]["glow"], _coil) * randf_range(1.0 - 0.14 * _coil, 1.0)
 		if _lit[p].emission_energy_multiplier != v:
 			_lit[p].emission_energy_multiplier = v
 		if p == _tune["GLOW"][0]:
 			_fx.warm(_model.transform * WeaponView.local_xform(_model, _parts[p]).origin, v - 1.0)
+
+# The Tormenta's thermal sits in a housing hinged over the optic. It stands open until the rifle comes up to the eye, or for as
+# long as the thermal sees: then its spring throws it shut over the glass and its lamp comes on. What a move does with it (from
+# open) holds as far as it is not shut.
+func _swing_hood(delta: float) -> void:
+	var how: Dictionary = _tune.get("THERMAL", {})
+	if how.is_empty():
+		return
+	var was := _hood.value.x
+	_hood.step(Vector3(1.0 if thermal_charge > 0.0 or _ads > lerpf(0.55, 0.1, _aim_way) else 0.0, 0, 0), delta)
+	if _hood.value.x > 1.0:                                  # the glass stops it
+		if _hood.velocity.x > 4.0:
+			for e: Array in how["shut"]:
+				_do(e)
+		_hood.value.x = 1.0
+		_hood.velocity.x *= -0.35
+	elif was > 0.0 and _hood.value.x <= 0.0 and _hood.velocity.x < -4.0:
+		for e: Array in how["opened"]:
+			_do(e)
+	var part := _parts["thermal"] as MeshInstance3D
+	part.transform = part.transform.interpolate_with(_rest["thermal"] * Transform3D(_euler(Vector3(-float(how["open"]), 0, 0)), Vector3.ZERO), _hood.value.x)
+	var keys: Array = _clip.get("glow", {}).get("thermal", [])
+	var more := maxf(ViewClip.ev(keys, _act_t) - 1.0 if not keys.is_empty() else 0.0, float(how["lamp"]) * maxf(_hood.value.x, 0.0) * (1.0 + thermal_charge))
+	_lamp.albedo_color = Color(more, more, more).linear_to_srgb()
+	_fx.warm(_model.transform * WeaponView.local_xform(_model, part) * (how["bezel"] as Vector3), 0.6 * more)
 
 # The Virote's string: a straight piece from each limb's wheel to the shuttle, wherever the three of them are
 const STRING_END := 0.0085                          # to either side of the shuttle's middle
@@ -954,8 +1092,11 @@ func _at(t: float) -> bool:
 #   "brass", n                        n empties slide out of the cylinder, backwards
 #   "fall", part, speed               the part drops out of the weapon; what the hand brings back is the next one
 #   "spill", part, speed              the two halves of the part, left and right, drop out each on its own way (a pair of shells)
-#   "vent", part, how much            steam and sparks out of it
+#   "vent", part, how much, where     steam and sparks out of it (`where`: Vector3, off its pivot)
 #   "show" | "hide", part
+# and in a throw's "prime":
+#   "drop", piece, speed              the throwable's "pin" or "lighter" is let go of
+#   "strike" | "catch" | "snuff"      the lighter's flame stands, the rag has it, the lighter is out
 func _do(e: Array) -> void:
 	var s := 1.0 - _ads * 0.75
 	match e[1]:
@@ -984,10 +1125,12 @@ func _do(e: Array) -> void:
 				(_parts[e[2]] as Node3D).visible = false
 		"vent":
 			if _parts.has(e[2]) and _pivot.visible:
-				_fx.vent(_model.transform * WeaponView.local_xform(_model, _parts[e[2]]), e[3])
+				_fx.vent(_model.transform * WeaponView.local_xform(_model, _parts[e[2]]) * Transform3D(Basis.IDENTITY, e[4] if e.size() > 4 else Vector3.ZERO), e[3])
 		"show", "hide":
 			if _parts.has(e[2]):
 				(_parts[e[2]] as Node3D).visible = e[1] == "show"
+		"drop": _drop_piece(e[2], e[3])
+		"strike", "catch", "snuff": _light_up(e[1])
 
 func _run_clip() -> Array:
 	for e: Array in _clip.get("do", []):
@@ -1033,7 +1176,8 @@ func _run_action(delta: float) -> Array:
 	var out: Array = [Vector3.ZERO, Vector3.ZERO]
 	if _act != "":
 		_act_prev = _act_t
-		_act_t = minf(_act_t + delta, 0.10) if throw_hold and _act == "throw" else _act_t + delta * _rate
+		var hold_t := lerpf(0.10, 0.215, clampf(throw_wind, 0.0, 1.0))
+		_act_t = minf(_act_t + delta, hold_t) if throw_hold and _act == "throw" else _act_t + delta * _rate
 		if _clip.has("loop") and _act_t >= float(_clip["dur"]):
 			_act_t -= float(_clip["dur"])
 			_act_prev = -0.0001
@@ -1043,11 +1187,14 @@ func _run_action(delta: float) -> Array:
 			out = _run_clip()
 		if _act == "throw":
 			_throw_parts(_act_t)
+		if _act == "throw" and _clip.has("prime"):
+			_make_ready(delta)
 	if out.size() < 3:
 		out.append(Vector3.ZERO)
 	_hold_charge(delta, out)
 	if _kind != "knife":
 		_pose_parts()
+		_swing_hood(delta)
 	_free_hand(delta)
 	if _mix_t > 0.0:
 		var back := smoothstep(0.0, 1.0, _mix_t / _mix_len)
@@ -1062,7 +1209,7 @@ func _run_action(delta: float) -> Array:
 func _hold_charge(delta: float, out: Array) -> void:
 	var to := charge if _tune.has("CHARGE") and _act != "shot" else 0.0
 	_coil = 0.0 if _act == "shot" else to if to > _coil else move_toward(_coil, to, delta / 0.09)
-	if _coil <= 0.0:
+	if _coil <= 0.0 or not _tune.has("CHARGE"):
 		return
 	if _act == "inspect" or _act.begins_with("idle"):
 		_stop_action()
@@ -1098,11 +1245,13 @@ func _over_a_ledge() -> void:
 	elif not _knife.owns_hands and (_act in ["", "inspect"] or _act.begins_with("idle")):
 		_start_action("mantle", 0.0)
 	else:
-		_jolt("boost")
+		_jolt("ledge")
 
 # one of the curves of sets/Body.gd, on top of everything (side -1: the other way round)
 func _jolt(name: String, hard: float = 1.0, side: float = 1.0) -> void:
-	if not GameConfig.reduce_motion:
+	if GameConfig.reduce_motion:
+		hard *= float(BODY.JOLTS[name].get("calm", 0.0))
+	if hard > 0.0:
 		_jolts.append([BODY.JOLTS[name], 0.0, hard, side])
 
 # What a throw (sets/Body.gd) does besides moving the arms: the weapon is out of sight while the throwable is in the
@@ -1116,9 +1265,89 @@ func _throw_parts(t: float) -> void:
 		_s_base_pos.snap(_view["hip"] + Vector3(0.05, -0.32, 0.08))
 		_s_base_rot.snap(Vector3(-0.9, 0.5, 0.3))
 	if is_instance_valid(_model):
-		_model.visible = t < 0.04 or _act_prev >= 0.46        # (one frame later: by then it is down there)
+		_model.visible = t < 0.08 and not _gun_away or _act_prev >= 0.46        # (one frame later: by then it is down there)
 	if is_instance_valid(_nade):
+		if _at(0.30):
+			_drop_piece("spoon", UtilityTunables.SPOON_OFF)
 		_nade.visible = t >= 0.04 and t < 0.30               # _apply_hands puts it in the palm
+
+# While a picked throwable waits, the free hand makes it ready (the clip's "prime"). A wind-up, a throw or a run has that hand at
+# once. What a throw finds undone is done then and there; after a run it is begun again, or left if the pin was already out.
+func _make_ready(delta: float) -> void:
+	var how: Dictionary = _clip["prime"]
+	var thrown := not throw_hold or throw_wind > 0.0
+	var on := not thrown and not _running
+	if on != _priming:
+		_blend_from_here(UtilityTunables.PRIME_BACK if on else UtilityTunables.PRIME_CUT)
+		_priming = on
+	_prime_t = _prime_t + delta if on else 9.0 if thrown or _prime_did > 0 else 0.0
+	var todo: Array = how["do"]
+	while _prime_did < todo.size() and _prime_t >= float(todo[_prime_did][0]):
+		if on or todo[_prime_did][1] != "kick":
+			_do(todo[_prime_did])
+		_prime_did += 1
+	if on:
+		_track(true, how["L"], _prime_t)
+
+# The free hand has the pin by its ring, which it turned flat to take it, or the lighter: that goes where the hand goes
+func _take_along() -> void:
+	var from: String = _hand_l["a"]
+	var pin := _nade.get_node_or_null("pin") as Node3D
+	if pin != null and pin.visible:
+		var hold := "l_ring_" + _nade_type
+		var has := from in [hold, "l_tug_" + _nade_type, "l_pull_" + _nade_type]
+		if has or _hand_l["b"] == hold:
+			_ring = maxf(_ring, 1.0 if has else smoothstep(0.55, 1.0, _hand_l["w"]))
+		var at: Vector3 = UtilityTunables.PIN_AT[_nade_type]
+		var turn := Basis(Vector3.RIGHT, PI * 0.5 * _ring)
+		pin.transform = (_in_left(hold) if has or _ring >= 1.0 and _priming else Transform3D.IDENTITY) * Transform3D(turn, at - turn * at)
+	var lighter := _nade.get_node_or_null("lighter") as Node3D
+	if lighter != null and _prime_did < 4:
+		lighter.visible = _priming and _prime_t > 0.10       # (fetched from below)
+		lighter.transform = _in_left("l_flint")
+
+# Where a thing is that the left hand holds as in that pose, in the throwable's space
+func _in_left(pose: String) -> Transform3D:
+	return _nade.transform.affine_inverse() * M * (_seen["L"][0] as Transform3D) * (_poses[pose]["xf"] as Transform3D).affine_inverse() * M
+
+func _drop_piece(piece: String, v: Vector3) -> void:
+	var part := _nade.get_node_or_null(piece) as Node3D if is_instance_valid(_nade) else null
+	if part != null and part.visible:
+		if _nade.visible and _pivot.visible:
+			_fx.drop_part(part, v)
+		part.visible = false
+
+func _light_up(what: String) -> void:
+	var lighter := _nade.get_node_or_null("lighter") as Node3D if is_instance_valid(_nade) else null
+	if lighter == null:
+		return
+	var seen := _nade.visible and _pivot.visible
+	match what:
+		"strike":
+			_fx.flame(lighter, "Flame", UtilityTunables.LIGHTER_FLAME, UtilityTunables.LIGHTER_SIZE, 0.3)
+			if seen and lighter.visible:
+				_fx.spark(_nade.transform * lighter.transform * Transform3D(Basis.IDENTITY, UtilityTunables.LIGHTER_FLAME), 9, 0.30)
+		"catch":
+			_fx.light_rag(_nade)
+			if seen:
+				_fx.spark(_nade.transform * Transform3D(Basis.IDENTITY, UtilityTunables.RAG_AT), 7, 0.40)
+		"snuff":
+			lighter.get_node("Flame").queue_free()
+
+# The fuel stays level in the world however the bottle is held, and every jerk of the hand sets it swinging
+func _slop(delta: float) -> void:
+	if delta <= 0.0:                                         # (time stands still: a trailer's, or a pause)
+		return
+	var at := _pivot.transform * _nade.transform
+	var v := (at.origin - _fuel_at) / delta if _fuel_at != Vector3.ZERO else Vector3.ZERO
+	var how := UtilityTunables.SLOSH
+	var jerk := at.basis.inverse() * (v - _fuel_v)
+	_slosh.kick(Vector3(-jerk.x, 0.0, -jerk.z) * pow(TAU * _slosh.freq, 2.0) / 9.8 * float(how["jerk"]))
+	_fuel_at = at.origin
+	_fuel_v = v
+	var up := _nade.global_basis.inverse() * Vector3.UP
+	var tilt := _slosh.step(Vector3(-up.x, 0.0, -up.z) / maxf(up.y, 0.3), delta).limit_length(float(how["most"]))
+	ThrowableVisual.fuel_material().set_shader_parameter("tilt", Vector2(tilt.x, tilt.z))
 
 # ---- every frame -------------------------------------------------------------------------------------------------
 
@@ -1131,6 +1360,10 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 			_swap_t = -1.0
 			_swap()
 			_take_out(float(_spec["draw_block"]) - used)
+	# a Reactive Core burns as hot as whoever is on the screen has killed in this life
+	var kills: float = MatchManager.shown(MatchManager.watched_id if MatchManager.watched_id != "" else MatchManager.local_id).get("kill_streak", 0)
+	_heat = move_toward(_heat, kills, delta * maxf(4.0, absf(kills - _heat) * 2.0))
+	SkinCatalog.feed(_model, _heat)
 	var knock: Vector3 = _s_cam.step(Vector3.ZERO, delta) + (_knife.eye if _knife.owns_hands else _seen["push"][2])
 	if GameConfig.reduce_motion:                               # (whatever it was that knocked)
 		knock = Vector3.ZERO
@@ -1146,7 +1379,7 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	var scoped_weapon: bool = WeaponDB.call("is_scoped", current_weapon_id) if WeaponDB.has_method("is_scoped") else str(_spec["scope"]) != ""
 	var scoped: bool = scoped_weapon and ads_progress >= WeaponDB.SCOPE_IN
 	if _scope != null:
-		_scope.update(delta, _view.get("optic", {}), ads_progress if scoped_weapon else 0.0, scoped, _mouse, Feel.bob(_bob_phase, _pace * 0.04), "bolt" if _act == "shot" and not _spec.get("semi_auto", false) else _act, current_weapon_id)
+		_scope.update(delta, _view.get("optic", {}), ads_progress if scoped_weapon else 0.0, scoped, _mouse, Feel.bob(_bob_phase, 0.0 if GameConfig.reduce_motion else _pace * 0.04), "bolt" if _act == "shot" and not _spec.get("semi_auto", false) else _act, current_weapon_id)
 	_pivot.visible = not scoped or _scope._open < 0.4               # (the glass has to be there first)
 	if _sight != null and _world_cam != null:
 		_sight.look(_vm_cam.fov, _world_cam.fov)
@@ -1157,7 +1390,7 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	_last_cam_y = cam_y
 	if absf(_vy) > 40.0:
 		_vy = 0.0                                             # a teleport, not a fall
-	var calm := GameConfig.reduce_motion or debug_freeze         # nothing swings, leans or shakes by itself
+	var calm := GameConfig.reduce_motion or debug_freeze         # nothing breathes, floats or shakes by itself (the feet: _stir)
 	var told := game_vel != Vector3.ZERO
 	var vel := game_vel if told else Vector3(0.0, _vy, -move_speed)
 	if not grounded:
@@ -1195,8 +1428,8 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 		elif _stance == "slide" and stance == "":
 			_jolt("rise", heft)
 		_stance = stance
-	if boosting and not _was_boosting:
-		_jolt("boost", heft)
+	if boosting != _was_boosting and (boosting or not grounded):
+		_jolt("boost" if boosting else "boost_off", clampf(heft, 0.9, 1.1)) # (the suit holds it: a heavy one moves little more)
 	_was_boosting = boosting
 	if mantling and not _was_mantling:
 		_over_a_ledge()
@@ -1220,7 +1453,7 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 		_stop_action()
 	_fidget(delta, grounded and move_speed < 0.3 and ads_progress <= 0.0 and not sliding)
 	var hip: Vector3 = _view["hip"]
-	var hip_rot: Vector3 = _view.get("hip_rot", Vector3(0.0, 3.0, 0.0))
+	var hip_rot: Vector3 = _view.get("hip_rot", Vector3(0.5, 2.2, -1.8))
 	var pos := hip
 	var rot := hip_rot
 	# aiming: the eye anchor comes to the eye
@@ -1284,22 +1517,22 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	elif moving:
 		_bob_phase += delta * PI * clampf(move_speed / 2.3, 1.3, 3.7)
 	# (it grows with the pace and dies away with it: the last swing is let run out)
-	_pace = lerpf(_pace, clampf(move_speed / 3.9, 0.4, 1.4) if moving and not calm else 0.0, 1.0 - exp(-11.0 * delta))
+	_pace = lerpf(_pace, clampf(move_speed / 3.9, 0.4, 1.4) * _stir() if moving else 0.0, 1.0 - exp(-11.0 * delta))
 	var strides: Dictionary = {} if _act == "throw" else _tune          # (a throwable is not swung like the gun it replaced)
 	var walk := ViewClip.wave(BODY.WALL if on_wall else strides.get("WALK", WALK), _bob_phase)
 	var hand := Vector3(-1.0 if on_wall and wallrun_side < 0.0 else 1.0, 1.0, 1.0)
 	var sprint := ViewClip.wave(strides.get("RUN", RUN), _bob_phase)
 	_s_bob_pos.freq = 7.0 / sqrt(maxf(0.6, w))
 	_s_bob_rot.freq = 7.0 / sqrt(maxf(0.6, w))
-	_s_bob_pos.step((walk[0] as Vector3 * hand).lerp(sprint[0], run) * _pace * (1.0 - a * 0.9), delta)
-	_s_bob_rot.step((walk[1] as Vector3 * Vector3(1.0, hand.x, hand.x)).lerp(sprint[1], run) * _pace * (1.0 - a * 0.9), delta)
+	_s_bob_pos.step((walk[0] as Vector3 * hand).lerp(sprint[0], run) * _pace, delta)
+	_s_bob_rot.step((walk[1] as Vector3 * Vector3(1.0, hand.x, hand.x)).lerp(sprint[1], run) * _pace, delta)
 
 	# Which way the feet go: the arms take it up late, are laid into it, and run on for a moment when the feet stop.
-	# None of it is left at the eye.
+	# None of it is left at the eye, nor of the stride.
 	var way := Vector3.ZERO
-	if not calm and _act != "bomb" and _stance in ["", "air"]:
+	if _act != "bomb" and _stance in ["", "air"]:
 		var firm := (1.0 if _stance == "" else 0.6) * (1.0 - 0.5 * run)
-		way = Vector3(clampf(vel.x / MoveSim.WALK_SPEED, -1.4, 1.4) * firm, 1.0 if game_crouching and _stance == "" else 0.0, clampf(-vel.z / MoveSim.WALK_SPEED, -1.4, 1.4) * firm)
+		way = Vector3(clampf(vel.x / MoveSim.WALK_SPEED, -1.4, 1.4) * firm, 1.0 if game_crouching and _stance == "" else 0.0, clampf(-vel.z / MoveSim.WALK_SPEED, -1.4, 1.4) * firm) * _stir()
 	_s_lean.freq = 2.7 / sqrt(w)
 	_s_lean.step(way, delta)
 	var lean_pos := Vector3.ZERO
@@ -1330,9 +1563,17 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 
 	# falling and landing
 	var air := _s_air.step(Vector3(0, 0.0 if calm else clampf(-_vy * 0.0035, -0.03, 0.03), 0), delta)
-	# the thrusters and the ground of a slide are felt in the arms; the faster the slide, the more, and it bumps along
+	# While the thrusters burn the suit carries the weapon: it floats a little higher, hardly sags with the climb, and hums
+	# too finely to be seen as shaking. At the eye there is no float and no hum, and whatever else moves it is held off too
+	_burn = lerpf(_burn, 1.0 if boosting and not debug_freeze else 0.0, 1.0 - exp(-16.0 * delta))
+	var steady := 1.0 - 0.85 * a * _burn
+	var carried := 1.0 - 0.6 * _burn
+	var hum := 0.0 if calm else _burn * hipness
+	var float_pos := Vector3(sin(_time * 43.0) * 0.0004 * hum, 0.004 * _burn * hipness + sin(_time * 61.0 + 1.0) * 0.0004 * hum, 0.0)
+	var float_rot := Vector3(sin(_time * 61.0 + 2.4), 0.0, sin(_time * 43.0 + 0.7)) * 0.08 * hum
+	# the ground of a slide is felt in the arms; the faster the slide, the more, and it bumps along
 	_grit = move_toward(_grit, clampf(move_speed / 10.0, 0.0, 1.0) if sliding and move_speed > 2.0 and not calm else 0.0, delta / 0.10)
-	_rumble = move_toward(_rumble, 0.0 if calm else (1.0 if boosting else 0.7 * _grit), delta / 0.08)
+	_rumble = move_toward(_rumble, 0.0 if calm else 0.7 * _grit, delta / 0.08)
 	var shake := Vector3(sin(_time * 71.0) + sin(_time * 113.0 + 1.0), sin(_time * 83.0 + 2.0), sin(_time * 97.0 + 4.0) + sin(_time * 61.0)) * _rumble * (1.0 - a * 0.8) * (0.35 + 0.25 / w)
 	var bumps := _grit * (1.0 - a * 0.8)
 	lean_pos += Vector3(0.0030 * (sin(_time * 9.1) + 0.6 * sin(_time * 15.7 + 1.0)), 0.0034 * (sin(_time * 11.3 + 2.0) + 0.5 * sin(_time * 19.0)), 0.0) * bumps
@@ -1342,8 +1583,9 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	for j: Array in _jolts:
 		j[1] += delta
 		var v := ViewClip.at(j[0], j[1])
-		jolt[0] += (v[0] as Vector3) * Vector3(j[3], 1, 1) * float(j[2])
-		jolt[1] += (v[1] as Vector3) * Vector3(1, j[3], j[3]) * float(j[2])
+		var left := float(j[2]) * lerpf(1.0, j[0].get("eye", 0.3), a) * steady
+		jolt[0] += (v[0] as Vector3) * Vector3(j[3], 1, 1) * left
+		jolt[1] += (v[1] as Vector3) * Vector3(1, j[3], j[3]) * left
 	if not _jolts.is_empty() and float(_jolts[0][1]) > 1.0:
 		_jolts.pop_front()
 
@@ -1357,19 +1599,22 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 		_knife.update(self, delta)
 
 	# what the body does to whatever the hands hold
-	var body_pos := _s_bob_pos.value + breathe_pos + Vector3(sway.y * -0.0009, sway.x * 0.0009, 0.0) * (0.5 + 0.5 * w) + air * (1.0 - a * 0.6) + ap * 0.01 + jolt[0] * (1.0 - a * 0.7) + shake * 0.0009 + lean_pos
-	var body_rot := _s_bob_rot.value + breathe_rot + sway * (1.0 - a * 0.5) + Vector3(0.0 if calm else -_vy * 0.35, 0, 0).clampf(-6.0, 6.0) * hipness + rr + ar + jolt[1] * (1.0 - a * 0.7) + shake * 0.45 + lean_rot
+	var body_pos := _s_bob_pos.value * hipness + breathe_pos + Vector3(sway.y * -0.0009, sway.x * 0.0009, 0.0) * (0.5 + 0.5 * w) + air * (1.0 - a * 0.6) * steady * carried + ap * 0.01 + jolt[0] + shake * 0.0009 + float_pos + lean_pos
+	var body_rot := _s_bob_rot.value * hipness + breathe_rot + sway * (1.0 - a * 0.5) + Vector3(0.0 if calm else -_vy * 0.35, 0, 0).clampf(-6.0, 6.0) * hipness * carried + rr + ar + jolt[1] + shake * 0.45 + float_rot + lean_rot
 	if _act == "throw":
 		# the forearm turns about its middle; in a run the hand is drawn in and down
-		var cr := body_rot + Vector3(-5.0, 7.0, 6.0) * run
+		var ready := ViewClip.at(_clip["prime"]["hand"] if _priming and _clip.has("prime") else {}, _prime_t)
+		var cr := body_rot + Vector3(-5.0, 7.0, 6.0) * run + (ready[1] as Vector3)
 		var cb := Basis.from_euler(Vector3(deg_to_rad(cr.x), deg_to_rad(cr.y), deg_to_rad(cr.z)), EULER_ORDER_YXZ)
-		_carry = Transform3D(cb, CARRY_AT - cb * CARRY_AT + body_pos + Vector3(-0.01, -0.02, 0.03) * run)
+		_carry = Transform3D(cb, CARRY_AT - cb * CARRY_AT + body_pos + Vector3(-0.01, -0.02, 0.03) * run + (ready[0] as Vector3))
 	var p := base_pos + body_pos + rp * 0.01 + (act[0] as Vector3)
 	var r := base_rot + body_rot + (act[1] as Vector3)
 	# recoil turns the weapon about the grip, not about its own origin floating in space
 	var basis := Basis.from_euler(Vector3(deg_to_rad(r.x), deg_to_rad(r.y), deg_to_rad(r.z)), EULER_ORDER_YXZ)
 	_pivot.transform = Transform3D(basis, p)
 	_apply_hands()
+	if _nade_type == "molly" and is_instance_valid(_nade):
+		_slop(delta)
 	_fx.update(delta)
 
 # Standing about with nothing to do, the hands find something: every weapon has a habit or two (idle_a, idle_b)

@@ -3,24 +3,24 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4dg31afpnjhv"
-path.s3tc="res://.godot/imported/harrier_carbon_harrier_carbon_basecolor.jpg-d76424dbce8c22147e0dabd77a976647.s3tc.ctex"
+path.bptc="res://.godot/imported/harrier_carbon_harrier_carbon_basecolor.jpg-d76424dbce8c22147e0dabd77a976647.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "95c223892244cb46297e1e665f03eebf"
+"md5": "24091893b4ced405b49de0000601e392"
 }
 
 [deps]
 
 source_file="res://assets/models/weapons/harrier_carbon_harrier_carbon_basecolor.jpg"
-dest_files=["res://.godot/imported/harrier_carbon_harrier_carbon_basecolor.jpg-d76424dbce8c22147e0dabd77a976647.s3tc.ctex"]
+dest_files=["res://.godot/imported/harrier_carbon_harrier_carbon_basecolor.jpg-d76424dbce8c22147e0dabd77a976647.bptc.ctex"]
 
 [params]
 
 compress/mode=2
-compress/high_quality=false
+compress/high_quality=true
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0

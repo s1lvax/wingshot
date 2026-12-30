@@ -54,14 +54,35 @@ class Sheet extends Control:
 
 # ------------------------------------------------------------------ the rank, what comes next, and the six names to climb through
 class Ladder extends Sheet:
+	var _banner := MythicArt.new() # behind the badge, whose place its emblem takes
+	func _init() -> void:
+		super()
+		_banner.show_behind_parent = true
+		add_child(_banner)
+		_banner.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		_banner.offset_left = 1
+		_banner.offset_right = -1
+		_banner.offset_top = 1
+		_banner.offset_bottom = 195
+		_banner.zoom = 1.18
+	func play_in(delay: float) -> void:
+		_banner.show_art("banner", UIData.mythic_on("banner"))
+		super(delay)
 	func _draw() -> void:
 		var l := UIData.level()
 		var w := size.x
 		var tint: Color = Badges.TIERS[l["tier"]][2]
 		var stars := int(l["prestige"])
 		var c := Vector2(w * 0.5, 98)
-		Icons.put(self, "glow", Rect2(c - Vector2(170, 96), Vector2(340, 192)), Color(tint, 0.20))
-		Badges.draw_tier(self, l["tier"], c, 68.0 * lerpf(1.25, 1.0, t), t)
+		if _banner.visible: # dark behind the numbers at either side, and where it ends
+			_banner.modulate.a = t
+			UI.draw_fade(self, Rect2(1, 1, 130, 194), Color(UI.INK, 0.80), false)
+			UI.draw_fade(self, Rect2(w - 131, 1, 130, 194), Color(UI.INK, 0.80), true)
+			UI.draw_fade_up(self, Rect2(1, 96, w - 2, 99), Color(UI.INK, 0.92))
+			draw_rect(Rect2(1, 195, w - 2, 1), Color(MythicCatalog.about("banner", _banner.id)["color"], 0.8 * t))
+		else:
+			Icons.put(self, "glow", Rect2(c - Vector2(170, 96), Vector2(340, 192)), Color(tint, 0.20))
+		Badges.draw_tier(self, l["tier"], c, (68.0 if not _banner.visible else 52.0) * lerpf(1.25, 1.0, t), t)
 		UI.draw_text(self, "cond", Vector2(20, 32), "LEVEL", 15, UI.MUTED)
 		UI.draw_num(self, "digit", Vector2(19, 91), str(maxi(1, int(int(l["level"]) * t))), 62, UI.TEXT)
 		UI.draw_text(self, "cond", Vector2(0, 32), "PRESTIGE", 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
@@ -76,8 +97,9 @@ class Ladder extends Sheet:
 		UI.draw_text(self, "num", Vector2(20, 285), "%d / %d XP" % [int(int(l["into"]) * t), int(l["need"])], 17, UI.TEXT)
 		UI.draw_text(self, "cond", Vector2(0, 285), "LEVEL %d" % mini(int(l["level"]) + 1, UIData.max_level()), 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
 		_next(l, 300.0, w)
-		var step := (size.y - 456.0) / Badges.TIERS.size()
-		for i in Badges.TIERS.size():
+		var ranks := UIData.max_level() / 10 # ten levels to a name
+		var step := (size.y - 456.0) / ranks
+		for i in ranks:
 			var y := 456.0 + i * step
 			var here: bool = i == int(l["tier"])
 			var a := 1.0 if i <= int(l["tier"]) else 0.42
@@ -197,23 +219,25 @@ class Medals extends Sheet:
 		var medals: Dictionary = p.get("medals", {})
 		var tiers: Dictionary = p.get("milestones", {})
 		var ids: Array = Badges.MEDALS.keys()
-		var cols := ceili(ids.size() / 2.0) + 3
-		var cw := (size.x - 28.0) / cols
+		var cols := ceili(ids.size() / 2.0)
+		var more := ceili(Badges.TIERS.size() / 2.0)
+		var cw := (size.x - 28.0) / (cols + more)
 		var rh := (size.y - 46.0) / 2.0
-		var split := cw * (cols - 3)
+		var split := cw * cols
 		UI.draw_text(self, "cond", Vector2(20, 28), "MEDALS", 15, UI.MUTED)
 		UI.draw_text(self, "cond", Vector2(split + 34, 28), "IN ONE LIFE", 15, UI.MUTED)
 		draw_rect(Rect2(split + 14, 14, UI.hair, size.y - 28), UI.LINE)
 		for i in ids.size():
-			_one(Vector2(cw * (i % (cols - 3)), 40 + rh * (i / (cols - 3))), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
+			_one(Vector2(cw * (i % cols), 40 + rh * (i / cols)), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
 		for i in Badges.TIERS.size():
-			_one(Vector2(split + 28 + cw * (i % 3), 40 + rh * (i / 3)), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
+			_one(Vector2(split + 28 + cw * (i % more), 40 + rh * (i / more)), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
 	func _one(at: Vector2, w: float, h: float, turn: int, n: int, title: String, paint: Callable) -> void:
 		var k := clampf(t * 2.2 - turn * 0.06, 0.0, 1.0)
 		var s := minf((h - 60.0) * 0.5, w * 0.40)
 		var c := at + Vector2(w * 0.5, (h - 50.0) * 0.5)
 		if n > 0:
-			Icons.put(self, "glow", Rect2(c - Vector2(s, s) * 1.7, Vector2(s, s) * 3.4), Color(UI.TEXT, 0.09 * k))
+			var r := Vector2.ONE * minf(s * 1.7, w * 0.5)
+			Icons.put(self, "glow", Rect2(c - r, r * 2.0), Color(UI.TEXT, 0.09 * k))
 		paint.call(c, s * lerpf(1.3, 1.0, k), (1.0 if n > 0 else 0.24) * k)
 		UI.draw_text(self, "cond", Vector2(at.x - 20, c.y + s + 20), title.to_upper(), 13, Color(UI.TEXT if n > 0 else UI.DIM, k), HORIZONTAL_ALIGNMENT_CENTER, w + 40)
 		if n > 0:

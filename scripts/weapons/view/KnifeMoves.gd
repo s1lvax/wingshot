@@ -8,13 +8,14 @@ extends RefCounted
 #                the end of it, so the wrist never has to do what a wrist cannot
 #   CLIPS        the moves: R, L: [[t, pose, 1], ..]: at t the hand is there, and with a 1 it passes through at speed
 #                phi (degrees the knife has turned round the finger: 0 = out below the little finger, 180 = out past the
-#                thumb), idx (0 = the index hooked tight, 1 = eased out, the ring ridden out to its joint), open (0 = the
-#                fingers closed on the knife, 1 = clear of it), ripple (0..1, the fingers let go and close again one after
-#                the other), eye: what the head does (p t r degrees)
-#                toss: [from, to, metres]: the knife leaves the finger, that high, and comes down on it
+#                thumb), idx (0 = the index hooked tight, 1 = eased out, the ring ridden out to its joint, 2 = straight),
+#                open (0 = the fingers closed on the knife, or behind it while it turns, 1 = spread clear of it), ripple
+#                (0..1, the fingers let go and close again one after the other), eye: what the head does (p t r degrees)
+#                toss: [from, to, metres]: the knife leaves the finger, that high, and comes down on it (idx 2)
 #                hit: when the blade meets what it was swung at; next: from here another move may follow without a cut;
 #                stops: a spin caught in the fist; mix: seconds in which what was going on is blended away; do: as in ViewClip
-# A new move always starts from the pose on screen, so any move can be cut at any frame.
+# A new move always starts from the pose on screen, so any move can be cut at any frame: the arm goes straight into the
+# next one, and a knife that was turning is caught on the way there (see _catch).
 
 const SET := preload("res://scripts/weapons/view/sets/Karambit.gd")
 const CLIPS := SET.CLIPS
@@ -24,20 +25,39 @@ const TURNS: Array[String] = ["phi", "idx", "open", "ripple"]
 const SHOULDER := Vector3(0.215, -0.255, 0.075)
 const UPPER := 0.29
 const FORE := 0.27
-const RING_AT := 0.72                               # how far along the index finger's first bone the ring rides
-const RING_OUT := 0.90                              # ... and where it rides while the knife turns, clear of the palm
-# a loose hook, not a fist: the first bone slopes forward so the fingers show beyond the knuckles
-const IDX_HOOK := [48.0, 94.0, 52.0]
-const IDX_EASED := [22.0, 20.0, 12.0]                # pointing: the knife turns on it out in front of the curled fingers
-# How a spin stays out of the fingers. While the index points, the other three stay curled behind the knife's sweep
-# and it can turn freely. To let go, they lift straight (open = 1) and the knife drops away under them (phi rising);
-# to catch, they lift while the knife is still round the far side and it comes home from under them (phi falling
-# to a whole turn), then the index hooks and they close. Never the other way round: it would pass through them.
-# open = 1: thumb back, the other three laid straight
-const CLEAR := [-25.0, -10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 4.0, 0.0, 5.0, 4.0, 0.0, 6.0, 4.0]
-# while the index points and the knife turns: the other three shut tight, behind its sweep
-const TUCK := [-25.0, -10.0, 0.0, 0.0, 0.0, 0.0, 88.0, 100.0, 62.0, 90.0, 100.0, 62.0, 92.0, 100.0, 62.0]
-const THUMB_REST := [-14.0, 4.0, 22.0]              # laid along the ring, clear of it
+# How the knife is held, solved on its own shape: the glove lies on it and is nowhere in it (tests/test_weapons_v4b.gd).
+# Twenty angles each, in degrees, as HandRig has them. The index is the pin it turns on and has its own four, spread last:
+# hooked through the ring; eased out, for the knife to turn on; and straight, for it to fly off and come down on.
+const IDX_HOOK := [60.0, 78.0, 46.0, 9.0]
+const IDX_EASED := [14.0, 16.0, 10.0, 14.0]
+const IDX_STRAIGHT := [8.0, -11.0, 3.0, 8.0]      # (the bones are a little bent in themselves: this is as straight as they go)
+# Where the ring sits on the index's first bone then: how far along it, mm towards the little finger and towards the palm,
+# and how the knife leans there (degrees: about its back, about its length, and round the finger)
+const SEAT_REV := [0.57, -1.2, -0.1, -3.6, 10.5, 7.1]
+const SEAT_FWD := [0.57, -1.2, -0.1, 1.95, 0.35, 5.76]
+const SEAT_OUT := [0.88, 0.0, 0.0, 0.0, 0.0, 0.0]
+# The fingers shut on the handle, the blade out below; and in the forward grip, the thumb on its flat
+const FIST_REV := [8, 28, 40, 60, 78, 46, 37, 96, 32, 44, 86, 34, 29, 64, 40, 29, 9, 7, 1, 1]
+const FIST_FWD := [2, 16, 13, 60, 78, 46, 39, 95, 55, 74, 95, 55, 74, 90, 52, -2, 9, 9, 3, 0]
+# How a spin stays out of the fingers. To let go they spread wide (open = 1) and the knife drops away under them (phi
+# rising). While it turns they are shut tight behind its sweep. From one to the other they have to go through the plane it
+# turns in, and they can only while it is round by the thumb (WINDOW, degrees of phi). So it comes home from under them
+# (phi falling to a whole turn), then the index hooks, then they shut. Never the other way round
+const CLEAR := [-20, -8, 0, 0, 0, 0, -10, 6, 4, -11, 8, 4, -11, 10, 4, 8, 0, 9, 14, 22]
+const TUCK := [-20, -8, 0, 0, 0, 0, 88, 100, 62, 90, 100, 62, 92, 100, 62, 8, 0, 4, 4, 4]
+const WINDOW := [78.0, 268.0]
+# A knife caught on the way into another move: degrees a second it turns, and seconds the fingers take to cross, to hook, to shut
+const TURN := 3000.0
+const CROSS := 0.045
+const HOOK := 0.05
+const SHUT := 0.06
+# ... and one that was in the air: metres a second it comes down the finger, and how high it is clear of the tip
+const DROP := 2.4
+const TIP := 0.062
+# The folding knife borrows three poses at the bomb (off, saw, cut) with the fingers that go with them. They were written
+# for this one's old hold and stay as they were for it: which way that lay along the hand, and the fingers
+const LENT_ALONG := Vector3(0.009155921, 0.008137053, -0.999925)
+const LENT_FINGERS := [40, 44, 55, 48, 94, 52, 38, 52, 30, 38, 52, 30, 38, 52, 30]
 # The rest hold (see hold()): both hands low, palms down. The right hand lies loose over the handle with the ring on
 # the inner side and the blade out past the little finger, rising, its flat to the eye.
 # [forearm x y z, roll, cock, flex], and where the hand is (eye space; the left one's x and forearm mirrored)
@@ -57,6 +77,7 @@ var _prev := 0.0
 var _seen: Dictionary = {}                          # what is on screen: R, L: [place, turn, elbow, (curl)], and the TURNS
 var _from: Dictionary = {}                          # what was when the move changed
 var _blend := 1.0
+var _back := 1.0                                    # the empty hand's own: it keeps away until a knife that was turning is home
 var _blend_dur := 0.09
 var _busy := 0.0                                    # 0 at rest, 1 while a move runs (eased)
 var _hit := false
@@ -69,9 +90,12 @@ var _life := 0.0
 var _hip := Vector3.ZERO
 var _wrist := Vector3.ZERO
 var _ring := Vector3(0.0, -0.014, 0.063)            # the ring's centre in the knife's own space
-var _slack := 0.0                                   # how much wider the ring is than the finger
 var _grasp_rev := PackedFloat32Array()
 var _grasp_fwd := PackedFloat32Array()
+var _clear := HandRig.curl_deg(CLEAR)
+var _tuck := HandRig.curl_deg(TUCK)
+var _astray := false                                 # the knife was not in the fist when its move was broken off, nor is it yet
+var _loft := Transform3D.IDENTITY                   # how far off the finger it is, in the hand's space
 var _tracks: Dictionary = {}                        # move + side -> its keys, worked out
 
 # A right-hand hold from how the arm lies: `forearm` points from the wrist back to the elbow (eye space); roll turns
@@ -125,7 +149,8 @@ func _fist(rig: ViewmodelRig, name: String) -> Array:
 		q = Basis(q.y, q.x, -q.z)
 		return [at, q.get_rotation_quaternion(), elbow(at + q * _wrist, p.get("pole", Vector3(0.6, -0.75, 0.2)))]
 	var blade := (p["blade"] as Vector3).normalized()
-	var inv := _basis(-knife_in_hand(arm, 0.0, float(p.get("phi", 0.0))).basis.z, Vector3.DOWN).transposed()
+	var lies := LENT_ALONG if self is ButterflyMoves else -knife_in_hand(arm, 0.0, float(p.get("phi", 0.0))).basis.z
+	var inv := _basis(lies, Vector3.DOWN).transposed()
 	var turn := Basis.IDENTITY
 	var e := Vector3.ZERO
 	for i in 5:                                             # the wrist is where the fist puts it, the fist lies as the arm does
@@ -238,14 +263,16 @@ func _begin(name: String) -> void:
 	_prev = -0.0001
 	_hit = false
 	_bitten = -1.0
-	_blend_from_here(float(_clip.get("mix", 0.10)))
-	if not _from.is_empty():                                  # the knife looks the same every full turn: from the nearest one
-		var p0 := ViewClip.ev(_clip["phi"], 0.0) if _clip.has("phi") else 0.0
-		_from["phi"] = p0 + wrapf(float(_from["phi"]) - p0, -180.0, 180.0)
+	# (put away in the middle of a turn, it goes down with the hand as it is; the folding knife's hold does that by itself)
+	_blend_from_here(0.05 if name == "away" and not self is ButterflyMoves else float(_clip.get("mix", 0.10)))
 
 func _blend_from_here(seconds: float) -> void:
 	_from = _seen
+	_astray = seconds > 0.0 and not _seen.is_empty() and (float(_seen["idx"]) > 0.0 or absf(wrapf(float(_seen["phi"]), -180.0, 180.0)) > 0.01)
+	if not _astray:
+		_loft = Transform3D.IDENTITY
 	_blend = 0.0 if seconds > 0.0 and not _seen.is_empty() else 1.0
+	_back = _blend
 	_blend_dur = maxf(0.001, seconds)
 
 # The game tells how the swing ended (may come in the same frame as the swing itself)
@@ -260,7 +287,6 @@ func cut(what: String) -> void:
 		move = ""
 		_pose = "rest"
 		_blend_from_here(0.12)
-		_from["phi"] = wrapf(float(_from["phi"]), -180.0, 180.0)
 
 func update(rig: ViewmodelRig, delta: float) -> void:
 	_build(rig)
@@ -282,13 +308,14 @@ func update(rig: ViewmodelRig, delta: float) -> void:
 	else:
 		_pose = ""
 		_prev = _t
+		var still := _astray and _clip.has("open") and ViewClip.ev(_clip["open"], _t + delta) > 0.0      # (it is caught first, then let go of again)
 		# the blade meets something: it all but stops, then drags through
 		if _clip.has("hit") and _hit and _bitten < 0.0 and _t >= float(_clip["hit"]):
 			_bitten = 0.0
 			rig.melee_bite(_clip["kick"], move == "heavy")
 		if _bitten >= 0.0:
 			_bitten += delta
-		_t += delta * (maxf(0.05, smoothstep(0.02, 0.17 if move == "heavy" else 0.11, _bitten)) if _bitten >= 0.0 else 1.0)
+		_t += 0.0 if still else delta * (maxf(0.05, smoothstep(0.02, 0.17 if move == "heavy" else 0.11, _bitten)) if _bitten >= 0.0 else 1.0)
 		for s: float in _clip.get("stops", [_clip.get("stop", -1.0)]):
 			if _prev < s and _t >= s:
 				rig.knife_stop()
@@ -306,16 +333,29 @@ func update(rig: ViewmodelRig, delta: float) -> void:
 			now["air"] = _mix(along(_keys(rig, move, "R"), air[0]), along(_keys(rig, move, "R"), air[1]), u)
 			now["toss"] = 4.0 * float(air[2]) * u * (1.0 - u)
 		eye = ViewClip.at(_clip.get("eye", {}), _t)[1]
-	_busy = move_toward(_busy, 1.0 if move != "" else 0.0, delta / 0.12)
+	_busy = move_toward(_busy, 1.0 if move != "" or _astray else 0.0, delta / 0.12)
 	if _blend < 1.0:
 		_blend = minf(1.0, _blend + delta / _blend_dur)
 		var w := _blend * _blend * (3.0 - 2.0 * _blend)
-		for side: String in ["R", "L"]:
-			now[side] = _mix(_from[side], now[side], w)
-		for k in TURNS + ["toss"]:
-			now[k] = lerpf(_from[k], now[k], w)
-		if _from.has("air"):
-			now["air"] = _mix(_from["air"], now.get("air", now["R"]), w)
+		now["R"] = _mix(_from["R"], now["R"], w)
+		if not _astray:
+			for k: String in ["open", "ripple"]:
+				now[k] = lerpf(_from[k], now[k], w)
+	if _astray:                                               # lifted off and drawn back along its own fingers, out of the way
+		var l: Array = _from["L"]
+		var by := (l[1] as Quaternion) * Vector3(0.6, 1.0, 0.0) * FLIP * (0.13 * clampf(-10.0 * (l[0] as Vector3).z - 2.0, 0.0, 1.0))
+		now["L"] = [l[0] + by, l[1], l[2] + by, l[3]]
+	if _back < 1.0:
+		_back = minf(1.0, _back + delta / (0.08 if _astray else _blend_dur))
+		now["L"] = _mix(_from["L"], now["L"], _back * (2.0 - _back) if _astray else _back * _back * (3.0 - 2.0 * _back))      # (snatched back)
+	if _astray:
+		for k in TURNS:
+			now[k] = _seen[k]
+		_astray = _catch(rig, now, delta)
+		if not _astray:
+			_from["L"] = now["L"]
+			_back = 0.0
+			_blend_dur = maxf(_blend_dur, 0.12)
 	_seen = now
 	if move != "" and _t >= float(_clip["dur"]):
 		move = ""
@@ -326,46 +366,112 @@ func update(rig: ViewmodelRig, delta: float) -> void:
 # ---- pose -> hand, fingers and knife -----------------------------------------------------------------------------
 
 func _index(idx: float) -> Array:
-	return [deg_to_rad(lerpf(IDX_HOOK[0], IDX_EASED[0], idx)), deg_to_rad(lerpf(IDX_HOOK[1], IDX_EASED[1], idx)), deg_to_rad(lerpf(IDX_HOOK[2], IDX_EASED[2], idx))]
+	var out: Array = []
+	for k in 4:
+		out.append(deg_to_rad(lerpf(IDX_HOOK[k], IDX_EASED[k], idx) if idx < 1.0 else lerpf(IDX_EASED[k], IDX_STRAIGHT[k], idx - 1.0)))
+	return out
 
 # The knife in hand space: its ring on the index finger's first bone, turned `phi` round that bone
 func knife_in_hand(arm: HandRig, idx: float, phi_deg: float) -> Transform3D:
 	var a := _index(idx)
-	var pts: Array = arm.finger_points("index", a[0], a[1], a[2])[0]
+	var pts: Array = arm.finger_points("index", a[0], a[1], a[2], a[3])[0]
 	var p0: Vector3 = pts[0]
 	var p1: Vector3 = pts[1]
 	var d := (p1 - p0).normalized()
 	var e1 := (Vector3.BACK - d * d.z).normalized()
 	var e2 := d.cross(e1)
-	var phi := deg_to_rad(phi_deg)
+	var seat: Array = []
+	for k in 6:
+		seat.append(lerpf(lerpf(SEAT_REV[k], SEAT_FWD[k], _forward(phi_deg)), SEAT_OUT[k], clampf(idx, 0.0, 1.0)))
+	var phi := deg_to_rad(phi_deg + float(seat[5]))
 	var u := e1 * cos(phi) + e2 * sin(phi)             # from the ring towards the blade
+	var lean := Vector3(0.0, deg_to_rad(seat[3]), deg_to_rad(seat[4]))
 	var basis := Basis(d, (-u).cross(d), -u)
-	return Transform3D(basis, p0.lerp(p1, lerpf(RING_AT, RING_OUT, idx)) + u * _slack - basis * _ring)
+	if not lean.is_zero_approx():
+		basis = basis * Basis(lean.normalized(), lean.length())
+	return Transform3D(basis, p0.lerp(p1, seat[0]) + (e1 * float(seat[1]) + e2 * float(seat[2])) * 0.001 - basis * _ring)
+
+# 0 = the blade out below the little finger, 1 = out past the thumb
+static func _forward(phi_deg: float) -> float:
+	return smoothstep(60.0, 120.0, absf(wrapf(phi_deg, -180.0, 180.0)))
 
 func _curl(p: Dictionary) -> PackedFloat32Array:
 	var idx: float = p["idx"]
-	var phi := absf(wrapf(float(p["phi"]), -180.0, 180.0))
-	var grasp := HandRig.blend_curl(_grasp_rev, _grasp_fwd, smoothstep(60.0, 120.0, phi))
-	var out := HandRig.blend_curl(grasp, HandRig.curl_deg(TUCK), smoothstep(0.0, 1.0, clampf(idx, 0.0, 1.0)))
-	var loose := HandRig.blend_curl(out, HandRig.curl_deg(CLEAR), clampf(maxf(p["open"], REST_LOOSE * (1.0 - _busy)), 0.0, 1.0))
+	var out := HandRig.blend_curl(_grasp_rev, _grasp_fwd, _forward(p["phi"]))
+	out = HandRig.blend_curl(out, _tuck, smoothstep(0.0, 1.0, idx))
+	out = HandRig.blend_curl(out, _clear, clampf(maxf(p["open"], REST_LOOSE * (1.0 - _busy)), 0.0, 1.0))
 	var a := _index(idx)
 	for k in 3:
-		loose[3 + k] = a[k]
-		# the thumb stays laid by the ring, clear of the sweep; it only presses in a little as the index changes its hold
-		loose[k] = lerpf(grasp[k], deg_to_rad(CLEAR[k]), -0.5 * idx * (1.0 - idx))
+		out[3 + k] = a[k]
+	out[HandRig.SWING + 1] = a[3]
 	if float(p["ripple"]) > 0.0:
 		for f in range(2, 5):
 			var up := sin(PI * clampf((float(p["ripple"]) * 1.7 - (f - 2) * 0.35), 0.0, 1.0))
 			for k in 3:
-				loose[f * 3 + k] = lerpf(loose[f * 3 + k], deg_to_rad(CLEAR[f * 3 + k]), up * [0.40, 0.55, 0.5][k])
-	return loose
+				out[f * 3 + k] = lerpf(out[f * 3 + k], _clear[f * 3 + k], up * [0.40, 0.55, 0.5][k])
+	return out
+
+# One step home for a knife that was not in the fist when its move was broken off -> whether it still is not. Every step
+# starts from what is on screen and keeps to the order the fingers need (see CLEAR), so it may be broken off again at any moment
+func _catch(rig: ViewmodelRig, p: Dictionary, delta: float) -> bool:
+	if not _loft.is_equal_approx(Transform3D.IDENTITY):
+		_come_down(knife_in_hand(rig._right, p["idx"], p["phi"]), delta)
+		return true
+	var phi := fposmod(p["phi"], 360.0)
+	var step := TURN * delta
+	var idx: float = p["idx"]
+	var open: float = p["open"]
+	var home := phi < 0.01 or phi > 359.99
+	if home and open >= minf(1.0, idx * 2.6) - 0.001 or open > 0.999 and phi < WINDOW[1]:      # on this side of it: it falls, they shut
+		phi = 0.0 if home else maxf(0.0, phi - step)
+		if phi == 0.0:
+			idx = move_toward(idx, 0.0, delta / HOOK * maxf(1.0, idx))
+			open = maxf(move_toward(open, 0.0, delta / SHUT), minf(1.0, idx * 2.6))
+	else:
+		idx = move_toward(idx, 1.0, delta / HOOK)
+		if phi < WINDOW[0]:
+			phi = minf(WINDOW[0], phi + step)
+		elif phi > WINDOW[1]:
+			phi = maxf(WINDOW[1], phi - step)
+		elif idx >= 1.0:                                       # (out of the forward grip the index comes first)
+			open = minf(1.0, open + delta / CROSS)
+			phi = maxf(WINDOW[0], phi - step)
+	p["phi"] = phi
+	p["idx"] = idx
+	p["open"] = open
+	p["ripple"] = 0.0
+	return phi > 0.0 or idx > 0.0 or open > 0.0
+
+# A knife that was in the air: over the fingertip first, then down along the finger
+func _come_down(seat: Transform3D, delta: float) -> void:
+	var ring := seat * _ring
+	var along := seat.basis.x
+	var off := _loft * ring - ring
+	var high := off.dot(along)
+	var aside := off - along * high
+	var turned := _loft.basis.get_rotation_quaternion()
+	var step := DROP * delta
+	if high > 0.01 and aside.length() + turned.get_angle() * 0.02 > 0.0004:
+		high = move_toward(high, TIP, step)
+	else:
+		high = maxf(0.0, high - step)
+	aside = aside.move_toward(Vector3.ZERO, step)
+	turned = turned.slerp(Quaternion.IDENTITY, minf(1.0, delta * 14.0 / maxf(0.001, turned.get_angle())))
+	_loft = Transform3D.IDENTITY
+	if high > 0.0 or not aside.is_zero_approx() or turned.get_angle() > 0.001:
+		_loft = Transform3D(Basis(turned), ring + along * high + aside - Basis(turned) * ring)
 
 func _apply(rig: ViewmodelRig, p: Dictionary) -> void:
 	var calm := 0.0 if rig.debug_freeze or GameConfig.reduce_motion else 1.0 - _busy
 	var life := Vector3(sin(_life * 0.9) * 1.3, sin(_life * 0.63 + 1.0) * 1.6, sin(_life * 1.21) * 1.8) * calm
 	var hand := Transform3D(ViewmodelRig._euler(life) * Basis(p["R"][1] as Quaternion), (p["R"][0] as Vector3) - _hip)
-	var held := hand if not p.has("air") else Transform3D(Basis(p["air"][1] as Quaternion), (p["air"][0] as Vector3) - _hip)
-	rig._model.transform = Transform3D(Basis.IDENTITY, Vector3(0, p["toss"], 0)) * held * knife_in_hand(rig._right, p["idx"], p["phi"])
+	var seat := knife_in_hand(rig._right, p["idx"], p["phi"])
+	if p.has("air"):                                          # off along the finger that threw it, on to the one that catches it
+		var held := Transform3D(Basis(p["air"][1] as Quaternion), (p["air"][0] as Vector3) - _hip)
+		_loft = hand.affine_inverse() * held * Transform3D(Basis.IDENTITY, seat.basis.x * float(p["toss"]))
+	elif not _astray:
+		_loft = Transform3D.IDENTITY
+	rig._model.transform = hand * _loft * seat
 	var fingers := _curl(p)
 	rig._right.apply(hand, fingers, (p["R"][2] as Vector3) - _hip)
 	rig._seen["R"] = [hand, fingers, p["R"][2]]              # (what the rig blends from when it takes the hands over)
@@ -378,43 +484,19 @@ func _apply(rig: ViewmodelRig, p: Dictionary) -> void:
 	rig._left.apply(hand, curl, (p["L"][2] as Vector3) - _hip)
 	rig._seen["L"] = [hand, curl, p["L"][2]]
 
-# Once: where its ring is, how wide, and how the fingers close on it in both grips (one shape, whatever the finish)
+# Once: where its ring is, and the fingers of both grips
 func _build(rig: ViewmodelRig) -> void:
 	if not _grasp_fwd.is_empty():
 		return
 	_hip = WeaponDB.get_view("knife")["hip"]
 	_wrist = rig._right.forearm_point(0.0)
 	var model := WeaponView.load_view("knife", WeaponDB.get_model_path("knife", rig.finish), rig._model_cache)
-	var mesh := WeaponView.collision_mesh(model)
 	var ring := model.find_child("anchor_ring", true, false) as Node3D
 	if ring != null:
 		_ring = WeaponView.local_xform(model, ring).origin
 	model.free()
-	# the ring's bore: the nearest metal looking out from its centre, in the blade's plane
-	var bore := 0.02
-	if mesh != null:
-		for i in 24:
-			var dir := Vector3(0.0, sin(TAU * i / 24.0), cos(TAU * i / 24.0))
-			# (a hair off the middle: the knife is two mirrored halves and a ray down the seam can slip between them)
-			var from := _ring + Vector3(0.0017, 0.0, 0.0)
-			var hit := WeaponView.seg_hit(mesh, from, from + dir * 0.03)
-			if not hit.is_empty():
-				bore = minf(bore, from.distance_to(hit["position"]))
-	_slack = maxf(0.0, bore - 0.0119)
-	# the thumb: as far closed over the fist as it goes without its bones passing through the ring
-	var keep := {"index": IDX_HOOK, "thumb": THUMB_REST}
-	var inv0 := knife_in_hand(rig._right, 0.0, 0.0).affine_inverse()
-	for cand: Array in [[40.0, 44.0, 55.0], [32.0, 36.0, 46.0], [24.0, 28.0, 38.0], [16.0, 20.0, 30.0], [8.0, 12.0, 24.0], [0.0, 6.0, 22.0]]:
-		var pts: Array = rig._right.finger_points("thumb", deg_to_rad(cand[0]), deg_to_rad(cand[1]), deg_to_rad(cand[2]))[0]
-		var clear := true
-		for k in 3:
-			if not WeaponView.seg_hit(mesh, inv0 * (pts[k] as Vector3), inv0 * (pts[k + 1] as Vector3)).is_empty():
-				clear = false
-		if clear:
-			keep["thumb"] = cand
-			break
-	_grasp_rev = rig._right.solve_grasp(mesh, knife_in_hand(rig._right, 0.0, 0.0).affine_inverse(), {"open": keep, "pad": -0.0015})
-	_grasp_fwd = rig._right.solve_grasp(mesh, knife_in_hand(rig._right, 0.0, 180.0).affine_inverse(), {"open": keep, "pad": -0.0015})
+	_grasp_rev = HandRig.curl_deg(FIST_REV)
+	_grasp_fwd = HandRig.curl_deg(LENT_FINGERS if self is ButterflyMoves else FIST_FWD)
 
 # ---- the check: no finger through the knife, in any clip, at 144 frames a second -----------------------------------
 
@@ -439,7 +521,7 @@ func self_check(rig: ViewmodelRig, tell: Callable = Callable()) -> int:
 			var hit := ""
 			for fi in HandRig.FINGERS.size():
 				var f := HandRig.FINGERS[fi]
-				var pts: Array = arm.finger_points(f, c[fi * 3], c[fi * 3 + 1], c[fi * 3 + 2])[0]
+				var pts: Array = arm.finger_points(f, c[fi * 3], c[fi * 3 + 1], c[fi * 3 + 2], c[HandRig.SWING + fi])[0]
 				for k in 3:
 					# the bone's own line: the index is allowed through the ring, which this line does not touch
 					if not WeaponView.seg_hit(mesh, inv * (pts[k] as Vector3), inv * (pts[k + 1] as Vector3)).is_empty():

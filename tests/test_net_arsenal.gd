@@ -10,10 +10,10 @@ func test_the_arsenal_over_the_wire() -> void:
 		await _arsenal())
 
 func _looks() -> void:
-	var got := await _play("look", {"who": "alfa", "do": "look", "attack": "diesel"})
-	eq([got["alfa"]["other_look"], got["bravo"]["other_look"]], [["tundra", {"acor": "gilt"}], ["nitro", {"acor": "gilt"}]],
+	var got := await _play("look", {"who": "alfa", "do": "look", "attack": "veto"})
+	eq([got["alfa"]["other_look"], got["bravo"]["other_look"]], [["tundra", {"acor": "gilt"}], ["vertigo", {"acor": "gilt"}]],
 		"each sees the operator and the earned finish the other came with")
-	eq([mm.combatants[a]["skin"], mm._priv[a]["operators"]["attack"]], ["nitro", "diesel"], "a new pick reaches the host and waits for the next life")
+	eq([mm.combatants[a]["skin"], mm._priv[a]["operators"]["attack"]], ["vertigo", "veto"], "a new pick reaches the host and waits for the next life")
 
 ## The values a column of a client's rows went through, repeats left out.
 func _went(rows: Array, col: int) -> Array:

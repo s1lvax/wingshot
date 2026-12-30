@@ -87,7 +87,7 @@ Legend: RIGHT = present and right, WRONG = present and wrong, MISSING = not ther
 
 | Rule | Specification | Godot at audit | Now |
 | --- | --- | --- | --- |
-| 15 players, Kairos for all, first to 30 | yes | RIGHT | done (test) |
+| 15 players, Kairos for all, first to 30 | yes | RIGHT | done (test); since 0.3.1 the guns of your own class, first to 40 |
 | Respawn | bots after 2 s; humans when the killcam ends or is skipped, at most 10 s | WRONG: 3.2 s / 2.2 s | done (test) |
 | Spawn choice | a waypoint no living player can see, farthest from them all, a little luck | WRONG: farthest only, no sight check; first spawns every 4th waypoint | done (test); never back where the player just fell |
 | Spawn shield | 1.5 s, ends on firing | MISSING | done (test) |

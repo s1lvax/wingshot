@@ -1,39 +1,17 @@
 {
  "id": "shrike",
- "finish": "gilt",
- "source": "shrike-01-gilt.blend",
- "scale": 0.035,
- "unit_mm": 35.0,
- "triangles": {
-  "body": 99195,
-  "part_hammer": 3252,
-  "part_crane": 1580,
-  "part_cylinder": 46188,
-  "part_rounds": 7032,
-  "part_trigger": 888,
-  "part_latch": 1272
+ "source": "weapons_v4b.py",
+ "bake_size": 2048,
+ "triangles_source": 82012,
+ "checks": {
+  "max_normal_error": 3.522634506225586e-05,
+  "inverted_triangles": 0
  },
- "triangles_total": 159407,
- "triangles_source": 159407,
- "hidden_dropped": 0,
- "bounds": [
-  [
-   -0.0238,
-   -0.0662,
-   -0.29
-  ],
-  [
-   0.0237,
-   0.072,
-   0.029
-  ]
- ],
- "length_m": 0.319,
  "anchors": {
   "muzzle": [
    0.0,
    0.03238,
-   -0.2876
+   -0.2653
   ],
   "eye": [
    0.0,
@@ -66,6 +44,10 @@
    -0.04295
   ]
  },
+ "atlas": {
+  "fill": 0.5467482456420573,
+  "texels_per_unit": 2787.5947356452843
+ },
  "parts": {
   "part_hammer": {
    "pivot": [
@@ -73,19 +55,7 @@
     0.03206,
     -0.01383
    ],
-   "parent": null,
-   "axis": [
-    1,
-    0,
-    0
-   ],
-   "restDeg": 0.0,
-   "cockedDeg": 39.25,
-   "overshootDeg": 40.57,
-   "fallSeconds": 0.05,
-   "cockSeconds": 0.35,
-   "settleSeconds": 0.083,
-   "note": "rotation.x = cockedDeg cocks it; exported at rest (down)"
+   "note": "Drawn at full cock: falls forward 39 degrees."
   },
   "part_crane": {
    "pivot": [
@@ -93,14 +63,7 @@
     -0.00175,
     -0.10203
    ],
-   "parent": null,
-   "axis": [
-    0,
-    0,
-    1
-   ],
-   "openDeg": 100.0,
-   "note": "rotation.z = openDeg swings the cylinder out to the left"
+   "note": "Swings the cylinder out to the left."
   },
   "part_cylinder": {
    "pivot": [
@@ -108,15 +71,8 @@
     0.02625,
     -0.07163
    ],
-   "parent": "part_crane",
-   "axis": [
-    0,
-    0,
-    1
-   ],
-   "stepDeg": 60.0,
-   "chambers": 6,
-   "note": "turns about its local Z, one chamber per shot"
+   "note": "Six chambers; a sixth of a turn for each.",
+   "parent": "part_crane"
   },
   "part_rounds": {
    "pivot": [
@@ -124,9 +80,8 @@
     0.02625,
     -0.07163
    ],
-   "parent": "part_cylinder",
-   "count": 6,
-   "note": "the six cartridge heads; hide while the chambers are empty"
+   "note": "Six cartridges.",
+   "parent": "part_cylinder"
   },
   "part_trigger": {
    "pivot": [
@@ -134,13 +89,7 @@
     0.00315,
     -0.06038
    ],
-   "parent": null,
-   "axis": [
-    1,
-    0,
-    0
-   ],
-   "pullDeg": -14.0
+   "note": "Rotate -14 degrees about X to squeeze."
   },
   "part_latch": {
    "pivot": [
@@ -148,25 +97,63 @@
     0.0259,
     -0.02713
    ],
-   "parent": null,
-   "slide": [
-    0.0,
-    0.0,
-    0.00315
-   ],
-   "note": "slides back to free the cylinder"
+   "note": "Pushed back .00315 to free the crane."
   }
  },
- "atlas": {
-  "fill": 0.5110097954419821,
-  "texels_per_unit": 179.76199427184577
+ "wear": {
+  "lo": [
+   -0.26735392212867737,
+   -0.023600000888109207,
+   -0.0667399987578392
+  ],
+  "hi": [
+   0.029900001361966133,
+   0.023600000888109207,
+   0.07200000435113907
+  ],
+  "spots": [
+   [
+    -0.07163000106811523,
+    0.0,
+    0.026250001043081284
+   ],
+   [
+    -0.04295000433921814,
+    0.021700002253055573,
+    0.033250000327825546
+   ],
+   [
+    -0.07191000878810883,
+    0.0,
+    -0.010500000789761543
+   ]
+  ]
  },
- "bake_size": 4096,
- "texels_per_mm": 5.14,
- "emission_peak": 1.399999976158142,
- "checks": {
-  "mechanism_shows_px": 248,
-  "culling_shows_px": 0
+ "finish": "gilt",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 61388,
+  "part_hammer": 2080,
+  "part_rounds": 3672,
+  "part_cylinder": 11948,
+  "part_crane": 1564,
+  "part_trigger": 644,
+  "part_latch": 616
  },
- "triangles_lod": 13991
+ "bounds": [
+  [
+   -0.0236,
+   -0.06674,
+   -0.267354
+  ],
+  [
+   0.0236,
+   0.072,
+   0.0299
+  ]
+ ],
+ "length_m": 0.297254,
+ "triangles_total": 81912,
+ "triangles_lod": 13954,
+ "triangles_far": 1740
 }

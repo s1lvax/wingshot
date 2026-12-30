@@ -13,7 +13,7 @@ const HOPS: Array[Dictionary] = [
 	{"name": "A1 Largo, up to the first balcony", "from": Vector3(-39, 3.2, 2.5), "aim": Vector3(-45.5, 6.4, 2.5), "edge": 2.5, "lo": Vector3(-46, 6.4, 1.0), "hi": Vector3(-45.1, 6.4, 4.0)},
 	{"name": "A1 balcony to balcony", "from": Vector3(-45.5, 6.4, 3.4), "aim": Vector3(-45.5, 6.4, -4.5), "edge": 2.4, "lo": Vector3(-46, 6.4, -6.0), "hi": Vector3(-45.1, 6.4, -3.0)},
 	{"name": "A1 balcony, band, high window, perch", "from": Vector3(-45.5, 6.4, -3.4), "aim": Vector3(-45.5, 6.4, -13.0), "edge": 2.6, "lo": Vector3(-46, 6.4, -14.0), "hi": Vector3(-43.6, 6.4, -11.7)},
-	{"name": "A2 Rua de Tras band to the mezzanine balcony", "from": Vector3(5.5, 3.2, -27.3), "aim": Vector3(-9.0, 5.4, -27.5), "edge": 2.5, "kick": 16.6, "then": Vector3(-15.1, 6.4, -26.6), "lo": Vector3(-15.7, 6.4, -28.0), "hi": Vector3(-14.5, 6.4, -25.2)},
+	{"name": "A2 Rua de Tras band to the mezzanine balcony", "from": Vector3(5.5, 3.2, -27.3), "aim": Vector3(-9.0, 5.4, -27.5), "edge": 2.5, "kick": 14.5, "then": Vector3(-15.1, 6.4, -26.6), "lo": Vector3(-15.7, 6.4, -28.0), "hi": Vector3(-14.5, 6.4, -25.2)},
 	{"name": "B1 Rua de Tras band, breach, gallery", "from": Vector3(3.5, 3.2, -27.3), "aim": Vector3(17.5, 5.4, -27.5), "edge": 2.5, "kick": 14.0, "then": Vector3(23.4, 6.4, -25.0), "lo": Vector3(20.5, 6.4, -27.3), "hi": Vector3(24.3, 6.4, -21.0)},
 	{"name": "B2 Praca up to the lean-to roof", "from": Vector3(8.5, 3.2, -2.1), "aim": Vector3(14.5, 6.4, -2.1), "edge": 2.4, "lo": Vector3(13.0, 6.4, -8.5), "hi": Vector3(22.0, 6.4, -1.0)},
 	{"name": "B2 ticket office roof down into the station", "from": Vector3(29.5, 6.4, -14.2), "aim": Vector3(35.0, 3.2, -14.2), "edge": 2.4, "lo": Vector3(32.0, 3.2, -18.0), "hi": Vector3(42.0, 4.0, -10.0)},

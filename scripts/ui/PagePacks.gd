@@ -1,7 +1,9 @@
 class_name PagePacks
 extends Control
-## Supply packs: the three kinds, how many there are and the way to the next one at the left; the case itself at the
-## right. It shakes, lights up as far as the best thing in it goes, opens, and three cards come out and turn over.
+## Supply packs: the four kinds, how many there are and the way to the next one at the left; the case itself at the
+## right. It shakes, lights up as far as the best thing in it goes, opens, and three cards come out and turn over. A
+## Prestige Vault takes its time, and so does anything Mythic: the light goes through all the colours of the tier, holds its
+## breath before that card and breaks when it turns.
 
 const LEFT := 420.0
 const CARD := Vector2(244, 350)
@@ -11,8 +13,11 @@ const CHARGE := 1.5 # seconds: the case shakes and lights up
 const LID := 0.6    # it opens
 const RISE := 0.55  # a card comes out
 const TURN := 0.42  # and turns over
-const TRIMS := {"field": Color("#a9c48d"), "tactical": Color("#79d0ea"), "apex": Color("#f0a640")}
-const PAINTS := {"field": Color("#57664a"), "tactical": Color("#173c6e"), "apex": Color("#54152f")}
+const GRAND := 2.3  # what CHARGE is with something Mythic in it, and for every Prestige Vault
+const HOLD := 0.75  # and the wait before a Mythic card turns
+const TRIMS := {"field": Color("#a9c48d"), "tactical": Color("#79d0ea"), "apex": Color("#f0a640"), "vault": Color("#ff2e63")}
+const PAINTS := {"field": Color("#57664a"), "tactical": Color("#173c6e"), "apex": Color("#54152f"), "vault": Color("#171022")}
+const PRISM: Array[Color] = [Color("#ff2e63"), Color("#943dff"), Color("#ffb842")] # crimson, violet, gold: the light of the tier
 
 var tier := "field"
 var tiles: Dictionary = {} # tier -> PackTile
@@ -24,7 +29,10 @@ var phase := "idle" # idle, show, done
 var _items: Array = []
 var _best := 0 # the rarity of the best item
 var _clock := 0.0
+var _charge := CHARGE # seconds of it in this show
+var _turns := PackedFloat32Array() # when each card turns over
 var _heard := {} # what has sounded in this show
+var _jumped := false # skipping to its end
 var _next := Next.new()
 var _prestige := Tile.new("Prestige", true)
 var _sure := 0.0 # seconds left to press Prestige again
@@ -159,7 +167,10 @@ func _reset() -> void:
 	_odds.visible = true
 	theatre.lid = 0.0
 	theatre.charge = 0.0
+	theatre.hush = 0.0
 	theatre.low = 0.0
+	Motion.stop(theatre, "inside")
+	theatre.inside = 0.0
 	_rays.power = 0.0
 
 # ---------- opening ----------
@@ -187,6 +198,13 @@ func play(got: Dictionary) -> void:
 	_items = (got["items"] as Array).slice(0, 3)
 	_items.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _rank(a) < _rank(b)) # the best one last
 	_best = _rank(_items[-1]) if not _items.is_empty() else 0
+	_charge = GRAND if tier == "vault" or mythic(_best) else CHARGE
+	_turns.clear()
+	var at := _charge + 0.95
+	for i in _items.size():
+		at += HOLD if mythic(_rank(_items[i])) else (0.25 if i == _items.size() - 1 and _best >= 2 else 0.0) # a breath before the best
+		_turns.append(at)
+		at += 0.5
 	for i in 3:
 		cards[i].visible = i < _items.size()
 		if i < _items.size():
@@ -197,7 +215,7 @@ func play(got: Dictionary) -> void:
 	_odds.visible = false
 	refresh()
 	_go.grab_focus()
-	if Motion.still(): # no shaking and no flashes: only what was in it
+	if UIPrefs.static_cosmetics: # no shaking and no flashes: only what was in it
 		skip()
 	else:
 		_apply()
@@ -205,16 +223,27 @@ func play(got: Dictionary) -> void:
 static func _rank(item: Dictionary) -> int:
 	return maxi(UIData.RARITIES.find(str(item.get("rarity", "common"))), 0)
 
-## When the card turns over.
-func _turn_at(i: int) -> float:
-	return CHARGE + 0.95 + i * 0.5 + (0.25 if i == _items.size() - 1 and _best >= 2 else 0.0) # a breath before the best
+## What stands on the tile and the case: the last word of its name.
+static func short(t: String) -> String:
+	var name := str(UIData.pack_tiers()[t]["name"]).to_upper().trim_suffix(" PACK")
+	return name.get_slice(" ", name.get_slice_count(" ") - 1)
+
+static func mythic(rank: int) -> bool:
+	return rank == UIData.RARITIES.size() - 1
+
+## The light of the tier at `x`, round and round.
+static func prism(x: float) -> Color:
+	x = fposmod(x, 1.0) * PRISM.size()
+	return PRISM[int(x)].lerp(PRISM[(int(x) + 1) % PRISM.size()], smoothstep(0.0, 1.0, fposmod(x, 1.0)))
 
 func length() -> float:
-	return _turn_at(maxi(_items.size() - 1, 0)) + TURN + 0.15
+	return (_turns[-1] if not _turns.is_empty() else _charge) + TURN + 0.15
 
 func skip() -> void:
 	_clock = length()
+	_jumped = true
 	_apply()
+	_jumped = false
 	_finish()
 
 func _process(delta: float) -> void:
@@ -241,10 +270,12 @@ func advance(delta: float) -> void:
 func _finish() -> void:
 	phase = "done"
 	for i in _items.size():
-		var skin := skin_of(_items[i])
-		equips[i].visible = skin != ""
-		equips[i].chosen = skin != "" and UIData.skin(str(_items[i].get("weapon_id", ""))) == skin
+		equips[i].visible = can_wear(_items[i])
+		equips[i].chosen = equips[i].visible and is_on(_items[i])
 		equips[i].text = "EQUIPPED" if equips[i].chosen else "EQUIP"
+		equips[i].glass.idle_opacity = 0.94 # (they lie over the light in the case)
+	if theatre.prism > 0.5: # the show is over: its light sinks, and what was in it is easy to read
+		Motion.to(theatre, "inside", 0.6, 1.2)
 	refresh()
 
 ## Everything on the stage as it stands at a moment of the show.
@@ -252,41 +283,63 @@ func _apply() -> void:
 	if phase == "idle":
 		return
 	var t := _clock
-	var k := clampf(t / CHARGE, 0.0, 1.0)
+	var k := clampf(t / _charge, 0.0, 1.0)
 	var step := mini(int(k * (_best + 1)), _best) # the light climbs from grey to the colour of the best thing in it
-	var ink := UIData.rarity_color(UIData.RARITIES[step])
-	var gone := t - CHARGE
+	var grand := mythic(step)
+	var ink := prism(t * 0.45) if grand else UIData.rarity_color(UIData.RARITIES[step])
+	var gone := t - _charge
+	var great := _charge > CHARGE
+	var hush := smoothstep(0.915, 0.955, k) if great and gone < 0.0 else 0.0 # it holds its breath, then it breaks open
+	# Before a Mythic card turns the light sinks, gathers itself and breaks out behind it
+	var held := 0.0
+	var broke := 0.0
+	for i in _items.size():
+		if mythic(_rank(_items[i])):
+			var to := t - _turns[i] - TURN * 0.35
+			held = maxf(held, smoothstep(-HOLD, -0.05, to) if to < 0.0 else 0.0)
+			if to >= -HOLD and to < 1.6:
+				_rays.star = cards[i].home + CARD * 0.5
+			if to >= 0.0 and to < 1.6:
+				broke = exp(-to * 3.2)
 	theatre.glow = ink
-	theatre.charge = k if gone < 0.0 else exp(-gone * 4.0)
+	theatre.prism = maxf(1.0 if tier == "vault" else 0.0, (1.0 if gone >= 0.0 else smoothstep(0.0, 0.7, k * (_best + 1) - _best)) if grand else 0.0)
+	theatre.hush = hush
+	theatre.charge = k if gone < 0.0 else maxf(exp(-gone * 4.0), held * 0.8)
 	theatre.lid = _back_out(clampf(gone / LID, 0.0, 1.0))
 	theatre.low = smoothstep(0.0, 1.0, clampf((gone + 0.35) / 0.9, 0.0, 1.0))
-	theatre.inside = clampf(gone * 5.0, 0.0, 1.0)
+	theatre.inside = clampf(gone * 5.0, 0.0, 1.0) * (1.0 - 0.45 * held) + broke * 0.8
 	_rays.ink = ink
-	_rays.power = k * k * 0.35 if gone < 0.0 else 0.45 + 0.75 * exp(-gone * 2.2)
+	_rays.prism = grand or tier == "vault"
+	_rays.burst = broke
+	_rays.pull = k * theatre.prism if gone < 0.0 else held # (in an Apex Pack not before the light has got that far)
+	_rays.wave = gone if great else -1.0
+	_rays.power = k * k * (0.35 if not great else 0.8 * (1.0 - 0.9 * hush)) if gone < 0.0 else (0.45 + 0.75 * exp(-gone * 2.2)) * (1.0 - 0.5 * held) + broke * 0.6
 	if phase == "show":
-		_hear("charge", ["pack_charge", "coil_charge"], t >= 0.0, -8.0)
+		_hear("charge", ["pack_charge_vault" if great else "pack_charge", "coil_charge"], t >= 0.0, -8.0)
 		for s in range(1, _best + 1):
-			_hear("step%d" % s, ["pack_step", "kill_chain_%d" % (s + 1)], step >= s, -14.0)
+			_hear("step%d" % s, ["pack_step", "kill_chain_%d" % mini(s + 1, 5)], step >= s, -14.0)
 		if gone >= 0.0 and not _heard.has("open"):
 			theatre.burst()
-		_hear("open", ["pack_open", "brecha_pump"], gone >= 0.0, -5.0)
+		_hear("open", ["pack_open_vault" if great else "pack_open", "brecha_pump"], gone >= 0.0, -5.0)
 	for i in _items.size():
 		var out := _quart_out(clampf((gone - 0.12 - i * 0.09) / RISE, 0.0, 1.0))
-		var f := clampf((t - _turn_at(i)) / TURN, 0.0, 1.0)
+		var f := clampf((t - _turns[i]) / TURN, 0.0, 1.0)
 		var c := cards[i]
 		c.turn = f
+		c.warm = smoothstep(-HOLD, 0.0, t - _turns[i]) if mythic(_rank(_items[i])) else 0.0
 		c.modulate.a = clampf(out * 3.0, 0.0, 1.0)
 		var from := theatre.mouth() - CARD * 0.5
 		c.position = from.lerp(c.home, out)
 		c.scale = Vector2(maxf(absf(cos(PI * f)), 0.02), 1.0) * lerpf(0.25, 1.0, out) * (1.0 + 0.07 * sin(PI * f))
 		c.rotation = (1.0 - out) * (i - 1) * 0.5
 		if phase == "show":
-			_hear("card%d" % i, ["pack_card_" + str(_items[i].get("rarity", "common")), "kill_chain_%d" % (_rank(_items[i]) + 2)], f > 0.35, -7.0)
+			_hear("card%d" % i, ["pack_card_" + str(_items[i].get("rarity", "common")), "kill_chain_%d" % mini(_rank(_items[i]) + 2, 5)], f > 0.35, -7.0 if not mythic(_rank(_items[i])) else -3.0)
 
 func _hear(what: String, keys: Array, now: bool, db: float) -> void:
 	if now and not _heard.has(what):
 		_heard[what] = true
-		UIData.sound(keys, db)
+		if not _jumped or what in ["open", "card%d" % (_items.size() - 1)]: # skipped: the lid and the best card, not the whole show in one frame
+			UIData.sound(keys, db)
 
 static func _quart_out(x: float) -> float:
 	return 1.0 - pow(1.0 - x, 4.0)
@@ -298,10 +351,32 @@ static func _back_out(x: float) -> float:
 static func skin_of(item: Dictionary) -> String:
 	var id := str(item.get("id", ""))
 	id = id.get_slice(":", 1) if ":" in id else id
-	return id if UIData.skins().has(id) and str(item.get("weapon_id", "")) != "" else ""
+	return id if str(item.get("kind", "skin")) == "skin" and UIData.skins().has(id) and (UIData.universal(id) or str(item.get("weapon_id", "")) != "") else ""
+
+static func can_wear(item: Dictionary) -> bool:
+	return skin_of(item) != "" or not MythicCatalog.about(str(item.get("kind", "")), str(item.get("id", ""))).is_empty()
+
+## Whether it is on already: a skin on its weapon, one for all weapons on every one of them, a reticle on every scope.
+static func is_on(item: Dictionary) -> bool:
+	var id := str(item["id"])
+	match str(item.get("kind", "skin")):
+		"skin":
+			if not UIData.universal(skin_of(item)):
+				return UIData.skin(str(item["weapon_id"])) == skin_of(item)
+			return WeaponDB.WEAPONS.keys().all(func(w: String) -> bool: return UIData.skin(w) == skin_of(item))
+		"reticle": return scopes().all(func(w: String) -> bool: return UIPrefs.reticle(w) == id)
+	return UIData.mythic_on(str(item["kind"])) == id
+
+static func scopes() -> Array:
+	return WeaponDB.WEAPONS.keys().filter(PageLoadout._scoped)
 
 func equip(i: int) -> void:
-	UIData.wear(str(_items[i]["weapon_id"]), skin_of(_items[i]))
+	var it: Dictionary = _items[i]
+	match str(it.get("kind", "skin")):
+		"skin" when UIData.universal(skin_of(it)): UIData.wear_all(skin_of(it))
+		"skin": UIData.wear(str(it["weapon_id"]), skin_of(it))
+		"reticle": UIPrefs.set_reticles(scopes(), str(it["id"]))
+		_: UIData.wear_mythic(str(it["kind"]), str(it["id"]))
 	UIData.sound(["ui_operator_select"], -8.0)
 	_finish()
 
@@ -316,8 +391,8 @@ func _on_prestige() -> void:
 	UIData.sound(["prestige", "clutch"], -4.0)
 	_next.play_in(0.12)
 	tier = ""
-	show_tier("apex")
-	(tiles["apex"] as Control).grab_focus()
+	show_tier("vault")
+	(tiles["vault"] as Control).grab_focus()
 
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -339,14 +414,21 @@ class PackTile extends Tile:
 	func _init(p_tier: String) -> void:
 		super()
 		tier = p_tier
-		custom_minimum_size.y = 134
+		custom_minimum_size.y = 102
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	func _draw() -> void:
 		var on := has_focus() or chosen
 		var a := 1.0 if count > 0 else 0.45
 		var h := size.y
-		Glyphs.draw_pack(self, tier, Rect2(14, 10, 172, h - 20), (1.15 if on else 0.95) * (1.0 if count > 0 else 0.5))
-		UIData.draw_fit(self, "head", Vector2(190, h * 0.5 + 10), str(UIData.pack_tiers()[tier]["name"]).to_upper().trim_suffix(" PACK"), 30, Color(UI.TEXT, a if on else a * 0.85), 122)
+		var name := str(UIData.pack_tiers()[tier]["name"]).to_upper().trim_suffix(" PACK")
+		var short := PagePacks.short(tier) # (PRESTIGE stands small over VAULT)
+		var ink := Color(UI.TEXT, a if on else a * 0.85)
+		var y := h * 0.5 + 10
+		Glyphs.draw_pack(self, tier, Rect2(14, 8, 150, h - 16), (1.15 if on else 0.95) * (1.0 if count > 0 else 0.5))
+		if short != name:
+			y += 8
+			UI.draw_text(self, "cond", Vector2(181, y - 29), name.trim_suffix(" " + short), 14, Color(UIData.rarity_color("mythic"), a))
+		UIData.draw_fit(self, "head", Vector2(180, y), short, 30, ink, 132)
 		UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 20), str(count), 56, Color(UI.TEXT, 1.0 if count > 0 else 0.3), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24)
 		if chosen:
 			draw_rect(Rect2(0, 0, 4, h), UI.ACCENT)
@@ -372,11 +454,11 @@ class Next extends PageCareer.Sheet:
 		var top := UIData.max_level()
 		draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
 		y += (size.y - y - 72.0) * 0.5
-		Glyphs.draw(self, "star", Vector2(40, y + 44), 34, UI.ACCENT if int(l["prestige"]) > 0 else Color(UI.TEXT, 0.35))
-		UI.draw_text(self, "head", Vector2(76, y + 42), "PRESTIGE %d" % int(l["prestige"]) if int(l["prestige"]) > 0 else "PRESTIGE", 25, UI.TEXT)
+		Glyphs.draw_pack(self, "vault", Rect2(18, y + 10, 84, 60), 1.05)
+		UI.draw_text(self, "head", Vector2(116, y + 42), "PRESTIGE %d" % int(l["prestige"]) if int(l["prestige"]) > 0 else "PRESTIGE", 25, UI.TEXT)
 		UI.draw_text(self, "num", Vector2(0, y + 42), "%d / %d" % [int(l["level"]), top], 22, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
-		draw_rect(Rect2(76, y + 55, w - 96, 5), Color(1, 1, 1, 0.13))
-		draw_rect(Rect2(76, y + 55, (w - 96) * clampf((int(l["level"]) - 1 + UIData.level_share(l)) / float(top - 1), 0.0, 1.0) * t, 5), UI.TEXT)
+		draw_rect(Rect2(116, y + 55, w - 136, 5), Color(1, 1, 1, 0.13))
+		draw_rect(Rect2(116, y + 55, (w - 136) * clampf((int(l["level"]) - 1 + UIData.level_share(l)) / float(top - 1), 0.0, 1.0) * t, 5), UI.TEXT)
 
 # ------------------------------------------------------------------ what the chances are
 class Odds extends Control:
@@ -400,7 +482,7 @@ class Odds extends Control:
 			var x := i * each
 			UI.draw_text(self, "cond", Vector2(x, 22), r.to_upper(), 15, ink)
 			var pct := share * 100.0
-			UI.draw_text(self, "num", Vector2(x, 23), "%d%%" % roundi(pct) if pct >= 10.0 or is_equal_approx(pct, roundf(pct)) else "%.1f%%" % pct, 21, UI.TEXT if share > 0.0 else UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT, each - 20)
+			UI.draw_text(self, "num", Vector2(x, 23), "%d%%" % roundi(pct) if is_equal_approx(pct, roundf(pct)) else "%.1f%%" % pct, 21, UI.TEXT if share > 0.0 else UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT, each - 20)
 			draw_rect(Rect2(x, 32, each - 20, 5), Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(x, 32, (each - 20) * share, 5), ink)
 
@@ -408,6 +490,11 @@ class Odds extends Control:
 class Rays extends Control:
 	var at := Vector2.ZERO
 	var ink := Color.WHITE
+	var prism := false # each ray has a colour of its own out of those of the tier
+	var star := Vector2.ZERO # where a Mythic card has just turned over,
+	var burst := 0.0 # and how much is left of the light that broke out behind it
+	var pull := 0.0 # how hard light is drawn in from all around: by the case that charges, by the card that is about to turn
+	var wave := -1.0 # seconds since the case burst open
 	var power := 0.0:
 		set(v):
 			power = v
@@ -420,20 +507,48 @@ class Rays extends Control:
 	func _process(_delta: float) -> void:
 		if power > 0.0 and not Motion.still():
 			queue_redraw()
+	func _ray(from: Vector2, a: float, wide: float, far: float, col: Color) -> void:
+		draw_polygon(PackedVector2Array([from, from + Vector2.from_angle(a - wide) * far, from + Vector2.from_angle(a + wide) * far]),
+			PackedColorArray([col, Color(col, 0.0), Color(col, 0.0)]))
 	func _draw() -> void:
 		if power <= 0.01:
 			return
 		var r := 520.0
 		Icons.put(self, "glow", Rect2(at - Vector2(r, r * 0.62), Vector2(r, r * 0.62) * 2.0), Color(ink, minf(0.55 * power, 0.8)))
 		Icons.put(self, "glow", Rect2(at - Vector2(220, 90), Vector2(440, 180)), Color(ink.lightened(0.5), minf(0.7 * power, 0.9)))
-		var turn := Time.get_ticks_msec() * 0.00012
-		for i in 11: # upwards only: it comes out of a box
-			var a := -PI + PI * fposmod(i / 11.0 + turn, 1.0)
-			var wide := 0.05 + 0.035 * sin(i * 2.4)
-			var far := r * (0.95 + 0.35 * sin(i * 1.7))
+		var turn := Time.get_ticks_msec() * 0.00012 if not Motion.still() else 0.3
+		for i in 11 if not prism else 17: # upwards only: it comes out of a box
+			var share := fposmod(i / (11.0 if not prism else 17.0) + turn, 1.0)
+			var a := -PI + PI * share
 			var side := minf(sin(-a), 1.0) # none along the floor
-			draw_polygon(PackedVector2Array([at, at + Vector2.from_angle(a - wide) * far, at + Vector2.from_angle(a + wide) * far]),
-				PackedColorArray([Color(ink, minf(0.34 * power * side, 0.6)), Color(ink, 0.0), Color(ink, 0.0)]))
+			_ray(at, a, 0.05 + 0.035 * sin(i * 2.4), r * (0.95 + 0.35 * sin(i * 1.7)), Color(PagePacks.prism(share * 1.5 + turn * 2.0) if prism else ink, minf(0.34 * power * side, 0.6)))
+		if pull > 0.01 and not Motion.still():
+			var to := at + Vector2(0, -20) if wave < 0.0 else star
+			var beat := Time.get_ticks_msec() * 0.001
+			for i in 56:
+				var h := fposmod(i * 0.618034, 1.0)
+				var gone := fposmod(beat * (0.55 + 0.75 * h) * (0.6 + 0.9 * pull) + h * 7.0, 1.0) # from far away, faster and faster
+				var far := (150.0 + 480.0 * fposmod(i * 0.381966, 1.0)) * (1.0 - gone * gone)
+				var dir := Vector2.from_angle(i * 2.39996 + gone * 0.5)
+				var col := Color(PagePacks.prism(h + beat * 0.1), 0.9 * pull * smoothstep(0.0, 0.35, gone) * smoothstep(20.0, 90.0, far))
+				draw_polyline_colors(PackedVector2Array([to + dir.rotated(-0.10) * (far + 26.0 + 90.0 * gone), to + dir * far]), PackedColorArray([Color(col, 0.0), col]), 1.2 + 2.0 * gone, true)
+			for i in 2:
+				var x := fposmod(beat * (0.7 + 0.9 * pull) + i * 0.5, 1.0)
+				draw_arc(to, 330.0 * (1.0 - x) * (1.0 - x) + 24.0, 0.0, TAU, 72, Color(PagePacks.prism(x + beat * 0.1), 0.5 * pull * smoothstep(0.0, 0.5, x)), 1.0 + 3.0 * x, true)
+		if wave >= 0.0 and wave < 0.7: # it goes out over the floor and past the edges
+			var x := 1.0 - (1.0 - wave / 0.7) ** 3
+			for ring: Array in [[1.0, 14.0, 0.5], [0.86, 5.0, 0.9]]:
+				draw_set_transform(at, 0.0, Vector2(1.0, 0.52))
+				draw_arc(Vector2.ZERO, 60.0 + 820.0 * x * float(ring[0]), 0.0, TAU, 96, Color(PagePacks.prism(0.4 + x * 0.6).lightened(0.25), float(ring[2]) * (1.0 - x)), float(ring[1]) * (1.2 - x), true)
+			draw_set_transform(Vector2.ZERO)
+			Icons.put(self, "glow", Rect2(at - Vector2(620, 420), Vector2(1240, 840)), Color(1.0, 0.86, 0.94, maxf(0.0, 1.0 - wave / 0.22)))
+		if burst > 0.01:
+			for ring: Array in [[900.0, 0.55, 0.0], [430.0, 0.95, 0.35]]:
+				var wide: float = ring[0] * (1.25 - 0.25 * burst)
+				Icons.put(self, "glow", Rect2(star - Vector2(wide, wide) * 0.5, Vector2(wide, wide)), Color(PagePacks.PRISM[1].lerp(Color.WHITE, ring[2]), ring[1] * burst))
+			for i in 26:
+				var a := TAU * i / 26.0 + sin(i * 5.1) * 0.10
+				_ray(star, a, 0.016 + 0.020 * absf(sin(i * 3.3)), (260.0 + 330.0 * absf(sin(i * 1.9))) * (1.35 - 0.6 * burst), Color(PagePacks.prism(i / 26.0 * 2.0), 0.85 * burst))
 
 # ------------------------------------------------------------------ one thing from the pack
 class Reward extends Control:
@@ -441,28 +556,51 @@ class Reward extends Control:
 	var item: Dictionary = {}:
 		set(v):
 			item = v
-			_pic.weapon = str(v.get("weapon_id", ""))
-			var s := PagePacks.skin_of(v)
-			_pic.skin = s if s != "" else "carbon"
-			queue_redraw()
+			var skin := PagePacks.skin_of(v)
+			_pic.weapon = "" if skin == "" else (str(UIData.class_now()["primary"]) if UIData.universal(skin) else str(v["weapon_id"]))
+			_pic.skin = skin if skin != "" else "carbon"
+			_art.show_art(str(v.get("kind", "")), str(v.get("id", "")))
+			_show_side()
 	var turn := 0.0: # 0 = its back, 1 = its face
 		set(v):
-			if (v > 0.5) != (turn > 0.5):
-				_pic.visible = v > 0.5
 			turn = v
-			queue_redraw()
+			_show_side()
+	var warm := 0.0: # a Mythic one that is about to turn: light comes round its edge
+		set(v):
+			if v != warm:
+				warm = v
+				_show_side()
 	var _pic := SkinPic.new()
+	var _art := MythicArt.new()
+	var _edge := MythicArt.new("edge")
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		pivot_offset_ratio = Vector2(0.5, 0.5)
-		_pic.visible = false
-		add_child(_pic)
+		for c: Control in [_art, _pic, _edge]:
+			add_child(c)
 		_pic.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		_pic.offset_left = 12
 		_pic.offset_right = -12
 		_pic.offset_top = 44
 		_pic.offset_bottom = 200
+		_art.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		_art.offset_left = 1
+		_art.offset_right = -1
+		_art.offset_top = 42
+		_art.offset_bottom = 200
+		UI.full(_edge)
+		for side: Array in [["left", -1.0], ["top", -1.0], ["right", 1.0], ["bottom", 1.0]]:
+			_edge.set("offset_" + side[0], MythicArt.GROW * side[1])
+		_show_side()
+	func _show_side() -> void:
+		var face := turn > 0.5
+		var grand := PagePacks.mythic(PagePacks._rank(item))
+		_pic.visible = face and _pic.weapon != ""
+		_art.visible = face and _art.kind in ["trail", "kill", "banner"]
+		_edge.visible = grand and (face or warm > 0.0)
+		_edge.modulate.a = 1.0 if face else warm
+		queue_redraw()
 	func _sheet(col: Color, grow: float = 0.0) -> PackedVector2Array:
 		var s := size
 		const CUT := 22.0
@@ -482,18 +620,25 @@ class Reward extends Control:
 			return
 		var rarity := str(item.get("rarity", "common"))
 		var ink := UIData.rarity_color(rarity)
-		var strong := PagePacks._rank(item) / 3.0
+		var strong := minf(PagePacks._rank(item) / 3.0, 1.0)
 		Icons.put(self, "glow", Rect2(-w * 0.35, -h * 0.25, w * 1.7, h * 1.5), Color(ink, 0.16 + 0.30 * strong))
 		var edge := _sheet(Color(0.036, 0.041, 0.049, 0.98))
-		draw_rect(Rect2(1, 1, w - 2, h * 0.58), Color(ink, 0.10 + 0.08 * strong))
+		var grand := PagePacks.mythic(PagePacks._rank(item))
+		draw_rect(Rect2(1, 1, w - 2, h * 0.58), Color(ink, 0.10 + 0.08 * strong) if not grand else Color(PagePacks.PRISM[1], 0.10))
 		UI.draw_fade_up(self, Rect2(1, h * 0.22, w - 2, h * 0.36), Color(0.036, 0.041, 0.049, 0.9))
-		Icons.put(self, "glow", Rect2(w * 0.5 - 130, 122 - 80, 260, 160), Color(ink, 0.30 + 0.25 * strong))
+		Icons.put(self, "glow", Rect2(w * 0.5 - 130, 122 - 80, 260, 160), Color(ink if not grand else PagePacks.PRISM[1], 0.30 + 0.25 * strong))
 		draw_rect(Rect2(0, 0, w, 5), ink)
 		UI.draw_text(self, "cond", Vector2(16, 30), rarity.to_upper(), 16, ink)
-		var skin := PagePacks.skin_of(item)
-		var name := str(item.get("name", skin)).to_upper()
-		UIData.draw_fit(self, "stencil", Vector2(16, 246), name, 46, UI.TEXT, w - 32)
-		UIData.draw_fit(self, "cond", Vector2(17, 270), UI.weapon_name(str(item["weapon_id"])) if str(item.get("weapon_id", "")) != "" else str(item.get("kind", "")).to_upper(), 17, UI.MUTED, w - 34)
+		var kind := str(item.get("kind", "skin"))
+		var what := str(MythicCatalog.KINDS.get(kind, kind)).to_upper()
+		if UIData.universal(PagePacks.skin_of(item)):
+			what = "ALL %d WEAPONS" % WeaponDB.WEAPONS.size()
+		elif str(item.get("weapon_id", "")) != "":
+			what = UI.weapon_name(str(item["weapon_id"]))
+		if kind == "reticle":
+			PageLoadout.draw_glass(self, Vector2(w * 0.5, 122), 64.0, str(item["id"]))
+		UIData.draw_fit(self, "stencil", Vector2(16, 246), str(item.get("name", item.get("id", ""))).to_upper(), 46, UI.TEXT, w - 32)
+		UIData.draw_fit(self, "cond", Vector2(17, 270), what, 17, UI.MUTED, w - 34)
 		if item.get("duplicate", false):
 			UI.draw_text(self, "cond", Vector2(17, 321), "DUPLICATE", 16, UI.MUTED)
 			UI.draw_text(self, "num", Vector2(0, 324), "+%d XP" % int(item.get("xp_refund", 0)), 26, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w - 28)
@@ -506,10 +651,13 @@ class Reward extends Control:
 class Theatre extends Stage3D:
 	const MODEL := "res://assets/models/ui/supply_case.glb"
 	const OPEN := 108.0 # degrees
+	const BEAM := 1.15 # metres
 	var lid := 0.0
 	var charge := 0.0
+	var hush := 0.0 # 1 = all its light is held in, just before it opens
 	var inside := 0.0 # the light in it, once it is open
 	var glow := Color.WHITE
+	var prism := 0.0 # 1 = the light of a Prestige Vault, or of something Mythic in any other
 	var low := 0.0 # 0 = in the middle of the stage, 1 = down, with room for the cards over it
 	var dim := false:
 		set(v):
@@ -520,14 +668,19 @@ class Theatre extends Stage3D:
 	var _well: MeshInstance3D
 	var _seam: MeshInstance3D
 	var _light := StandardMaterial3D.new()
+	var _sky := ShaderMaterial.new() # what is in it instead of light, when that is Mythic
 	var _lamp := OmniLight3D.new()
 	var _sparks := CPUParticles3D.new()
+	var _beam := SupplyCase.beam(0.19, 0.64, BEAM)
+	var _disc := MeshInstance3D.new() # light that goes round it on the floor
+	var _spun := 0.0
 	var _paint: ShaderMaterial
 	var _drop := 0.0 # it has just been put down: how high it still is
 
 	func _ready() -> void:
 		super()
 		_light.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_sky.shader = preload("res://shaders/case_well.gdshader")
 		_well = _box_of(Vector3(0.45, 0.002, 0.255), _light)
 		_well.position.y = 0.150
 		_seam = _box_of(Vector3(0.505, 0.0035, 0.312), _light)
@@ -549,8 +702,18 @@ class Theatre extends Stage3D:
 		_sparks.gravity = Vector3(0, -1.7, 0)
 		_sparks.scale_amount_min = 0.4
 		var bit := QuadMesh.new()
-		bit.size = Vector2(0.007, 0.007)
+		bit.size = Vector2(0.013, 0.013)
+		var round := GradientTexture2D.new()
+		round.fill = GradientTexture2D.FILL_RADIAL
+		round.fill_from = Vector2(0.5, 0.5)
+		round.fill_to = Vector2(0.5, 0.0)
+		round.width = 32
+		round.height = 32
+		round.gradient = Gradient.new()
+		round.gradient.offsets = PackedFloat32Array([0.0, 0.22, 0.5, 1.0])
+		round.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.18), Color(1, 1, 1, 0.0)])
 		var m := StandardMaterial3D.new()
+		m.albedo_texture = round
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -558,8 +721,16 @@ class Theatre extends Stage3D:
 		m.vertex_color_use_as_albedo = true
 		bit.material = m
 		_sparks.mesh = bit
-		for n: Node3D in [_well, _seam, _lamp, _sparks]:
+		for n: Node3D in [_well, _seam, _lamp, _sparks, _beam]:
 			_pivot.add_child(n)
+		var floor := PlaneMesh.new()
+		floor.size = Vector2(1.9, 1.9)
+		_disc.mesh = floor
+		_disc.position.y = 0.004
+		var swirl := ShaderMaterial.new()
+		swirl.shader = preload("res://shaders/case_disc.gdshader")
+		_disc.material_override = swirl
+		_vp.add_child(_disc)
 
 	func _box_of(s: Vector3, m: Material) -> MeshInstance3D:
 		var mi := MeshInstance3D.new()
@@ -588,7 +759,7 @@ class Theatre extends Stage3D:
 		_pivot.add_child(_model)
 		_box = AABB(Vector3(-0.282, 0, -0.173), Vector3(0.564, 0.245, 0.383))
 		_id = tier
-		_rim.light_color = PagePacks.TRIMS.get(tier, UI.ACCENT)
+		_rim.light_color = PagePacks.TRIMS.get(tier, UI.ACCENT) if tier != "vault" else PagePacks.PRISM[1]
 		_idle = 9.0
 		_yaw = 0.0
 		_tilt = 0.0
@@ -603,6 +774,7 @@ class Theatre extends Stage3D:
 		_paint.shader = load("res://scripts/ui/case.gdshader")
 		_paint.set_shader_parameter("panel", PagePacks.PAINTS.get(tier, UI.TILE))
 		_paint.set_shader_parameter("trim", PagePacks.TRIMS.get(tier, UI.ACCENT))
+		_paint.set_shader_parameter("abyss", 1.0 if tier == "vault" else 0.0)
 		for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
 			var was := mi.get_active_material(0) as BaseMaterial3D
 			if was != null:
@@ -623,7 +795,7 @@ class Theatre extends Stage3D:
 
 	func _word(on: Node3D, tier: String, at: Vector3) -> void:
 		var l := Label3D.new()
-		l.text = str(UIData.pack_tiers()[tier]["name"]).to_upper().trim_suffix(" PACK")
+		l.text = PagePacks.short(tier)
 		l.font = UI.font("stencil")
 		l.font_size = 96
 		l.pixel_size = 0.00028
@@ -688,7 +860,12 @@ class Theatre extends Stage3D:
 
 	func burst() -> void:
 		if not Motion.still():
-			_sparks.color = glow.lightened(0.3)
+			var many := Gradient.new()
+			many.colors = PackedColorArray(PagePacks.PRISM + PagePacks.PRISM.slice(0, 1))
+			many.offsets = PackedFloat32Array([0.0, 0.33, 0.66, 1.0])
+			_sparks.color_initial_ramp = many if prism > 0.0 else null
+			_sparks.color = glow.lightened(0.3) if prism <= 0.0 else Color(1.6, 1.6, 1.6)
+			_sparks.amount = 70 if prism <= 0.0 else 220
 			_sparks.restart()
 
 	func _frame() -> void:
@@ -721,14 +898,36 @@ class Theatre extends Stage3D:
 		_pivot.basis = Basis(Vector3.RIGHT, _tilt * 0.6 + sin(_clock * 47.0) * 0.012 * shake) * Basis(Vector3.UP, 0.40 * (1.0 - low) + sway + _yaw + sin(_clock * 39.0) * 0.016 * shake)
 		_pivot.position = Vector3(sin(_clock * 53.0) * 0.004 * shake, _drop * 0.14 + absf(sin(_clock * 31.0)) * 0.006 * shake, 0)
 		_cam.v_offset = lerpf(0.02, 0.235, low)
+		var caught := charge * prism * moves
+		_cam.fov = 24.0 - 2.4 * caught * caught * (1.0 - low) # it draws the eye in too
+		_spun += delta * (0.8 + 9.0 * caught * caught)
+		_disc.visible = caught > 0.01
+		_disc.material_override.set_shader_parameter("power", caught)
+		_disc.material_override.set_shader_parameter("turned", _spun)
+		_disc.material_override.set_shader_parameter("swallowed", hush)
 		if _lid != null:
 			_lid.rotation.x = -deg_to_rad(OPEN) * lid - absf(sin(_clock * 33.0)) * 0.035 * shake
-		var hot := maxf(charge, inside)
+		var lit := charge * (1.0 - 0.8 * hush)
+		var hot := maxf(lit, inside)
 		_light.albedo_color = Color(glow.lerp(Color.WHITE, 0.30 * hot) * (0.2 + 0.8 * hot), 1.0)
 		_seam.visible = charge > 0.02 and lid < 0.5
 		_well.visible = lid > 0.0
+		_well.material_override = _sky if prism > 0.5 else _light
+		_sky.set_shader_parameter("tint", glow)
+		_sky.set_shader_parameter("power", minf(inside, 1.0) * (1.0 + 0.8 * maxf(inside - 1.0, 0.0)))
+		_sky.set_shader_parameter("motion_scale", moves)
 		_lamp.light_color = glow
-		_lamp.light_energy = charge * 0.7 + inside * 1.6
+		_lamp.light_energy = lit * 0.7 + inside * 1.6
+		var rise := smoothstep(0.0, 1.0, minf(inside, 1.0)) * prism
+		_beam.visible = rise > 0.01
+		_beam.scale = Vector3(1.0, maxf(rise, 0.01), 0.62)
+		_beam.position.y = 0.17 + BEAM * 0.5 * rise
+		var light: ShaderMaterial = _beam.material_override
+		light.set_shader_parameter("tint", Color(glow, rise * (0.55 + 0.45 * maxf(charge, inside - 1.0))))
+		light.set_shader_parameter("prism", 1.0)
+		light.set_shader_parameter("motion_scale", moves)
 		if _paint != null:
-			_paint.set_shader_parameter("glow", glow if charge > 0.02 or inside > 0.0 else PagePacks.TRIMS.get(_tier, UI.ACCENT))
-			_paint.set_shader_parameter("power", maxf(charge, inside * 0.6))
+			var rest: Color = PagePacks.prism(_clock * 0.06 * moves) if _tier == "vault" else PagePacks.TRIMS.get(_tier, UI.ACCENT)
+			_paint.set_shader_parameter("glow", glow if charge > 0.02 or inside > 0.0 else rest)
+			_paint.set_shader_parameter("power", maxf(lit, inside * 0.6))
+			_paint.set_shader_parameter("motion_scale", moves)

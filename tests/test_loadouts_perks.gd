@@ -108,7 +108,7 @@ func test_packs() -> void:
 		eq([SkinCatalog.SKINS[i["id"]]["source"], SkinCatalog.SKINS[i["id"]]["rarity"], i["color"]], ["pack", i["rarity"], SkinCatalog.RARITY_COLORS[i["rarity"]]], "a pack skin of that rarity")
 		ok(SkinCatalog.is_unlocked(p, i["weapon_id"], i["id"]), "and it is the player's now")
 	eq([SkinCatalog.open_pack(p, "field", rng)["error"], SkinCatalog.open_pack(p, "golden", rng)["error"]], ["No packs", "No such pack"], "none left, none such")
-	eq(p["packs"], {"field": 0, "tactical": 0, "apex": 0}, "and nothing taken")
+	eq(p["packs"], {"field": 0, "tactical": 0, "apex": 0, "vault": 0}, "and nothing taken")
 
 	# Everything there is, twice over: each skin comes once, the rest comes back as XP
 	p["packs"]["apex"] = 400
@@ -120,10 +120,10 @@ func test_packs() -> void:
 		p["packs"][tier] = maxi(1, p["packs"][tier])
 		for i: Dictionary in SkinCatalog.open_pack(p, tier, rng)["items"]:
 			seen[i["rarity"]] = int(seen.get(i["rarity"], 0)) + (1 if tier == "apex" else 0)
-			eq(i["xp_refund"], {"common": 100, "rare": 250, "epic": 500, "legendary": 1000}[i["rarity"]] if i["duplicate"] else 0, "XP only for a duplicate")
+			eq(i["xp_refund"], {"common": 100, "rare": 250, "epic": 500, "legendary": 1000, "mythic": 2500}[i["rarity"]] if i["duplicate"] else 0, "XP only for a duplicate")
 			back += int(i["xp_refund"])
 	eq(int(seen.get("common", 0)), 0, "an apex pack has nothing common")
-	between(float(seen["legendary"]) / 1200.0, 0.13, 0.21, "about 17 in 100 are legendary")
+	between(float(seen["legendary"]) / 1200.0, 0.13, 0.21, "about 16 in 100 are legendary")
 	eq(p["xp"], back, "the refunds are XP")
 	var all: Array = p["unlocked_skins"]
 	var once := {}
@@ -133,9 +133,10 @@ func test_packs() -> void:
 	eq(all.size(), 9 * tree.root.get_node("WeaponDB").WEAPONS.size(), "all of them in the end")
 
 func test_skins_and_their_locks() -> void:
-	eq(SkinCatalog.SKINS.size(), 12, "three finishes and nine out of packs")
+	eq(SkinCatalog.SKINS.size(), 17, "three finishes, nine out of packs and five Mythic ones")
 	for id: String in SkinCatalog.SKINS:
-		eq(SkinCatalog.SKINS[id].keys(), ["name", "rarity", "source", "base_color", "accent_color", "metallic", "roughness", "pattern_id", "emission_strength"], id)
+		eq(SkinCatalog.SKINS[id].keys(), ["name", "rarity", "source", "base_color", "accent_color", "metallic", "roughness", "pattern_id", "emission_strength"]
+			+ (["universal"] if SkinCatalog.is_universal(id) else []), id)
 	var p := {"mastery": {"merlin": 100.0}, "unlocked_skins": ["merlin:solar"], "weapon_skins": {"merlin": "solar", "kestrel": "solar", "shrike": "gilt"}}
 	var is_open := func(w: String, s: String) -> bool: return SkinCatalog.is_unlocked(p, w, s)
 	eq([is_open.call("merlin", "carbon"), is_open.call("merlin", "gilt"), is_open.call("merlin", "ember"), is_open.call("merlin", "solar"), is_open.call("kestrel", "solar"), is_open.call("merlin", "chrome")],
@@ -223,7 +224,7 @@ func test_a_class_in_the_other_modes() -> void:
 	eq([c["weapon"], c["ammo"], c["perks"]], ["merlin", 6, ["sleight", "scavenger"]], "the next one has the class's rifle, with its magazine")
 	mm.select_class("a", 0, BARE)
 	mm._prepare_for_round(c, 0)
-	eq([c["weapon"], mm._priv["a"]["ffa_secondary"]], ["peregrine", "shrike"], "a shotgun has no business there: the Kairos")
+	eq([c["weapon"], c["secondary_weapon"]], ["acor", "shrike"], "or its shotgun")
 	_setup("oitc", {}, [["a", ""], ["b", ""]])
 	c = mm.combatants["a"]
 	mm.select_class("a", 0, HANDY)
@@ -233,6 +234,39 @@ func test_a_class_in_the_other_modes() -> void:
 	c = mm.combatants["a"]
 	mm.select_class("a", 0, HANDY)
 	eq([c["primary_weapon"], c["secondary_weapon"], c["ammo"]], ["merlin", "estalo", 6], "free play: both guns, at once")
+
+## The 870 used to turn into the Kairos there.
+func test_free_for_all_hands_out_the_class() -> void:
+	var slug := {"name": "Slug", "primary": "brecha", "secondary": "fagulha", "melee": "butterfly", "perk1": "ghoststep", "perk2": "tracker",
+		"attachments": {"primary": {"mag": "ext_mag", "laser": "laser"}, "secondary": {"mag": "", "laser": "laser"}}}
+	var of := func(cls: Dictionary) -> Array:
+		var on := {}
+		for slot: String in ["primary", "secondary"]:
+			on[slot] = (cls["attachments"][slot] as Dictionary).merged({"weapon": cls[slot]})
+		return [cls["primary"], cls["primary"], cls["secondary"], cls["melee"], on, [cls["perk1"], cls["perk2"]]]
+	_setup("ffa", {"ffa_prep_time": 15.0}, [["a", ""], ["b", ""]])
+	_arena()
+	var c: Dictionary = mm.combatants["a"]
+	var worn := func() -> Array: return [c["weapon"], c["primary_weapon"], c["secondary_weapon"], c["melee"], c["attachments"], c["perks"]]
+	var next_life := func() -> void:
+		mm._apply_damage("b", "a", 500, "peregrine", {}, Vector3.ZERO, "body")
+		mm.request_respawn("a")
+		_run(0.05)
+	eq(mm.phase, "buy", "the seconds before the match")
+	for gun: String in ["acor", "virote", "harrier", "brecha"]:
+		mm.select_class("a", 0, slug.merged({"primary": gun}, true))
+		eq([c["weapon"], c["ammo"]], [gun, mm.spec_of("a", gun)["mag_size"]], "at once, and loaded: " + gun)
+	eq(worn.call(), of.call(slug), "with everything else that is in the class")
+	_run(15.1)
+	eq([mm.phase, worn.call()], ["live", of.call(slug)], "it is still there as the match starts")
+	mm.select_class("a", 0, HANDY)
+	eq(worn.call(), of.call(slug), "another one waits for the next life")
+	next_life.call()
+	eq(worn.call(), of.call(HANDY), "and comes with it, whole")
+	mm.select_class("a", 0, slug)
+	for life: String in ["back to the 870", "and the 870 stays"]:
+		next_life.call()
+		eq(worn.call(), of.call(slug), life)
 
 func test_a_class_comes_with_the_look() -> void:
 	_setup("ffa", {}, [["a", ""]])
@@ -367,7 +401,7 @@ func test_scavenger() -> void:
 func test_deadeye() -> void:
 	var got := {}
 	for perk: String in ["deadeye", ""]:
-		var c := _duel("ffa", _perks("", perk))
+		var c := _duel("ffa", _perks("", perk).merged({"primary": "peregrine"}, true))
 		var keep: String = mm.local_id
 		mm.local_id = "a"
 		var punch := Feel.aim_punch_deg("harrier")
@@ -435,6 +469,11 @@ func test_my_own_class_and_my_xp() -> void:
 	eq([got["attachments"], got["melee"]], [{"primary": {"mag": "fast_mag", "laser": ""}, "secondary": {"mag": "", "laser": ""}}, "knife"], "30 kills: the Fast Mag on the Pilum and no more")
 	eq([mm.profile["active_class"], mm.profile["classes"][1]["name"], writes[0]], [1, "Handy", 1], "kept and written, without a match too")
 	eq(mm.select_class("me", 9), {}, "there is no tenth class")
+	mm.profile["unlock_all"] = true
+	mm.select_class("me", 1, HANDY.merged({"melee": "butterfly"}, true))
+	eq([mm.profile["classes"][1]["melee"], tree.root.get_node("GameConfig").look()["class"]["melee"]], ["butterfly", "butterfly"], "the blade is kept with the class, and told to a host with it")
+	mm.select_class("me", 1, HANDY)
+	mm.profile["unlock_all"] = false
 	mm.start_match("ffa", "ribeira", {"fill_bots": false, "ffa_kills": 2})
 	mm.add_human("b", "b", 0)
 	var c: Dictionary = mm.combatants["me"]
@@ -450,7 +489,7 @@ func test_my_own_class_and_my_xp() -> void:
 	var by := {}
 	for i: Dictionary in last["items"]:
 		by[i["id"]] = [i["count"], i["xp"]]
-	eq([by["kill"], by["headshot"], by["match_complete"], by["match_win"]], [[2, 200], [2, 80], [1, 250], [1, 500]], "what the match paid")
+	eq([by["kill"], by["headshot"], by["match_complete"], by["match_win"]], [[2, 2 * int(Progression.XP_AWARDS["kill"])], [2, 2 * int(Progression.XP_AWARDS["headshot"])], [1, int(Progression.XP_AWARDS["match_complete"])], [1, int(Progression.XP_AWARDS["match_win"])]], "what the match paid")
 	eq(by["medal"][0], mm.profile["medals"].values().reduce(func(n: int, m: int) -> int: return n + m, 0), "every medal once")
 	eq(mm.profile["xp"], last["total"], "it is on the account")
 	mm.load_profile(PATH)

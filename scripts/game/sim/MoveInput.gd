@@ -23,15 +23,16 @@ var interact: bool = false
 var select_slot: String = ""
 ## "" or "frag" / "flash" / "smoke"
 var throw_grenade: String = ""
-## "" or "kite" / "stoop" / "eyrie"
+## "" or "kite" / "stoop" / "emp"
 var use_streak: String = ""
+var drop_bomb: bool = false
 ## Host tick (with fraction) the shooter was looking at when this was made: targets are judged where they were then.
 var view_tick: float = -1.0
 
 func to_array() -> Array:
 	var bits := (1 if jump else 0) | (2 if jump_pressed else 0) | (4 if crouch else 0) | (8 if crouch_pressed else 0) \
 		| (16 if sprint else 0) | (32 if fire else 0) | (64 if fire_pressed else 0) | (128 if ads else 0) \
-		| (256 if reload else 0) | (512 if interact else 0)
+		| (256 if reload else 0) | (512 if interact else 0) | (1024 if drop_bomb else 0)
 	return [seq, forward, right, yaw, pitch, bits, select_slot, throw_grenade, use_streak, view_tick]
 
 static func from_array(a: Array) -> MoveInput:
@@ -54,6 +55,7 @@ static func from_array(a: Array) -> MoveInput:
 	i.ads = bits & 128 != 0
 	i.reload = bits & 256 != 0
 	i.interact = bits & 512 != 0
+	i.drop_bomb = bits & 1024 != 0
 	i.select_slot = str(a[6])
 	i.throw_grenade = str(a[7])
 	i.use_streak = str(a[8])
@@ -76,4 +78,5 @@ func held_copy() -> MoveInput:
 	i.select_slot = ""
 	i.throw_grenade = ""
 	i.use_streak = ""
+	i.drop_bomb = false
 	return i

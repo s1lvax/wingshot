@@ -1,154 +1,166 @@
 {
  "id": "fagulha",
- "finish": "ember",
- "source": "fagulha-ember.blend",
- "triangles": {
-  "body": 19387,
-  "part_cell": 4839,
-  "part_core": 856,
-  "part_fins": 16848,
-  "part_rail_l": 10810,
-  "part_rail_r": 10810,
-  "part_shroud": 3706,
-  "part_trigger": 340
+ "source": "weapons_v3.py",
+ "bake_size": 2048,
+ "triangles_source": 65796,
+ "checks": {
+  "max_normal_error": 2.9325485229492188e-05,
+  "inverted_triangles": 0
  },
- "triangles_total": 67596,
- "triangles_source": 105668,
- "checks": {},
- "bounds": [
-  [
-   -0.0311,
-   -0.0925,
-   -0.2477
-  ],
-  [
-   0.0343,
-   0.1146,
-   0.0422
-  ]
- ],
- "length_m": 0.2899,
  "anchors": {
-  "grip": [
-   0.0,
-   -0.033,
-   -0.0
-  ],
-  "support": [
-   0.0,
-   -0.0751,
-   0.00777
-  ],
   "muzzle": [
    0.0,
-   0.07409,
-   -0.24769
+   0.057,
+   -0.235
   ],
   "eject": [
-   0.0282,
-   0.06796,
-   -0.05395
+   0.024,
+   0.001,
+   0.109
   ],
   "eye": [
    0.0,
-   0.10965,
-   0.19374
+   0.12,
+   0.224
   ],
   "mag": [
-   0.02166,
-   0.06755,
-   -0.05641
+   0.0,
+   -0.008,
+   0.109
+  ],
+  "support": [
+   0.0,
+   -0.074,
+   0.0
+  ],
+  "grip": [
+   0.0,
+   -0.033,
+   0.0
   ],
   "trigger": [
    0.0,
-   0.01248,
-   -0.06164
+   0.006,
+   -0.06
   ]
  },
+ "atlas": {
+  "fill": 0.5267301744758687,
+  "texels_per_unit": 1787.4200717619858
+ },
  "parts": {
-  "part_cell": {
+  "part_trigger": {
    "pivot": [
-    0.02698,
-    0.06755,
-    -0.10668
+    0.0,
+    0.024,
+    -0.058
    ],
-   "note": "Rotate Z 0 to +86 deg out to shooter right"
+   "note": "Rotate -14 degrees about X to squeeze."
   },
   "part_core": {
    "pivot": [
-    0.0114,
-    0.06719,
-    -0.06029
-   ],
-   "note": "Slide Y 0 to +0.060 m out of the well, once the cell is open"
-  },
-  "part_fins": {
-   "pivot": [
     0.0,
-    0.06837,
-    -0.18229
+    -0.053,
+    0.09
    ],
-   "note": "Slide Z 0 to +0.003 m during vent. Pulse Amber coil emission during charge"
+   "note": "Once the latch clears, eject laterally +X 34 mm. Reverse from +X 50 mm to insert."
   },
-  "part_rail_l": {
+  "part_cell": {
    "pivot": [
-    -0.0233,
-    0.06755,
-    -0.18107
+    0.023,
+    0.003,
+    0.08
    ],
-   "note": "Slide Y 0 to -0.010 m on transverse guide pins"
-  },
-  "part_rail_r": {
-   "pivot": [
-    0.0233,
-    0.06755,
-    -0.18107
-   ],
-   "note": "Slide Y 0 to +0.010 m on transverse guide pins"
+   "note": "Heel door. Swing +86 degrees about Y to clear the core."
   },
   "part_shroud": {
    "pivot": [
     0.0,
-    0.09534,
-    -0.06826
+    0.094,
+    0.036
    ],
-   "note": "Slide X 0 to +0.014 m to unlock before cell swing"
+   "note": "Translate +Z 14 mm to unlock and -Z to close."
   },
-  "part_trigger": {
+  "part_rail_l": {
+   "pivot": [
+    -0.018,
+    0.057,
+    -0.153
+   ],
+   "note": "Transverse pins. Charge to -10 mm X, vent to -12 mm, return to zero."
+  },
+  "part_rail_r": {
+   "pivot": [
+    0.018,
+    0.057,
+    -0.153
+   ],
+   "note": "Transverse pins. Charge to +10 mm X, vent to +12 mm, return to zero."
+  },
+  "part_fins": {
    "pivot": [
     0.0,
-    0.02749,
-    -0.05886
+    0.057,
+    -0.157
    ],
-   "note": "Rotate Y 0 to -14 deg"
+   "note": "Lift +Y 3.6 mm to vent. Drive the emissive multiplier with charge."
   }
  },
  "wear": {
   "lo": [
-   -0.1888345628976822,
-   -0.031091898679733276,
-   -0.12057618051767349
+   -0.23500001430511475,
+   -0.026500001549720764,
+   -0.11253476142883301
   ],
   "hi": [
-   0.10116308182477951,
-   0.03433355502784252,
-   0.08706008642911911
+   0.22501961886882782,
+   0.028600001707673073,
+   0.13700000941753387
   ],
   "spots": [
    [
-    0.0049047935754060745,
-    0.028202563524246216,
-    0.04046454653143883
+    0.10900000482797623,
+    0.0,
+    -0.00800000037997961
    ],
    [
-    0.0024523967877030373,
-    0.021662838757038116,
-    0.04005581513047218
+    0.10900000482797623,
+    0.024000000208616257,
+    0.0010000000474974513
+   ],
+   [
+    -0.06000000238418579,
+    0.0,
+    0.006000000052154064
    ]
   ]
  },
- "atlas": {},
- "bake_size": 4096,
- "emission_peak": 1.0,
- "triangles_lod": 13995
+ "finish": "ember",
+ "emission_peak": 0.9999999403953552,
+ "triangles": {
+  "body": 36440,
+  "part_trigger": 676,
+  "part_core": 3240,
+  "part_cell": 1288,
+  "part_shroud": 4972,
+  "part_rail_l": 6052,
+  "part_rail_r": 6052,
+  "part_fins": 6960
+ },
+ "bounds": [
+  [
+   -0.0265,
+   -0.112535,
+   -0.235
+  ],
+  [
+   0.0286,
+   0.137,
+   0.22502
+  ]
+ ],
+ "length_m": 0.46002,
+ "triangles_total": 65680,
+ "triangles_lod": 13950,
+ "triangles_far": 1548
 }
