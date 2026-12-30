@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/media/banner.jpg" alt="WINGSHOT: Open-source multiplayer sniper FPS" width="100%">
+  <img src="docs/media/banner.jpg" alt="WINGSHOT: Free source-available multiplayer sniper FPS" width="100%">
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffae2e?style=flat-square" alt="MIT License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available-ffae2e?style=flat-square" alt="Source-Available License"></a>
   <a href="https://godotengine.org"><img src="https://img.shields.io/badge/engine-Godot%204.8-478cbf?style=flat-square&logo=godot-engine&logoColor=white" alt="Godot 4.8"></a>
   <a href="https://wingshot.cesario.sh"><img src="https://img.shields.io/badge/platforms-Windows%20%26%20Linux-2b3036?style=flat-square" alt="Windows and Linux"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-38b6c9?style=flat-square" alt="PRs Welcome"></a>
@@ -21,11 +21,11 @@
 
 ---
 
-Welcome to **WINGSHOT**, a free, open-source multiplayer sniper FPS built in **Godot 4**.
+Welcome to **WINGSHOT**, a free, source-available multiplayer sniper FPS built in **Godot 4**.
 
 You play with bolt-action rifles, heavy snipers, crossbows, rail sidearms, and blades. Full-auto rifles do not exist here. Chain boost jumps, wall-runs, and high-speed slides across three compact arenas, then watch a slow-motion bullet camera follow the match-winning shot from scope to impact.
 
-I am not a full-time game studio. This started as a hobby project to play with friends, and I open-sourced it so anyone can jump in, learn from the code, build maps or skins, host servers, report bugs, or send pull requests. **Everyone is welcome here.**
+I am not a full-time game studio. This started as a hobby project to play with friends, and I made the source public so anyone can jump in, learn from the code, build maps or skins, host servers, report bugs, or send pull requests. **Everyone is welcome here.**
 
 ---
 
@@ -215,4 +215,4 @@ Bug reports, map edits, skin ideas, animation tweaks, audio improvements, docs, 
 
 ## License &amp; Credits
 
-Source code is licensed under the **[MIT License](LICENSE)**. Third-party CC0 models, textures, animation packs, and sound attributions live in **[assets/CREDITS-third-party.md](assets/CREDITS-third-party.md)**.
+WINGSHOT is licensed under the **[WINGSHOT Source-Available License](LICENSE)**. It is free to read, build, play, host servers, mod for WINGSHOT, and contribute pull requests. First-party game assets are All Rights Reserved, and code or assets may not be copied into other games or redistributed commercially. Third-party CC0 models, textures, animation packs, and sound attributions live in **[assets/CREDITS-third-party.md](assets/CREDITS-third-party.md)**.
