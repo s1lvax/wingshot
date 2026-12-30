@@ -1,21 +1,66 @@
-MIT License
+WINGSHOT Source-Available License (Version 1.0)
 
-Copyright (c) 2026 WINGSHOT contributors (s1lvax)
+Copyright (c) 2026 s1lvax and WINGSHOT Contributors. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This license governs the source code, shaders, scripts, tools, documentation,
+and game assets in this repository (collectively, "WINGSHOT"), except for
+third-party components listed in assets/CREDITS-third-party.md and the bundled
+licences.txt file, which remain under their own original licenses.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Permitted Uses
+Subject to the restrictions below, you are granted a free, non-exclusive,
+revocable license to:
+  (a) view, clone, and fork this repository on GitHub for the purpose of
+      studying WINGSHOT or contributing improvements back to WINGSHOT;
+  (b) compile, modify, and run WINGSHOT locally for personal, non-commercial
+      play and testing;
+  (c) host private or public WINGSHOT game servers;
+  (d) create community maps, skins, audio, and mods intended solely for use
+      with WINGSHOT; and
+  (e) submit bug fixes, features, and other contributions as pull requests or
+      patches to the official WINGSHOT repository.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+2. Restrictions
+Without prior written permission from s1lvax, you may NOT:
+  (a) copy, extract, adapt, or reuse WINGSHOT source code, shaders, or
+      gameplay systems to create, publish, distribute, or monetize another
+      game, clone, fork, or competing product;
+  (b) redistribute, sell, rent, sublicense, or commercially exploit WINGSHOT
+      or modified builds of WINGSHOT (whether free or paid);
+  (c) remove, obscure, or alter copyright, attribution, or license notices; or
+  (d) use the WINGSHOT name, logos, or branding to imply official endorsement
+      for third-party projects or modified builds.
+
+3. Game Assets and Branding (All Rights Reserved)
+Unless explicitly marked otherwise in assets/CREDITS-third-party.md, all
+first-party assets under assets/ and docs/media/, including 3D models,
+textures, animations, skins, maps, sounds, music, icons, UI artwork, and
+branding, are All Rights Reserved. They may only be used to build, run, play,
+and contribute to WINGSHOT.
+
+4. Third-Party Components
+Third-party libraries, models, textures, fonts, animations, and sounds retain
+their respective licenses and attributions as documented in
+assets/CREDITS-third-party.md and licences.txt.
+
+5. Prior Releases
+The historical snapshot published at commit 929c791 (WINGSHOT 0.3.0) remains
+under the MIT License solely for that snapshot. All subsequent commits,
+releases, code, shaders, tools, and assets are governed exclusively by this
+WINGSHOT Source-Available License (Version 1.0).
+
+6. Contributions
+By submitting a pull request, patch, issue snippet, or asset to WINGSHOT, you
+confirm that you have the legal right to contribute it and grant s1lvax a
+perpetual, worldwide, irrevocable, royalty-free, sublicensable license to use,
+reproduce, modify, and distribute your contribution as part of WINGSHOT under
+this license or any future license chosen for WINGSHOT.
+
+7. Disclaimer of Warranty and Limitation of Liability
+WINGSHOT IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+WINGSHOT.
