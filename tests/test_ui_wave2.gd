@@ -6,7 +6,7 @@ extends "res://tests/kit.gd"
 const SIZES := [Vector2i(1600, 900), Vector2i(1280, 720)]
 const LONG := "WWWWWWWWWWWWWWWWWW" # the widest name there can be: 18 letters
 const GOT := {"ok": true, "tier": "tactical", "error": "", "items": [
-	{"kind": "skin", "id": "azulejo", "name": "Azulejo", "rarity": "legendary", "weapon_id": "peregrine", "color": Color.WHITE, "duplicate": false, "xp_refund": 0},
+	{"kind": "skin", "id": "solar", "name": "Solar", "rarity": "legendary", "weapon_id": "peregrine", "color": Color.WHITE, "duplicate": false, "xp_refund": 0},
 	{"kind": "skin", "id": "hazard", "name": "Hazard", "rarity": "common", "weapon_id": "shrike", "color": Color.WHITE, "duplicate": true, "xp_refund": 100},
 	{"kind": "skin", "id": "obsidian", "name": "Obsidian", "rarity": "epic", "weapon_id": "acor", "color": Color.WHITE, "duplicate": false, "xp_refund": 0}]}
 
@@ -91,7 +91,7 @@ static func _career() -> Dictionary:
 	var p: Dictionary = (load("res://scripts/ui/UITour.gd").CAREER as Dictionary).duplicate(true)
 	(p["mastery"] as Dictionary).merge({"merlin": 260.0, "peregrine": 130.0, "acor": 55.0, "brecha": 25.0, "virote": 7.0, "shrike": 101.0, "estalo": 12.0, "fagulha": 49.0, "knife": 3.0}, true)
 	p["kills_by_weapon"] = {"merlin": 260, "peregrine": 130, "acor": 55, "brecha": 25, "virote": 7, "shrike": 101, "estalo": 12, "fagulha": 49, "knife": 3}
-	p.merge({"xp": 21000, "prestige": 0, "packs": {"field": 3, "tactical": 1, "apex": 12}, "unlocked_skins": ["peregrine:azulejo", "acor:obsidian", "shrike:hazard"], "weapon_skins": {}}, true)
+	p.merge({"xp": 21000, "prestige": 0, "packs": {"field": 3, "tactical": 1, "apex": 12}, "unlocked_skins": ["peregrine:cobalt", "acor:obsidian", "shrike:hazard"], "weapon_skins": {}}, true)
 	return p
 
 ## Everything that shows lies inside `area`, with all it paints; and nothing to be pressed lies over another such thing.
@@ -663,8 +663,8 @@ func test_skin_objectives_in_both_views() -> void:
 	ok(page._parts_row.is_visible_in_tree() and not page._skin_grid.visible, "attachments have a tab")
 	page._skins_tab.pressed.emit()
 	ok(not page._parts_row.visible and page._skin_grid.is_visible_in_tree(), "skins have a separate grid")
-	var goals := {"solar": "12 / 20 AERIAL KILLS", "azulejo": "8 / 15 WALL-RUN KILLS", "hazard": "5 / 20 GROUND KILLS",
-		"cobalt": "9 / 15 SLIDE KILLS", "aurora": "4 / 15 NO-SCOPE KILLS", "crimson": "6 / 10 LONGSHOT KILLS"}
+	var goals := {"solar": "12 / 20 AERIAL KILLS", "hazard": "5 / 20 GROUND KILLS",
+		"cobalt": "9 / 15 SLIDE KILLS", "crimson": "6 / 10 LONGSHOT KILLS"}
 	for card in page.skins:
 		eq(card.goal, SkinCatalog.objective_progress(UIData.profile(), "peregrine", card.id), "progress on " + card.id)
 		if goals.has(card.id):
@@ -672,7 +672,7 @@ func test_skin_objectives_in_both_views() -> void:
 			eq(card.objective, goals[card.id], "card for " + card.id)
 			eq(page._skin_line.objective, goals[card.id] + "   OR PACK", "preview for " + card.id)
 	page._show("knife")
-	eq(UIData.skin_objective_text("knife", "azulejo"), "0 / 8 WALL-RUN KILLS", "melee uses its own goal")
+	eq(UIData.skin_objective_text("knife", "cobalt"), "0 / 8 SLIDE KILLS", "melee uses its own goal")
 	_close()
 
 func test_five_classes_for_every_mode() -> void:
@@ -682,7 +682,7 @@ func test_five_classes_for_every_mode() -> void:
 	UI.full(page)
 	page.open()
 	await _settle()
-	eq([page.classes.size(), page.skins.size(), page.perks.size(), page.parts.size()], [5, 12, 6, 5], "classes, skins, perks, parts with the two empty ones")
+	eq([page.classes.size(), page.skins.size(), page.perks.size(), page.parts.size()], [5, 9, 6, 5], "classes, skins, perks, parts with the two empty ones")
 	for i in 5:
 		page.use_class(i)
 		eq([UIData.active_class(), page.classes[i].chosen, page._shown], [i, true, UIData.class_now()["primary"]], "class %d" % i)
@@ -766,13 +766,13 @@ func test_skins_and_their_locks() -> void:
 	page._show("peregrine")
 	await _settle()
 	var shut := page.skins.filter(func(c: PageLoadout.SkinCard) -> bool: return c.locked).map(func(c: PageLoadout.SkinCard) -> String: return c.id)
-	ok("solar" in shut and "aurora" in shut and not "azulejo" in shut and not "carbon" in shut, "shut on the KAIROS: %s" % [shut])
+	ok("solar" in shut and not "cobalt" in shut and not "carbon" in shut, "shut on the KAIROS: %s" % [shut])
 	for c in page.skins:
-		if c.id == "solar" or c.id == "azulejo":
+		if c.id == "solar" or c.id == "cobalt":
 			page.wear(c)
-	eq(UIData.skin("peregrine"), "azulejo", "the one from a pack is worn, the shut one is not")
-	eq(UIData.skin("merlin") == "azulejo", false, "on that weapon only")
-	eq(page.cards["peregrine"]._pic.skin, "azulejo", "its card shows it")
+	eq(UIData.skin("peregrine"), "cobalt", "the one from a pack is worn, the shut one is not")
+	eq(UIData.skin("merlin") == "cobalt", false, "on that weapon only")
+	eq(page.cards["peregrine"]._pic.skin, "cobalt", "its card shows it")
 	UIData.wear("shrike", "hazard") # as the packs page does it
 	page.open()
 	eq(page.cards["shrike"]._pic.skin, "hazard", "one put on elsewhere shows here too")
@@ -783,7 +783,7 @@ func test_skins_and_their_locks() -> void:
 	GameConfig.finishes = {"peregrine": "gilt"}
 	UIData.profile()["weapon_skins"]["peregrine"] = "carbon"
 	eq(UIData.skin("peregrine"), "gilt", "only skins from packs lie over a finish")
-	UIData.wear("peregrine", "azulejo")
+	UIData.wear("peregrine", "cobalt")
 	UIData.take_off("peregrine") # as a finish picked in the buy menu does (UI.set_finish, which also saves the settings: not in a test)
 	eq(UIData.skin("peregrine"), "gilt", "and come off for one")
 	GameConfig.finishes = {"peregrine": "ember"}

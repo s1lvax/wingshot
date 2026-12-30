@@ -130,10 +130,10 @@ func test_packs() -> void:
 	for s: String in all:
 		once[s] = true
 	eq(once.size(), all.size(), "no skin twice in the profile")
-	eq(all.size(), 9 * tree.root.get_node("WeaponDB").WEAPONS.size(), "all of them in the end")
+	eq(all.size(), 6 * tree.root.get_node("WeaponDB").WEAPONS.size(), "all of them in the end")
 
 func test_skins_and_their_locks() -> void:
-	eq(SkinCatalog.SKINS.size(), 17, "three finishes, nine out of packs and five Mythic ones")
+	eq(SkinCatalog.SKINS.size(), 13, "three finishes, six out of packs and four Mythic ones")
 	for id: String in SkinCatalog.SKINS:
 		eq(SkinCatalog.SKINS[id].keys(), ["name", "rarity", "source", "base_color", "accent_color", "metallic", "roughness", "pattern_id", "emission_strength"]
 			+ (["universal"] if SkinCatalog.is_universal(id) else []), id)
@@ -149,7 +149,7 @@ func test_paint_goes_on_and_comes_off() -> void:
 	var body := gun.find_child("body", true, false) as MeshInstance3D
 	var fins := gun.find_child("part_fins", true, false) as MeshInstance3D
 	var own := body.get_active_material(0)
-	SkinCatalog.apply_skin(gun, "azulejo")
+	SkinCatalog.apply_skin(gun, "obsidian")
 	var paint := body.get_active_material(0) as ShaderMaterial
 	ok(paint != null and paint.shader.resource_path == "res://shaders/weapon_skin.gdshader", "painted")
 	ok(is_same(paint.get_shader_parameter("albedo_map"), own.albedo_texture), "over the weapon's own picture")

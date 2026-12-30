@@ -115,8 +115,7 @@ const CLIPS := {
 				"p": [[0.0, -26.0], [0.10, 7.0], [0.18, -2.0], [0.26, 0.0]], "r": [[0.0, 10.0], [0.10, -4.0], [0.20, 0.0], [0.30, 0.0], [0.35, -6.0], [0.46, 0.0]]},
 			"L": [[0.0, "l_support"], [0.05, "l_support"], [0.23, "l_ring_flash", {"open": 0.5}], [0.28, "l_tug_flash", {"open": 0.0}], [0.32, "l_tug_flash"], [0.42, "l_pull_flash", {"ease": "go", "open": 0.0}], [0.58, "l_away", {"open": 0.0}]],
 			"do": [[0.32, "kick", Vector3(0.30, 0.05, 0.10), Vector3(-1.0, -1.4, -2.0)], [0.55, "drop", "pin", UtilityTunables.PIN_OFF]]}},
-	# The smoke is heavy: up slowly, in both hands. Its pin takes a pull that turns the whole canister, and the free hand
-	# goes back under it. It is put, not flicked: a deep swing with the body behind it
+	# The smoke is heavy: up slowly, its pin comes free, then held simply in one hand
 	"throw_smoke": {"dur": 0.66, "mix": 0.10, "gun": AWAY,
 		"head": {"p": [[0.0, 0.0], [0.10, 0.0], [0.22, 1.3], [0.34, -2.3], [0.62, 0.0]], "t": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.5], [0.35, 1.2], [0.62, 0.0]], "r": [[0.0, 0.0], [0.10, 0.0], [0.22, -1.3], [0.35, 1.4], [0.64, 0.0]]},
 		"R": [[0.0, "r_grip"], [0.10, "r_show"], [0.215, "r_back", {"open": 0.0, "via": Vector3(0.030, -0.070, 0.030)}], [0.30, "r_out", {"ease": "hit", "open": 0.0, "via": Vector3(0.030, 0.075, 0.0)}], [0.42, "r_down", {"ease": "go", "via": Vector3(-0.02, 0.0, -0.05)}], [0.46, "r_down"], [0.56, "r_grip"]],
@@ -124,7 +123,7 @@ const CLIPS := {
 		"prime": {
 			"hand": {"x": [[0.26, 0.0], [0.33, 0.004], [0.38, 0.018], [0.50, 0.0]], "y": [[0.0, -0.12], [0.12, -0.07], [0.30, 0.008], [0.38, -0.004], [0.46, 0.0]],
 				"p": [[0.0, -16.0], [0.12, -9.0], [0.32, 2.0], [0.44, 0.0]], "r": [[0.26, 0.0], [0.34, 3.0], [0.385, -9.0], [0.50, 0.0]]},
-			"L": [[0.0, "l_support"], [0.05, "l_support"], [0.25, "l_ring_smoke", {"open": 0.5}], [0.31, "l_tug_smoke", {"open": 0.0}], [0.37, "l_tug_smoke"], [0.47, "l_pull_smoke", {"ease": "go", "open": 0.0}], [0.64, "l_brace", {"open": 0.8}]],
+			"L": [[0.0, "l_support"], [0.05, "l_support"], [0.25, "l_ring_smoke", {"open": 0.5}], [0.31, "l_tug_smoke", {"open": 0.0}], [0.37, "l_tug_smoke"], [0.47, "l_pull_smoke", {"ease": "go", "open": 0.0}], [0.64, "l_away", {"open": 0.0}]],
 			"do": [[0.37, "kick", Vector3(0.55, 0.05, 0.15), Vector3(-1.5, -2.2, -3.0)], [0.50, "drop", "pin", UtilityTunables.PIN_OFF]]}},
 	# The bottle comes up slopping. The free hand fetches a lighter: the thumb strikes it, the rag catches
 	"throw_molly": {"dur": 0.66, "mix": 0.10, "gun": AWAY,

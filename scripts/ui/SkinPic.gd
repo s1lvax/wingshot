@@ -3,8 +3,8 @@ extends Control
 ## A weapon from the side in any of its skins. The three mastery finishes have pictures of their own; a pack skin is the
 ## carbon picture under skin.gdshader. With `close` it is a piece of the weapon that fills the box: a sample.
 
-const PATTERNS := ["hazard", "ivory", "cobalt", "relic", "obsidian", "crimson", "azulejo", "solar", "aurora",
-	"void", "kintsugi", "reactive", "damascus", "prismatic"] # the last five are Mythic: they move, unless the player wants less of that
+const PATTERNS := ["hazard", "ivory", "cobalt", "", "obsidian", "crimson", "", "solar", "",
+	"void", "", "reactive", "damascus", "prismatic"] # the last four active entries are Mythic; empty slots keep shader IDs fixed
 static var _paint: ShaderMaterial
 
 var weapon := "":

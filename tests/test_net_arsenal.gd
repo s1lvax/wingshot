@@ -49,7 +49,7 @@ func _arsenal() -> void:
 	_stand_up(a, Vector3(0, 0, 0))
 	_stand_up(b, Vector3(3, 0, -20))
 	mm.give_weapon(a, "fagulha")
-	got = await _play("rail", {"who": "alfa", "do": "shoot", "height": 1.15, "trigger": 40})
+	got = await _play("rail", {"who": "alfa", "do": "shoot", "height": 1.15, "trigger": 54})
 	eq(hits, [[b, a, 75, "body", false, "fagulha"]], "the rail: 75 to the body")
 	for who: String in ["alfa", "bravo"]:
 		eq(_count(got[who]["heard"], ["shot_fired", a, "fagulha", 1.0]), 1, "%s: one charged shot" % who)

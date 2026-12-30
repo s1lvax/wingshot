@@ -341,6 +341,8 @@ func clear_all() -> void:
 # ------------------------------------------------------------------ shots
 
 func spawn_tracer(from_pos: Vector3, to_pos: Vector3, color: Color) -> void:
+	if not MatchManager.playback["active"]:
+		return
 	_tracer(from_pos, to_pos, color, 800.0, 0.034, false)
 
 func tracer(weapon_id: String, from_pos: Vector3, to_pos: Vector3, trail: Dictionary = {}) -> void:
@@ -416,6 +418,8 @@ func muzzle(weapon_id: String, xf: Transform3D) -> void:
 ## The round in the air. The flash at the muzzle is not drawn here: another player's body draws its own
 ## in `Avatar.fire()` (it knows where its muzzle really is) and the local player's is the weapon view's.
 func shot(weapon_id: String, muzzle_xf: Transform3D, hit_pos: Vector3, first_person: bool = false, shooter_id: String = "") -> void:
+	if not MatchManager.playback["active"]:
+		return
 	var trail := MythicCatalog.of(shooter_id, "trail")
 	if first_person and not trail.is_empty():
 		_wake(muzzle_xf.origin, hit_pos, trail)
@@ -426,18 +430,21 @@ func shot(weapon_id: String, muzzle_xf: Transform3D, hit_pos: Vector3, first_per
 ## Rifle bullets in flight, as the match lists them: `{id, owner, weapon, pos, vel}`. Everyone but the shooter
 ## sees a faint streak behind each; the shooter sees nothing, except the vapour trail Tormenta leaves for all.
 func bullets(list: Array, viewer_id: String) -> void:
+	var trails_on: bool = MatchManager.playback["active"]
 	var seen := {}
 	for b: Dictionary in list:
 		var id: Variant = b["id"]
+		var w := str(b.get("weapon", ""))
+		# (a crossbow's bolt is slow enough to be followed by the one who shot it)
+		var bolt: bool = WeaponDB.get_spec(w).has("stick_sec")
+		if not trails_on and not bolt:
+			continue
 		seen[id] = true
 		var e: Dictionary = _bullet.get(id, {})
 		if e.is_empty():
-			var w := str(b.get("weapon", ""))
-			# (a crossbow's bolt is slow enough to be followed by the one who shot it)
-			var bolt: bool = WeaponDB.get_spec(w).has("stick_sec")
 			var trail := MythicCatalog.of(str(b.get("owner", "")), "trail")
 			e = {"start": b.get("from", b["pos"]), "mine": str(b.get("owner", "")) == viewer_id and viewer_id != "" and not bolt, "bolt": bolt,
-				"vapour": bool(GUNS.get(w, GUNS["merlin"])[5]), "air": tinted(VAPOUR, trail),
+				"vapour": trails_on and bool(GUNS.get(w, GUNS["merlin"])[5]), "air": tinted(VAPOUR, trail),
 				"col": tinted(WeaponDB.get_spec(w).get("tracer_color", Color(1.0, 0.85, 0.55)), trail), "pos": b["pos"]}
 			_bullet[id] = e
 		if e["pos"] != b["pos"] or not e.has("seen"):
@@ -449,7 +456,7 @@ func bullets(list: Array, viewer_id: String) -> void:
 			var e: Dictionary = _bullet[id]
 			var a: Vector3 = e["start"]
 			var z: Vector3 = e["pos"]
-			if e["vapour"] and a.distance_to(z) > 0.5 and _beam.size() < MAX_BEAMS:
+			if trails_on and e["vapour"] and a.distance_to(z) > 0.5 and _beam.size() < MAX_BEAMS:
 				# the trail stays in the air a moment after the round has landed
 				_beam.append({"a": a, "b": z, "dir": a.direction_to(z), "dist": a.distance_to(z), "speed": 1e6,
 					"w": 0.2, "col": e["air"], "t": 0.0, "kind": 1})
@@ -1639,6 +1646,9 @@ func _grenades_shown() -> Array:
 func _follow_playback() -> void:
 	var on: bool = MatchManager.playback["active"]
 	if on != _past:
+		_beam.clear()
+		_bullet.clear()
+		_own.visible = false
 		if on:
 			_smokes_now = _smokes
 			_smokes = []

@@ -226,17 +226,19 @@ func test_damage_falls_with_distance() -> void:
 	eq([at.call("acor", "body", 3.0), at.call("acor", "body", 12.0), at.call("acor", "body", 20.0), at.call("acor", "body", 28.0), at.call("acor", "body", 90.0)],
 		[100.0, 100.0, 91.0, 82.0, 82.0], "Acor to the body: 100 up to 12 m, 82 from 28 m")
 	eq([at.call("acor", "head", 90.0), at.call("acor", "leg", 90.0)], [220.0, 58.0], "its head and leg do not change")
-	eq([at.call("brecha", "head", 18.0), at.call("brecha", "head", 25.0), at.call("brecha", "head", 32.0)], [210.0, 147.5, 85.0], "Brecha to the head drops from 18 to 32 m")
-	eq([at.call("brecha", "body", 8.0), at.call("brecha", "body", 9.0), at.call("brecha", "body", 15.0), at.call("brecha", "body", 60.0)],
-		[105.0, 100.5, 73.5, 42.0], "to the body from 8 to 22 m")
-	eq([at.call("brecha", "leg", 8.0), at.call("brecha", "leg", 22.0)], [65.0, 28.0], "and to the leg")
+	eq([at.call("brecha", "head", 8.0), at.call("brecha", "head", 11.0), at.call("brecha", "head", 14.0), at.call("brecha", "head", 45.0)],
+		[180.0, 127.5, 75.0, 75.0], "Brecha to the head drops from 8 to 14 m")
+	eq([at.call("brecha", "body", 7.0), at.call("brecha", "body", 10.5), at.call("brecha", "body", 14.0), at.call("brecha", "body", 60.0)],
+		[105.0, 78.5, 52.0, 52.0], "to the body from 7 to 14 m")
+	eq([at.call("brecha", "leg", 7.0), at.call("brecha", "leg", 14.0)], [65.0, 35.0], "and to the leg")
 	eq(at.call("merlin", "body", 150.0), 90.0, "the other rifles hit as hard anywhere")
 	# And in the match
 	eq(_damage("acor", 9.0, 1.15), 100, "a body at 9 m")
 	between(_damage("acor", 20.0, 1.15), 90, 92, "a body at 20 m")
-	eq(_damage("brecha", 45.0, 1.15), 42, "Brecha, a body at 45 m")
-	ok(_damage("brecha", 9.0, 1.15) >= 100, "one to the body is enough at 9 m")
-	between(_damage("brecha", 11.0, 1.15), 85, 95, "and not at 11")
+	eq(_damage("brecha", 45.0, 1.15), 52, "Brecha, a body at 45 m: two shots")
+	eq(_damage("brecha", 45.0, 1.66), 75, "Brecha, a head at 45 m: two shots")
+	ok(_damage("brecha", 7.0, 1.15) >= 100, "one to the body is enough at 7 m")
+	between(_damage("brecha", 9.0, 1.15), 85, 95, "and not at 9")
 	eq(_damage("estalo", 12.0, 1.15), 58, "Estalo, a body")
 	eq(_damage("virote", 40.0, 1.15), 115, "Virote, a body at 40 m with the drop allowed for")
 
@@ -276,8 +278,8 @@ func test_fagulha_taps_and_charges() -> void:
 		_step()
 		seen.append(c["charge"])
 	eq(seen[0] > 0.0 and seen[0] < 0.05, true, "it starts from nothing")
-	between(seen[16], 0.5, 0.53, "half way at 0.28 s")
-	eq([seen[32], seen[59], shots], [1.0, 1.0, []], "full at 0.55 s, and it holds")
+	between(seen[25], 0.49, 0.53, "half way at 0.43 s")
+	eq([seen[50], seen[59], shots], [1.0, 1.0, []], "full at 0.85 s, and it holds")
 	_press("att", {"yaw": 0.0, "ads": true})
 	_step()
 	eq([shots, hits, c["ammo"], c["charge"]], [[1.0], [75], 2, 0.0], "let go: the rail, two cells, 75 to the body")
@@ -285,14 +287,14 @@ func test_fagulha_taps_and_charges() -> void:
 	# The last cell alone gives three quarters
 	fresh.call()
 	c["ammo"] = 1
-	_hold_trigger(30)
-	eq([shots, hits, c["ammo"]], [[0.75], [56], 0], "half a second on the last cell: 75 percent")
+	_hold_trigger(46)
+	eq([shots, hits, c["ammo"]], [[0.75], [56], 0], "0.75 s on the last cell: 75 percent")
 	# What lets the charge go without a shot
 	for how: String in ["reload", "last", "sprint", "dead"]:
 		mm.give_weapon("att", "fagulha")
 		fresh.call()
 		_press("att", {"yaw": 0.0, "fire": true, "fire_pressed": true})
-		_run(0.6)
+		_run(0.9)
 		eq(c["charge"], 1.0, "charged (%s)" % how)
 		if how == "reload": _press("att", {"yaw": 0.0, "fire": true, "reload": true})
 		elif how == "last": _press("att", {"yaw": 0.0, "fire": true, "select_slot": "last"})
@@ -311,7 +313,7 @@ func test_the_rail_goes_through_what_a_tap_does_not() -> void:
 	_hold_trigger(1)
 	eq(mm.combatants["def"]["hp"], 100, "a tap stops in 0.3 m of wall")
 	_run(0.5)
-	_hold_trigger(33)
+	_hold_trigger(51)
 	eq([mm.combatants["def"]["hp"], c["ammo"]], [40, 3], "the rail goes through: 75 x 0.8")
 
 func test_rounds_go_in_one_by_one_and_a_shot_stops_it() -> void:
@@ -474,7 +476,7 @@ func test_the_others_are_heard_working_their_weapons() -> void:
 			am.reset_log()
 			am.track(T)
 			# A shot (held long enough to fill the Fagulha's coils), then a reload
-			for step: Array in [[{"fire": true, "fire_pressed": true}, 0.6], [{}, 0.8], [{"reload": true}, 2.4]]:
+			for step: Array in [[{"fire": true, "fire_pressed": true}, 0.9], [{}, 0.8], [{"reload": true}, 2.4]]:
 				_press("att", (step[0] as Dictionary).merged({"yaw": PI, "pitch": 1.2}))
 				for i in roundi(step[1] / T):
 					_step()

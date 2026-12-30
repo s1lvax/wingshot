@@ -1,6 +1,6 @@
 class_name SkinCatalog
 extends RefCounted
-## Weapon skins: the three finishes that a weapon's own kills open, nine more out of packs, five Mythic ones that move, the
+## Weapon skins: the three finishes that a weapon's own kills open, six more out of packs, four Mythic ones that move, the
 ## packs themselves, and the paint that puts a skin on a model. A skin belongs to one weapon, "merlin:solar"; a Mythic one is
 ## `universal`: opened once it is there for all twelve (MythicCatalog). Schemas: docs/CONTRACT-wave2.md
 
@@ -22,22 +22,14 @@ const SKINS := {
 		"metallic": 0.0, "roughness": 0.42, "pattern_id": 2, "emission_strength": 0.0},
 	"cobalt": {"name": "Cobalt", "rarity": "rare", "source": "pack", "base_color": Color("#23509f"), "accent_color": Color("#bcd3f2"),
 		"metallic": 0.95, "roughness": 0.30, "pattern_id": 3, "emission_strength": 0.0},
-	"relic": {"name": "Relic", "rarity": "rare", "source": "pack", "base_color": Color("#55705f"), "accent_color": Color("#b98a4e"),
-		"metallic": 0.55, "roughness": 0.62, "pattern_id": 4, "emission_strength": 0.0},
 	"obsidian": {"name": "Obsidian", "rarity": "epic", "source": "pack", "base_color": Color("#1a1822"), "accent_color": Color("#8f78d8"),
 		"metallic": 0.20, "roughness": 0.10, "pattern_id": 5, "emission_strength": 0.5},
 	"crimson": {"name": "Crimson", "rarity": "epic", "source": "pack", "base_color": Color("#7d1524"), "accent_color": Color("#e8d9c6"),
 		"metallic": 0.45, "roughness": 0.34, "pattern_id": 6, "emission_strength": 0.0},
-	"azulejo": {"name": "Azulejo", "rarity": "legendary", "source": "pack", "base_color": Color("#e9e8e1"), "accent_color": Color("#265caa"),
-		"metallic": 0.0, "roughness": 0.14, "pattern_id": 7, "emission_strength": 0.0},
 	"solar": {"name": "Solar", "rarity": "legendary", "source": "pack", "base_color": Color("#e08a1c"), "accent_color": Color("#fff0b8"),
 		"metallic": 0.95, "roughness": 0.26, "pattern_id": 8, "emission_strength": 1.2},
-	"aurora": {"name": "Aurora", "rarity": "legendary", "source": "pack", "base_color": Color("#1b5660"), "accent_color": Color("#8ff0c2"),
-		"metallic": 0.90, "roughness": 0.20, "pattern_id": 9, "emission_strength": 0.6},
 	"void": {"name": "Dark Matter", "rarity": "mythic", "source": "pack", "base_color": Color("#0d0818"), "accent_color": Color("#a64dff"),
 		"metallic": 0.90, "roughness": 0.16, "pattern_id": 10, "emission_strength": 1.0, "universal": true},
-	"kintsugi": {"name": "Kintsugi Azulejo", "rarity": "mythic", "source": "pack", "base_color": Color("#efe8d6"), "accent_color": Color("#1c4aa6"),
-		"metallic": 0.0, "roughness": 0.10, "pattern_id": 11, "emission_strength": 1.0, "universal": true},
 	"reactive": {"name": "Reactive Core", "rarity": "mythic", "source": "pack", "base_color": Color("#3b4048"), "accent_color": Color("#35dcff"),
 		"metallic": 0.95, "roughness": 0.34, "pattern_id": 12, "emission_strength": 1.0, "universal": true},
 	"damascus": {"name": "Liquid Damascus", "rarity": "mythic", "source": "pack", "base_color": Color("#141316"), "accent_color": Color("#e0a63c"),
@@ -71,8 +63,6 @@ static func objective_for(weapon_id: String, skin_id: String) -> Dictionary:
 		"hazard": return {"stat": "ground", "need": 10 if is_melee else 20, "label": "GROUND KILLS"}
 		"ivory": return {"stat": "kills", "need": 15 if is_melee else 35, "label": "KILLS"}
 		"cobalt": return {"stat": "slide", "need": 8 if is_melee else 15, "label": "SLIDE KILLS"}
-		"relic":
-			return {"stat": "flying", "need": 10, "label": "FLYING KILLS"} if is_melee else {"stat": "headshot", "need": 20, "label": "HEADSHOTS"}
 		"gilt", "ember":
 			for step: Array in WeaponDB.MASTERY.get(weapon_id, []):
 				if step[0] == skin_id:
@@ -86,12 +76,7 @@ static func objective_for(weapon_id: String, skin_id: String) -> Dictionary:
 			if is_melee:
 				return {"stat": "kills", "need": 40, "label": "KILLS"}
 			return {"stat": "longshot", "need": 10, "label": "LONGSHOT KILLS"} if (is_sniper or is_precision) else {"stat": "headshot", "need": 30, "label": "HEADSHOTS"}
-		"azulejo": return {"stat": "wallrun", "need": 8 if is_melee else 15, "label": "WALL-RUN KILLS"}
 		"solar": return {"stat": "aerial", "need": 10 if is_melee else 20, "label": "AERIAL KILLS"}
-		"aurora":
-			if is_melee:
-				return {"stat": "flying", "need": 15, "label": "FLYING KILLS"}
-			return {"stat": "noscope", "need": 15, "label": "NO-SCOPE KILLS"} if is_sniper else {"stat": "aerial", "need": 25, "label": "AERIAL KILLS"}
 	return {}
 
 static func objective_progress(profile: Dictionary, weapon_id: String, skin_id: String) -> Dictionary:

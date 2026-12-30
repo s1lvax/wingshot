@@ -310,12 +310,12 @@ const WEAPONS := {
 		"muzzle_speed": 520.0, # m/s; 0 = the shot lands at once
 		"sprint_out": 0.24,
 		"draw_block": 0.52,
-		"subtitle": "Close-quarters heavy slug. One body shot up to 9 m, heavy pump",
+		"subtitle": "Close-quarters heavy slug. One body shot up to 7 m, two at range",
 		"slot": "primary",
 		"category": "precision",
 		"cost": 2200,
 		"kill_reward": 350,
-		"damage_head": 210,
+		"damage_head": 180,
 		"damage_body": 105,
 		"damage_leg": 65,
 		"wall_penetration": 0.22,
@@ -325,7 +325,7 @@ const WEAPONS := {
 		"mag_size": 4,
 		"reserve_max": 16,
 		"reload_time": 2.30,
-		"falloff": {"head": [18.0, 32.0, 85.0], "body": [8.0, 22.0, 42.0], "leg": [8.0, 22.0, 28.0]},
+		"falloff": {"head": [8.0, 14.0, 75.0], "body": [7.0, 14.0, 52.0], "leg": [7.0, 14.0, 35.0]},
 		"reload_start": 0.45, "reload_shell": 0.46, "reload_end": 0.47,
 		"port_load": true, # an empty chamber is fed first, straight through the port
 		"range_m": 65.0,
@@ -446,7 +446,7 @@ const WEAPONS := {
 		"reload_time": 2.1,
 		# Held for `from` seconds and let go: the rail shot. `full` is a full charge, `cells` what it costs, `short` its share
 		# of the damage with fewer cells left. The rest replaces the numbers of the plain shot.
-		"charged": {"from": 0.50, "full": 0.55, "cells": 2, "short": 0.75, "damage_head": 140, "damage_body": 75, "damage_leg": 50,
+		"charged": {"from": 0.75, "full": 0.85, "cells": 2, "short": 0.75, "damage_head": 140, "damage_body": 75, "damage_leg": 50,
 			"wall_penetration": 0.35, "cycle_time": 0.65, "recoil_pitch": 0.160, "recoil_yaw": 0.030},
 		"range_m": 110.0,
 		"move_speed_mult": 1.03,
@@ -538,11 +538,11 @@ func is_scoped(weapon_id: String) -> bool:
 const VIEW := {
 	"shrike": {"fov": 54.0, "size": 1.18, "hip": Vector3(0.138, -0.148, -0.51), "hip_rot": Vector3(0.5, 2.4, -1.8), "weight": 0.55, "flash": 0.8},
 	"merlin": {"fov": 54.0, "hip": Vector3(0.156, -0.212, -0.545), "hip_rot": Vector3(0.5, 2.2, -1.8), "weight": 0.6, "bolt_travel": 0.07, "flash": 0.7,
-		"optic": {"style": 3, "posts": 0.006, "dots": 3, "tint": Color(0.80, 0.92, 0.86), "ring": 0.90}},
+		"optic": {"style": 0, "posts": 0.009, "dots": 4, "tint": Color(0.80, 0.92, 0.86), "ring": 0.90}},
 	"kestrel": {"fov": 54.0, "hip": Vector3(0.155, -0.200, -0.52), "hip_rot": Vector3(0.6, 2.2, -1.8), "weight": 0.8, "bolt_travel": 0.06, "flash": 0.9,
-		"optic": {"style": 2, "posts": 0.007, "dots": 4, "tint": Color(0.84, 0.94, 0.98), "ring": 0.92}},
+		"optic": {"style": 0, "posts": 0.009, "dots": 4, "tint": Color(0.84, 0.94, 0.98), "ring": 0.92}},
 	"harrier": {"fov": 54.0, "hip": Vector3(0.180, -0.225, -0.56), "hip_rot": Vector3(0.6, 2.4, -2.0), "weight": 1.8, "bolt_travel": 0.115, "flash": 2.2,
-		"optic": {"style": 1, "posts": 0.011, "dots": 5, "tint": Color(0.98, 0.90, 0.78), "ring": 0.84}},
+		"optic": {"style": 0, "posts": 0.009, "dots": 4, "tint": Color(0.98, 0.90, 0.78), "ring": 0.84}},
 	"peregrine": {"fov": 54.0, "hip": Vector3(0.158, -0.205, -0.55), "hip_rot": Vector3(0.5, 2.2, -1.8), "weight": 1.0, "flash": 1.25,
 		"optic": {"style": 0, "posts": 0.009, "dots": 4, "tint": Color(0.88, 0.95, 1.0), "ring": 0.88}},
 	# the three other primaries

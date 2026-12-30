@@ -123,20 +123,20 @@ func test_weapon_unlock_levels() -> void:
 
 func test_skin_objectives_and_unlock_all() -> void:
 	var p := Progression.ensure({"weapon_stats": {"peregrine": {"ground": 20, "kills": 35, "slide": 15, "headshot": 20, "quickscope": 15, "longshot": 10, "wallrun": 15, "aerial": 20, "noscope": 15}}})
-	for s: String in ["carbon", "hazard", "ivory", "cobalt", "relic", "obsidian", "crimson", "azulejo", "solar", "aurora"]:
+	for s: String in ["carbon", "hazard", "ivory", "cobalt", "obsidian", "crimson", "solar"]:
 		ok(SkinCatalog.is_unlocked(p, "peregrine", s), "peregrine " + s + " unlocked by objective")
 	ok(not SkinCatalog.is_unlocked(p, "peregrine", "gilt"), "gilt still needs 100 mastery kills")
 	var partial := Progression.ensure({"weapon_stats": {"peregrine": {"aerial": 7, "longshot": 4}, "knife": {"flying": 10, "slide": 14, "kills": 40}}})
 	eq(SkinCatalog.objective_text(partial, "peregrine", "solar"), "7 / 20 AERIAL KILLS", "solar objective text")
 	eq(SkinCatalog.objective_text(partial, "peregrine", "crimson"), "4 / 10 LONGSHOT KILLS", "crimson sniper objective text")
-	ok(SkinCatalog.is_unlocked(partial, "knife", "relic") and SkinCatalog.is_unlocked(partial, "knife", "crimson"), "melee relic and crimson")
+	ok(SkinCatalog.is_unlocked(partial, "knife", "crimson"), "melee crimson")
 	ok(not SkinCatalog.is_unlocked(partial, "knife", "obsidian"), "melee obsidian needs 15 slide kills")
-	var pack_only := Progression.ensure({"unlocked_skins": ["peregrine:aurora"]})
-	ok(SkinCatalog.is_unlocked(pack_only, "peregrine", "aurora"), "pack unlock shortcut works")
+	var pack_only := Progression.ensure({"unlocked_skins": ["peregrine:solar"]})
+	ok(SkinCatalog.is_unlocked(pack_only, "peregrine", "solar"), "pack unlock shortcut works")
 	var ua := Progression.ensure({"unlock_all": true})
 	ok(Progression.is_weapon_unlocked(ua, "virote") and Progression.is_butterfly_unlocked(ua), "unlock_all opens all weapons")
 	ok(Progression.is_attachment_unlocked(ua, "virote", "laser"), "unlock_all opens all attachments")
-	ok(SkinCatalog.is_unlocked(ua, "virote", "aurora") and SkinCatalog.is_unlocked(ua, "knife", "ember"), "unlock_all opens all skins")
+	ok(SkinCatalog.is_unlocked(ua, "virote", "solar") and SkinCatalog.is_unlocked(ua, "knife", "ember"), "unlock_all opens all skins")
 	# Skin unlock reported in match unlocks when objective completes
 	var m := Progression.ensure({"weapon_stats": {"peregrine": {"longshot": 10}}})
 	var mr := Progression.award_match_xp(m, {"kill": 1, "weapon_stats": {"peregrine": {"kills": 1, "longshot": 1}}})

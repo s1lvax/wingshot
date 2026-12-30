@@ -238,7 +238,7 @@ func test_each_throwable_is_made_ready_in_its_own_way() -> void:
 				ok(_part("fuel") != null, what + ": the fuel is a thing of its own")
 			else:
 				eq([seen.has("pin"), _shown("pin"), _shown("spoon")], [true, false, true], what + ": the pin is out, the spoon is held down")
-			eq(rig._hand_l["b"], "l_brace" if type == "smoke" else "l_away", what + (": the free hand under it" if type == "smoke" else ": one hand is enough"))
+			eq(rig._hand_l["b"], "l_away", what + ": one hand is enough")
 			_end()
 		eq(ways.size(), 3, "three ways of doing it: " + str(ways))
 	GameConfig.reduce_motion = keep

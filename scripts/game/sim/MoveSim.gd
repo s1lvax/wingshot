@@ -53,7 +53,7 @@ const COYOTE_TIME := 0.1
 
 # Thrusters carry a jump, they do not lift a standing body: a full meter is THRUST_TIME of sustained thrust.
 # While it burns, upward speed is held on a line that falls from TOP (full) to FLOOR (empty).
-const THRUST_TIME := 0.7
+const THRUST_TIME := 0.77
 const THRUST_TOP_VY := 7.2
 const THRUST_FLOOR_VY := 3.0
 ## A jump is a jump: the press that leaves the ground (or a wall) never burns fuel, however long it is held. The

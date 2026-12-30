@@ -3,8 +3,8 @@ extends "res://tests/match_kit.gd"
 ## effects, reticles and banners, how all of it is kept and told to the others, and where it shows.
 
 const Wave2 := preload("res://tests/test_ui_wave2.gd") # (its window, and how it measures one)
-const SKINS := ["void", "kintsugi", "reactive", "damascus", "prismatic"]
-const KINDS := {"skin": 5, "trail": 4, "kill": 3, "reticle": 3, "banner": 3}
+const SKINS := ["void", "reactive", "damascus", "prismatic"]
+const KINDS := {"skin": 4, "trail": 4, "kill": 3, "reticle": 3, "banner": 3}
 
 static func _dice(p_seed: int) -> RandomNumberGenerator:
 	var rng := RandomNumberGenerator.new()
@@ -20,8 +20,8 @@ static func _top(more: Dictionary = {}) -> Dictionary:
 func test_what_mythic_is_worth() -> void:
 	eq([SkinCatalog.RARITY_COLORS["mythic"], SkinCatalog.REFUNDS["mythic"]], [Color("#ff2e63"), 2500], "its colour and what a second one pays")
 	eq([UIData.RARITIES[-1], UIData.rarity_color("mythic")], ["mythic", Color("#ff2e63")], "the interface has it on top")
-	eq(SkinCatalog.SKINS.keys().filter(func(s: String) -> bool: return SkinCatalog.SKINS[s]["rarity"] == "mythic"), SKINS, "five skins")
-	eq(SKINS.map(func(s: String) -> int: return SkinCatalog.SKINS[s]["pattern_id"]), [10, 11, 12, 13, 14], "each with a pattern of its own")
+	eq(SkinCatalog.SKINS.keys().filter(func(s: String) -> bool: return SkinCatalog.SKINS[s]["rarity"] == "mythic"), SKINS, "four skins")
+	eq(SKINS.map(func(s: String) -> int: return SkinCatalog.SKINS[s]["pattern_id"]), [10, 12, 13, 14], "each with a pattern of its own")
 	ok(SKINS.all(func(s: String) -> bool: return SkinCatalog.is_universal(s) and SkinCatalog.is_pack_skin(s)), "all out of packs, for every weapon")
 	var by_kind := {}
 	for key: String in MythicCatalog.all():
@@ -106,7 +106,7 @@ func test_a_vault_holds_high_things_of_every_kind() -> void:
 	between(tiers["mythic"] / 1800.0, 0.26, 0.34, "about 3 in 10 Mythic")
 	between(tiers["legendary"] / 1800.0, 0.51, 0.59, "and 55 in 100 legendary")
 	eq(kinds.keys().size(), 5, "skins, trails, kill effects, reticles and banners")
-	eq(p["unlocked_mythics"].size(), 18, "all of them in the end, each once")
+	eq(p["unlocked_mythics"].size(), 17, "all of them in the end, each once")
 	eq(p["xp"], paid, "the refunds are XP")
 	note("vault, 1800 items: %s, of the Mythic ones %s" % [tiers, kinds])
 
@@ -272,6 +272,13 @@ func test_trails_colour_a_shot_and_no_more() -> void:
 	fx.set_process(false)
 	var from := Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0))
 	var seen := func() -> Array: return [fx._beam.map(func(b: Dictionary) -> int: return b["kind"]), fx._own.visible]
+	mm.combatants["a"]["mythic"] = {"trail": "void_ribbon"}
+	mm.playback["active"] = false
+	fx.clear_all()
+	fx.shot("shrike", from, Vector3(0, 1.5, -40), false, "a")
+	fx.shot("shrike", from, Vector3(0, 1.5, -40), true, "a")
+	eq(seen.call(), [[], false], "no tracers or wakes outside killcams")
+	mm.playback["active"] = true
 	for trail: String in ["", "void_ribbon", "solar_arc", "plasma_storm", "ember_wake", "of_nobody"]:
 		mm.combatants["a"]["mythic"] = {"trail": trail}
 		var style: int = MythicCatalog.about("trail", trail).get("style", 0)
@@ -313,6 +320,7 @@ func test_trails_colour_a_shot_and_no_more() -> void:
 	var later: Array = pose.call()
 	GameConfig.reduce_motion = was_rm
 	GameConfig.static_cosmetics = calm
+	mm.playback["active"] = false
 	eq(first.slice(0, 3), later.slice(0, 3), "with static cosmetics it stands still")
 	ok(later[3] < first[3], "and only fades")
 	fx.free()
@@ -492,8 +500,8 @@ func test_the_mythic_pages_fit_in_both_windows() -> void:
 				page._mythic_tab.pressed.emit()
 				await w._settle(0.04)
 				w._fits(page, w._area(m), "%s loadout, Mythic, %s" % [said, weapon])
-				eq([page.mythics.size(), page.arts.size(), page._mythic_row.is_visible_in_tree(), page._worn.is_visible_in_tree(), page.numbers.is_visible_in_tree()], [5, 10, true, true, false], "skins under the stage, the rest beside it")
-				eq(page.mythics.filter(func(c: PageLoadout.MythicCard) -> bool: return c.locked).size(), 0 if all_of_it else 5, "open or shut")
+				eq([page.mythics.size(), page.arts.size(), page._mythic_row.is_visible_in_tree(), page._worn.is_visible_in_tree(), page.numbers.is_visible_in_tree()], [4, 10, true, true, false], "skins under the stage, the rest beside it")
+				eq(page.mythics.filter(func(c: PageLoadout.MythicCard) -> bool: return c.locked).size(), 0 if all_of_it else 4, "open or shut")
 			page._show("peregrine")
 			page._parts_tab.pressed.emit()
 			await w._settle(0.04)
