@@ -5,12 +5,12 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available-ffae2e?style=flat-square" alt="Source-Available License"></a>
   <a href="https://godotengine.org"><img src="https://img.shields.io/badge/engine-Godot%204.8-478cbf?style=flat-square&logo=godot-engine&logoColor=white" alt="Godot 4.8"></a>
-  <a href="https://wingshot.cesario.sh"><img src="https://img.shields.io/badge/platforms-Windows%20%26%20Linux-2b3036?style=flat-square" alt="Windows and Linux"></a>
+  <a href="https://wingshot.online"><img src="https://img.shields.io/badge/platforms-Windows%20%26%20Linux-2b3036?style=flat-square" alt="Windows and Linux"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-38b6c9?style=flat-square" alt="PRs Welcome"></a>
 </p>
 
 <p align="center">
-  <a href="https://wingshot.cesario.sh"><strong>Play &amp; 3D Armory</strong></a> &middot;
+  <a href="https://wingshot.online"><strong>Play &amp; 3D Armory</strong></a> &middot;
   <a href="#gameplay">Gameplay</a> &middot;
   <a href="#arsenal">Arsenal</a> &middot;
   <a href="#arenas">Arenas</a> &middot;
@@ -133,7 +133,7 @@ Players vote on the next map in the lobby, and servers rotate arenas automatical
 
 ## Play
 
-Download prebuilt alpha releases for Windows or Linux and inspect the 3D weapon viewer at **[wingshot.cesario.sh](https://wingshot.cesario.sh)**.
+Download prebuilt alpha releases for Windows or Linux and inspect the 3D weapon viewer at **[wingshot.online](https://wingshot.online)**.
 
 > **Windows note:** Alpha builds are unsigned right now. When SmartScreen appears, pick **More info**, then **Run anyway**.
 
