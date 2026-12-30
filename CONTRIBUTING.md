@@ -26,7 +26,11 @@ Pick relevant suites for the area you changed (`movement`, `holds`, `bullet_cam`
 - Explain what changed and how you tested it.
 - Include a screenshot or short clip for visual, map, animation, or UI changes.
 - Do not commit secrets, tokens, personal photos, or large temporary renders.
-- Use CC0 or MIT-compatible assets and add attribution to `assets/CREDITS-third-party.md`.
+- Use original work you own or CC0/permissively licensed third-party assets and add attribution to `assets/CREDITS-third-party.md`.
+
+## Contribution License
+
+By submitting a pull request, patch, or asset to WINGSHOT, you confirm that you have the right to contribute it and grant WINGSHOT (`s1lvax`) a perpetual, worldwide, irrevocable, royalty-free license to include, modify, and ship your contribution under the [WINGSHOT Source-Available License](LICENSE).
 
 ## Ideas & Bug Reports
 
