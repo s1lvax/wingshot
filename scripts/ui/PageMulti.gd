@@ -4,38 +4,47 @@ extends Control
 
 signal lobby # in a game: on to where everybody waits
 
-const RIGHT := 440.0
+signal quick_join
 
 var beacon: LanBeacon
 var chosen: PagePlay # the match picked on the play page: the one that would be hosted
 
 var _list := UI.vbox(8)
-var _none := Sweep.new()
+var _none := UI.label("No servers found. Enter an address to join directly.", "body", UI.MUTED)
 var _name_row: Glass
 var _name := LineEdit.new()
 var _pending_join := ""
 var _row := UI.hbox(12)
 var _addr := LineEdit.new()
 var _join_btn := Tile.new("Join")
-var _quick_btn := Tile.new("Quick Play", true)
+var _quick_btn := Tile.new("EU Quick Join", true)
 var _host_btn := Tile.new("Host")
 var _stop_btn := Tile.new("Stop")
 var _lobby_btn := Tile.new("Lobby", true)
 var _update_btn := Tile.new("Update", true)
 var _room := Room.new()
 var _public_servers: Array = []
-var _quick_pending := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var left := UI.vbox(12)
+	var left := UI.vbox(16)
 	add_child(left)
 	UI.full(left)
-	left.offset_right = -RIGHT - 20
+	left.add_child(_room)
+	var actions := UI.hbox(14)
+	left.add_child(actions)
+	for pair: Array in [[_update_btn, _update], [_lobby_btn, lobby.emit], [_quick_btn, quick_join.emit], [_host_btn, _host], [_stop_btn, _stop]]:
+		var button: Tile = pair[0]
+		button.custom_minimum_size.y = 56
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.pressed.connect(pair[1])
+		actions.add_child(button)
+	left.add_child(UI.header("Servers  /  Recent"))
 	var field := Control.new()
 	field.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	field.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(field)
+	_none.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	field.add_child(_none)
 	UI.full(_none)
 	var scroll := ScrollContainer.new()
@@ -51,12 +60,14 @@ func _ready() -> void:
 	left.add_child(_name_row)
 	var nrow := UI.hbox(0)
 	_name_row.add_child(nrow)
-	var ncap := UI.label("Callsign", "h3", Color(UI.TEXT, 0.78))
+	var ncap := UI.label("Account", "h3", Color(UI.TEXT, 0.78))
 	ncap.add_theme_font_size_override("font_size", 23)
 	ncap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nrow.add_child(UI.spacer(20))
 	nrow.add_child(ncap)
-	_name.placeholder_text = "ENTER USERNAME"
+	_name.editable = false
+	_name.focus_mode = Control.FOCUS_NONE
+	_name.placeholder_text = "OPERATOR"
 	_name.max_length = 18
 	_name.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_name.custom_minimum_size.x = 340
@@ -66,15 +77,7 @@ func _ready() -> void:
 		var npad := StyleBoxEmpty.new()
 		npad.content_margin_right = 20
 		_name.add_theme_stylebox_override(st, npad)
-	_name.text_changed.connect(func(t: String) -> void:
-		var clean := t.strip_edges()
-		if clean != "":
-			GameConfig.player_name = clean
-			GameConfig.save_settings())
 	GameConfig.settings_changed.connect(_show_name) # an account may bring one
-	_name.text_submitted.connect(func(_t: String) -> void: _submit_name())
-	_name.focus_entered.connect(func() -> void: Motion.to(_name_row, "glow", 1.0, 0.12))
-	_name.focus_exited.connect(func() -> void: Motion.to(_name_row, "glow", 0.0, 0.12))
 	nrow.add_child(_name)
 	left.add_child(_row)
 	var box := Glass.make(0, 0.74, 12.0)
@@ -84,7 +87,7 @@ func _ready() -> void:
 	_row.add_child(box)
 	_addr.placeholder_text = "DIRECT CONNECT   /   EU.WINGSHOT.ONLINE"
 	_addr.add_theme_font_override("font", UI.font("num"))
-	_addr.add_theme_font_size_override("font_size", 26)
+	_addr.add_theme_font_size_override("font_size", 22)
 	for st: String in ["normal", "focus", "read_only"]:
 		var pad := StyleBoxEmpty.new()
 		pad.content_margin_left = 22
@@ -93,22 +96,10 @@ func _ready() -> void:
 	_addr.focus_exited.connect(func() -> void: Motion.to(box, "glow", 0.0, 0.12))
 	_addr.text_submitted.connect(func(_t: String) -> void: _join(_addr.text))
 	box.add_child(_addr)
-	_join_btn.custom_minimum_size.x = 200
-	_join_btn.add_theme_font_size_override("font_size", 34)
+	_join_btn.custom_minimum_size.x = 122
+	_join_btn.add_theme_font_size_override("font_size", 24)
 	_join_btn.pressed.connect(func() -> void: _join(_addr.text))
 	_row.add_child(_join_btn)
-	var right := UI.vbox(12)
-	add_child(right)
-	right.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	right.offset_left = -RIGHT
-	_room.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_room)
-	for b: Array in [[_update_btn, _update], [_lobby_btn, func() -> void: lobby.emit()], [_quick_btn, _quick_play], [_host_btn, _host], [_stop_btn, _stop]]:
-		var t: Tile = b[0]
-		t.custom_minimum_size.y = 72
-		t.add_theme_font_size_override("font_size", 34)
-		t.pressed.connect(b[1])
-		right.add_child(t)
 	NetManager.connection_status_changed.connect(func(text: String) -> void:
 		_room.say = text.to_upper()
 		refresh())
@@ -122,13 +113,12 @@ func _ready() -> void:
 		refresh())
 
 func _show_name() -> void:
-	if not _name.has_focus(): # (whoever is writing one is not disturbed)
-		_name.text = "" if GameConfig.player_name.strip_edges() in ["", "Operator"] else GameConfig.player_name
+	var n := UIData.player_name()
+	_name.text = n if n.strip_edges() != "" else "Operator"
 
 func open() -> void:
 	_show_name()
 	_pending_join = ""
-	_quick_pending = false
 	fill()
 	if DisplayServer.get_name() != "headless":
 		refresh_directory()
@@ -155,57 +145,6 @@ func set_public_servers(list: Array) -> void:
 				Boot.flag_update(ver)
 				break
 	fill()
-	if _quick_pending:
-		_quick_pending = false
-		_join_best_public()
-
-func _quick_play() -> void:
-	var uname := _name.text.strip_edges()
-	if uname == "":
-		uname = GameConfig.player_name.strip_edges()
-		if uname == "":
-			uname = "Operator"
-		_name.text = uname
-		GameConfig.player_name = uname
-		GameConfig.save_settings()
-	if _public_servers.is_empty():
-		if DisplayServer.get_name() != "headless" and UIData.account() != null and UIData.account().has_method("fetch_servers"):
-			_quick_pending = true
-			_room.say = "SEARCHING SERVERS..."
-			_room.queue_redraw()
-			refresh_directory()
-			return
-		_quick_btn.refuse()
-		_room.say = "NO PUBLIC SERVERS"
-		_room.queue_redraw()
-		return
-	_join_best_public()
-
-func _join_best_public() -> void:
-	var best: Dictionary = {}
-	var best_score := -1
-	for s: Variant in _public_servers:
-		if not (s is Dictionary):
-			continue
-		var humans := int(s.get("humans", 0))
-		var cap := int(s.get("max_players", 15))
-		var ver := str(s.get("version", ""))
-		if humans >= cap or (ver != "" and ver != NetManager.version):
-			continue
-		var score := (1000 + humans) if humans > 0 else 0
-		if chosen != null and str(s.get("mode", "")) == chosen.mode:
-			score += 500
-		if score > best_score:
-			best_score = score
-			best = s
-	if best.is_empty():
-		_quick_btn.refuse()
-		_room.say = "NO PUBLIC SERVERS"
-		_room.queue_redraw()
-		return
-	var target := "%s:%d" % [str(best.get("address", "")), int(best.get("port", NetManager.DEFAULT_PORT))]
-	_addr.text = target
-	_join(target)
 
 func refresh() -> void:
 	_room.game = chosen
@@ -221,7 +160,7 @@ func refresh() -> void:
 	_name_row.visible = not on
 	_row.visible = not on
 	_list.visible = not on
-	_none.visible = on or _list.get_child_count() == 0
+	_none.visible = not on and _list.get_child_count() == 0
 	_room.queue_redraw()
 	_none.queue_redraw()
 	if is_visible_in_tree() and get_viewport().gui_get_focus_owner() == null: # (what had it has just gone)
@@ -250,7 +189,7 @@ func _submit_name() -> void:
 		_addr.grab_focus()
 
 func _host() -> void:
-	var uname := _name.text.strip_edges()
+	var uname := UIData.player_name().strip_edges()
 	if uname != "" and uname != GameConfig.player_name:
 		GameConfig.player_name = uname
 		GameConfig.save_settings()
@@ -273,14 +212,9 @@ func _join(address: String) -> void:
 		_join_btn.refuse()
 		_addr.grab_focus()
 		return
-	var uname := _name.text.strip_edges()
+	var uname := UIData.player_name().strip_edges()
 	if uname == "":
-		_pending_join = a
-		_join_btn.refuse()
-		_room.say = "ENTER A CALLSIGN"
-		_room.queue_redraw()
-		_name.grab_focus()
-		return
+		uname = "Operator"
 	if uname != GameConfig.player_name:
 		GameConfig.player_name = uname
 		GameConfig.save_settings()
@@ -364,129 +298,26 @@ class GameTile extends Tile:
 		custom_minimum_size.y = 78
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	func _draw() -> void:
-		var on := has_focus()
 		var live := players > 0 or is_public
 		var y := size.y * 0.5
-		draw_rect(Rect2(0, 0, 4, size.y), UI.ACCENT if is_public else (UI.TEXT if live else Color(1, 1, 1, 0.14)))
-		UI.draw_text(self, "head", Vector2(26, y + 11), host if live else address, 30, UI.TEXT if live or on else Color(UI.TEXT, 0.6))
+		UI.rail(self, size, false, has_focus())
+		UIData.draw_fit(self, "head", Vector2(18, y - 1 if live else y + 9), host if live else address, 25, UI.TEXT, size.x - 156)
 		if live:
-			UI.draw_text(self, "data", Vector2(size.x * 0.42, y + 5), meta if meta != "" else address, 13, Color(UI.ACCENT if is_public else UI.TEXT, 0.78 if is_public else 0.6))
-			var slots := mini(max_players, 16)
-			for i in slots:
-				Icons.put(self, "slant", Rect2(size.x - 330 + i * 9.0, y - 9, 8, 18), UI.ACCENT if (is_public and i < players) else (UI.TEXT if i < players else Color(1, 1, 1, 0.13)))
-			var count_txt := "%d/%d" % [players, max_players] if is_public else str(players)
-			UI.draw_num(self, "num", Vector2(size.x - 180, y + 10), count_txt, 24 if is_public else 28, UI.TEXT)
-		if on:
-			UI.draw_text(self, "head", Vector2(0, y + 9), "JOIN", 26, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 42)
-			draw_colored_polygon(PackedVector2Array([Vector2(size.x - 32, y - 7), Vector2(size.x - 23, y), Vector2(size.x - 32, y + 7)]), UI.ACCENT)
+			UIData.draw_fit(self, "data", Vector2(18, y + 23), meta if meta != "" else address, 13, UI.MUTED, size.x - 140)
+			UI.draw_text(self, "num", Vector2(size.x - 136, y + 8), "%d / %d" % [players, max_players], 22, UI.TEXT)
+		Glyphs.draw(self, "next", Vector2(size.x - 26, y), 22, UI.ACCENT if has_focus() else UI.DIM)
 
-# ------------------------------------------------------------------ nobody there: it keeps listening. In a game: the others in it
-class Sweep extends Control:
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var g := Glass.make(0, 0.74, 18.0)
-		g.show_behind_parent = true
-		add_child(g)
-		UI.full(g)
-	func _ready() -> void:
-		UI.only_when_shown(self)
-	func _process(_delta: float) -> void:
-		if not Motion.still():
-			queue_redraw()
-	func _draw() -> void:
-		var on := NetManager.is_hosting or NetManager.is_connected_client
-		var c := size * 0.5 - Vector2(0, 0 if on else 26)
-		var r := minf(size.y * 0.36, size.x * 0.3)
-		for i in range(1, 5):
-			draw_arc(c, r * i / 4.0, 0, TAU, 96, Color(UI.TEXT, 0.10 + 0.05 * i), 1.0, true)
-		for i in 72:
-			var d := Vector2.from_angle(TAU * i / 72.0)
-			draw_line(c + d * r * 1.03, c + d * r * (1.08 if i % 6 == 0 else 1.05), Color(UI.TEXT, 0.5 if i % 6 == 0 else 0.25), 1.0, true)
-		draw_line(c - Vector2(r, 0), c + Vector2(r, 0), Color(UI.TEXT, 0.12), 1.0)
-		draw_line(c - Vector2(0, r), c + Vector2(0, r), Color(UI.TEXT, 0.12), 1.0)
-		var at := Time.get_ticks_msec() * 0.0011
-		for i in 26:
-			var a := at - i * 0.028
-			draw_colored_polygon(PackedVector2Array([c, c + Vector2.from_angle(a) * r, c + Vector2.from_angle(a - 0.03) * r]), Color(UI.TEXT, 0.20 * pow(1.0 - i / 26.0, 2.0)))
-		draw_line(c, c + Vector2.from_angle(at) * r, Color(UI.TEXT, 0.8), 1.5, true)
-		if not on:
-			UI.draw_text(self, "head", Vector2(0, size.y - 32), "NO GAMES", 30, Color(UI.TEXT, 0.7), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-			return
-		var names := PageMulti.people().filter(func(p: Array) -> bool: return not p[1])
-		if names.is_empty() and NetManager.is_connected_client:
-			names = [["HOST"]] # (in its menu it is not among the players yet)
-		for i in names.size():
-			var a := 0.7 + i * 2.4
-			var p := c + Vector2.from_angle(a) * r * (0.42 + 0.36 * fposmod(i * 0.62, 1.0))
-			var lit := 1.0 if Motion.still() else exp(-fposmod(at - a, TAU) * 0.9) # the hand has just gone over it
-			draw_circle(p, 5.0, Color(UI.ACCENT, 0.45 + 0.55 * lit))
-			draw_arc(p, 9.0 + 16.0 * (1.0 - lit), 0, TAU, 40, Color(UI.ACCENT, 0.7 * lit), 1.5, true)
-			UI.draw_text(self, "head", p + Vector2(18, 7), names[i][0], 20, Color(UI.TEXT, 0.45 + 0.55 * lit))
-
-# ------------------------------------------------------------------ your own end of the line
 class Room extends Control:
 	var game: PagePlay
 	var say := ""
 	var versions: Array = [] # [the host's, yours] when they differ
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		var g := Glass.make(0, 0.80, 18.0)
-		g.show_behind_parent = true
-		add_child(g)
-		UI.full(g)
+		custom_minimum_size.y = 52
 	func _draw() -> void:
-		var w := size.x
-		var on := NetManager.is_hosting
-		var joined := NetManager.is_connected_client
-		var joining := joined and say.begins_with("CONNECTING")
-		var lost: String = {"CONNECTION FAILED": "NO ANSWER", "THE HOST CLOSED THE MATCH": "HOST LEFT"}.get(say, "")
-		var word := "HOSTING" if on else ("JOINING" if joining else ("JOINED" if joined else (lost if lost != "" else "OFFLINE")))
-		UI.draw_text(self, "stencil", Vector2(22, 66), word, 56, UI.TEXT if on or joined else (UI.DANGER if lost != "" else Color(UI.TEXT, 0.55)))
-		draw_rect(Rect2(1, 88, w - 2, UI.hair), UI.LINE)
+		if game == null:
+			return
+		var status := say if say != "" else "EU OFFICIAL     /     " + UI.mode_name(game.mode).to_upper()
 		if not versions.is_empty():
-			for i in 2:
-				var x := 22.0 + i * (w - 44.0) * 0.5
-				UI.draw_text(self, "cond", Vector2(x, 122), ["HOST", "YOU"][i], 15, UI.MUTED)
-				UI.draw_text(self, "num", Vector2(x, 160), str(versions[i]), 36, UI.DANGER if i == 1 else UI.TEXT)
-			return
-		if not on and not joined:
-			_would_host(w)
-			return
-		UI.draw_text(self, "cond", Vector2(22, 118), "ADDRESS", 15, UI.MUTED)
-		UI.draw_text(self, "num", Vector2(22, 158), NetManager.get_local_lan_ip() if on else NetManager.last_address, 40, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, w - 44)
-		if joining:
-			return
-		var people := PageMulti.people()
-		var y := 184.0
-		UI.draw_text(self, "cond", Vector2(22, y + 26), "PLAYERS", 15, UI.MUTED)
-		UI.draw_num(self, "num", Vector2(22, y + 27), str(people.size()), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 44)
-		y += 40.0
-		for p: Array in people:
-			if y > size.y - 90.0:
-				break
-			draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
-			if p[1]:
-				Badges.draw_tier(self, UIData.level()["tier"], Vector2(38, y + 21), 16)
-			else:
-				Icons.draw(self, "diamond", Vector2(33, y + 21), 10, UI.TEXT)
-			UI.draw_text(self, "head", Vector2(66, y + 29), p[0], 23, UI.TEXT)
-			y += 42.0
-		if joined:
-			draw_rect(Rect2(1, size.y - 48.0, w - 2, UI.hair), UI.LINE)
-			UI.draw_text(self, "cond", Vector2(22, size.y - 18.0), "WAITING FOR HOST", 16, UI.ACCENT)
-	func _would_host(w: float) -> void:
-		var pr := Rect2(2, 90, w - 4, 200)
-		PagePlay.draw_cover(self, UI.map_pic(game.map_id), pr, Color(0.8, 0.8, 0.8), Vector2(0.5, 0.45))
-		UI.draw_fade_up(self, Rect2(2, 150, w - 4, 140), Color(0.022, 0.025, 0.03, 0.96))
-		UIData.draw_fit(self, "stencil", Vector2(20, 262), "CUSTOM LOBBY", 54, UI.TEXT, w - 40)
-		UIData.draw_fit(self, "cond", Vector2(22, 284), "%s   ·   MAP VOTED IN LOBBY" % UI.mode_name(game.mode).to_upper(), 16, UI.MUTED, w - 44)
-		var y := 298.0
-		for r: Array in [["PLAYERS", str(game.places())], ["BOTS", GameConfig.bot_difficulty.to_upper()], ["ADDRESS", NetManager.get_local_lan_ip()]]:
-			draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
-			UI.draw_text(self, "cond", Vector2(22, y + 30), r[0], 15, UI.MUTED)
-			UI.draw_text(self, "num", Vector2(22, y + 32), r[1], 23, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 44)
-			y += 46.0
-		draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
-		if say.begins_with("COULD NOT") or say.begins_with("NO PUBLIC"):
-			UI.draw_text(self, "cond", Vector2(22, y + 28), say, 16, UI.DANGER, HORIZONTAL_ALIGNMENT_LEFT, w - 44)
+			status = "HOST  %s      /      LOCAL  %s" % versions
+		UIData.draw_fit(self, "cond", Vector2(0, 29), status, 17, UI.ACCENT, size.x)

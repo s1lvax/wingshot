@@ -1,6 +1,6 @@
 class_name Stepper
 extends Tile
-## One choice out of a few on one row: its name, and the value between two arrows with a mark for each choice under it.
+## One choice out of a few on one row: its name, and the value between two arrows.
 ## Left and right change it, a press steps on.
 
 signal picked(value: Variant)
@@ -17,7 +17,7 @@ static func make(p_title: String, p_options: Array, current: Variant) -> Stepper
 	var s := Stepper.new()
 	s.title = p_title.to_upper()
 	s.options = p_options
-	s.custom_minimum_size.y = 56
+	s.custom_minimum_size.y = 50
 	s.set_value(current)
 	return s
 
@@ -38,7 +38,7 @@ func step(dir: int) -> void:
 	picked.emit(options[index][0])
 
 func _zone() -> float:
-	return size.x - minf(330.0, size.x * 0.60)
+	return 0.0 if title == "" else size.x - minf(330.0, size.x * 0.60)
 
 func _gui_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_left", true):
@@ -54,15 +54,12 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var on := has_focus()
 	var y := size.y * 0.5
-	UI.draw_text(self, "head", Vector2(20, y + 8), title, 23, UI.TEXT if on else Color(UI.TEXT, 0.78))
 	var a := _zone() + 14.0
 	var b := size.x - 18.0
-	var ink := UI.ACCENT if on else Color(UI.TEXT, 0.5)
+	UIData.draw_fit(self, "bold", Vector2(14, y + 6), title, 16, UI.TEXT if on else UI.MUTED, a - 36)
+	var ink := UI.ACCENT if on else UI.MUTED
 	for side: float in [-1.0, 1.0]:
-		var x := (a if side < 0.0 else b) + (_kick * 5.0 if side * _kick > 0.0 else 0.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(x, y - 7), Vector2(x + 8.0 * side, y), Vector2(x, y + 7)]), ink)
-	UI.draw_text(self, "head", Vector2(a + 10 + _kick * 8.0, y + 5), str(options[index][1]).to_upper(), 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, b - a - 20)
-	var n := options.size()
-	var w := minf(16.0, (b - a - 60.0) / n)
-	for i in n:
-		draw_rect(Rect2((a + b - w * n) * 0.5 + i * w + 1.5, y + 14, w - 3.0, 2), ink if i == index else Color(1, 1, 1, 0.18))
+		var x := (a if side < 0.0 else b) + (_kick * 4.0 if side * _kick > 0.0 else 0.0)
+		draw_polyline(PackedVector2Array([Vector2(x, y - 6), Vector2(x + 6 * side, y), Vector2(x, y + 6)]), ink, 2, true)
+	if not options.is_empty():
+		UIData.draw_fit(self, "head", Vector2(a + 8, y + 8), str(options[index][1]).to_upper(), 22, UI.TEXT, b - a - 16, HORIZONTAL_ALIGNMENT_CENTER)

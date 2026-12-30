@@ -5,8 +5,10 @@ extends Control
 ## the mode and may cut the wait short.
 
 signal loadout
+signal leave
+signal map_changed(id: String)
 
-const LEFT := 480.0
+const LEFT := PagePlay.LEFT
 const SOON := 5.0 # the last seconds: they are heard
 const PLACES := 16
 
@@ -18,44 +20,70 @@ var start_btn := Tile.new("Start now", true)
 
 var _roster := Roster.new()
 var _bar := LaunchBar.new()
+var _switch_btn := Tile.new("Switch team")
+var _chat := ChatBox.new(true)
 var _class := Tile.new("Loadout")
+var _exit := Tile.new("Leave lobby")
+var _plan := Tile.SubTab.new("Tactical map")
+var _caption := UI.label("Map vote", "cap")
+var _hero := PagePlay.MapView.new()
+var intel := false
+var _preview := ""
 var _said := 0 # the last second that was heard
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_roster)
-	_roster.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	_roster.offset_right = LEFT
-	var right := UI.vbox(12)
+	var left := UI.vbox(12)
+	add_child(left)
+	left.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	left.offset_top = 34
+	left.offset_bottom = -40
+	left.offset_right = LEFT
+	_roster.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(_roster)
+	_chat.custom_minimum_size.y = 128
+	left.add_child(_chat)
+	start_btn.custom_minimum_size.y = 58
+	start_btn.pressed.connect(start)
+	left.add_child(start_btn)
+	var actions := UI.hbox(10)
+	left.add_child(actions)
+	for b: Tile in [_switch_btn, _class, _exit]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size.y = 48
+		actions.add_child(b)
+	_switch_btn.pressed.connect(MatchManager.request_switch_team)
+	_class.pressed.connect(loadout.emit)
+	_exit.pressed.connect(leave.emit)
+	var right := UI.vbox(14)
 	add_child(right)
-	UI.full(right)
-	right.offset_left = LEFT + 20
+	UI.inset(right, 566, 40, 0, 40)
 	var row := UI.hbox(8)
 	right.add_child(row)
 	for m: String in PagePlay.MODES:
+		if m == "freeplay":
+			continue
 		var t := ModeChip.new(m)
 		t.pressed.connect(set_match.bind(m))
 		row.add_child(t)
 		modes[m] = t
-	row = UI.hbox(12)
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_hero.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_hero)
+	row = UI.hbox(18)
+	row.add_child(_caption)
+	row.add_child(UI.spacer(0, true))
+	_plan.pressed.connect(toggle_intel)
+	row.add_child(_plan)
+	right.add_child(row)
+	row = UI.hbox(14)
 	right.add_child(row)
 	for m: Dictionary in UI.MAPS:
 		var t := MapVote.new(m["id"], m["name"])
-		t.pressed.connect(vote.bind(m["id"]))
+		t.focus_entered.connect(_show_map.bind(t.id))
+		t.pressed.connect(_pick_map.bind(t.id))
 		row.add_child(t)
 		maps[m["id"]] = t
 	right.add_child(_bar)
-	row = UI.hbox(12)
-	right.add_child(row)
-	for b: Array in [[_class, func() -> void: loadout.emit(), 1.0], [start_btn, start, 1.0]]:
-		var t: Tile = b[0]
-		t.custom_minimum_size.y = 72
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.size_flags_stretch_ratio = b[2]
-		t.add_theme_font_size_override("font_size", 34 if t != _class else 26)
-		t.pressed.connect(b[1])
-		row.add_child(t)
 	NetManager.peer_list_changed.connect(refresh)
 	MatchManager.state_changed.connect(refresh)
 	MatchManager.lobby_changed.connect(func(_s: Dictionary) -> void: refresh())
@@ -63,19 +91,31 @@ func _ready() -> void:
 	UI.only_when_shown(self)
 
 func open() -> void:
+	intel = false
+	_preview = ""
 	if chosen != null:
-		if host():
-			MatchManager.enter_lobby(chosen.mode, chosen.map_id) # (one that is open keeps its people and votes)
+		if host() and MatchManager.lobby_state["status"] not in ["waiting", "countdown"]:
+			MatchManager.enter_lobby(chosen.mode, chosen.map_id if NetManager.is_hosting else "")
 		chosen.mode = MatchManager.lobby_state["mode"]
-		chosen.map_id = MatchManager.lobby_state["map_id"]
 	refresh()
-	Motion.enter(_roster, 0.03, Vector2(-26, 0))
-	var i := 0
-	for t: Control in modes.values() + maps.values():
-		Motion.enter(t, 0.04 + 0.02 * i, Vector2(0, 18))
-		i += 1
-	Motion.enter(_bar, 0.16, Vector2(0, 18))
-	(maps.values()[0] as Control).grab_focus.call_deferred()
+	(maps[ahead(state)] as Control).grab_focus.call_deferred()
+
+func _show_map(id: String) -> void:
+	_preview = id
+	_hero.show_map(id, state["mode"], false, intel)
+	map_changed.emit(id)
+
+func toggle_intel() -> void:
+	intel = not intel
+	_plan.text = "CLOSE MAP" if intel else "TACTICAL MAP"
+	_show_map(_preview)
+
+func _pick_map(id: String) -> void:
+	if NetManager.is_hosting:
+		NetManager.send_lobby_config(state["mode"], id)
+	else:
+		vote(id)
+	_show_map(id)
 
 static func host() -> bool:
 	return not NetManager.is_connected_client
@@ -103,7 +143,7 @@ static func read(s: Dictionary, me: String) -> Dictionary:
 		var p: Dictionary = people[k] if people is Dictionary else k
 		var id := str(p.get("id", k if people is Dictionary else ""))
 		out["players"].append({"id": id, "name": str(p.get("name", p.get("callsign", "Player"))), "level": int(p.get("level", 0)), "operator": str(p.get("operator", p.get("skin", ""))),
-			"host": bool(p.get("host", p.get("is_host", id == "p1"))), "me": id == me})
+			"team": str(p.get("team", "attack")), "host": bool(p.get("host", p.get("is_host", id == "p1"))), "me": id == me})
 		if id == me and p.has("vote") and out["mine"] == "":
 			out["mine"] = str(p["vote"])
 	return out
@@ -144,12 +184,17 @@ func refresh() -> void:
 		t.visible = m in allowed
 		t.votes = int(state["votes"].get(m, 0))
 		t.leads = m == next
-		t.chosen = m == state["mine"]
+		t.chosen = m == (state["map_id"] if NetManager.is_hosting else state["mine"])
 		if t.leads:
 			_bar.next = t.title
 	start_btn.visible = leads()
 	start_btn.disabled = late
-	_class.text = "LOADOUT  /  %s" % str(UIData.class_now()["name"]).to_upper()
+	_switch_btn.visible = str(state["mode"]) == "snd"
+	_exit.text = "STOP HOSTING" if NetManager.is_hosting else "LEAVE LOBBY"
+	_caption.text = "Starting map" if NetManager.is_hosting else "Map vote"
+	_plan.text = "CLOSE MAP" if intel else "TACTICAL MAP"
+	if is_visible_in_tree() and state["status"] != "idle":
+		_show_map(_preview if _preview in allowed else next)
 	_roster.state = state
 
 func _me() -> Dictionary:
@@ -208,7 +253,7 @@ class Roster extends Control:
 			UI.draw_text(self, "cond", Vector2(23, 86), "ADDRESS", 14, UI.MUTED)
 			UI.draw_text(self, "num", Vector2(0, 87), address, 20, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 22)
 		var top := 102.0 if address != "" else 78.0
-		var rh := clampf((size.y - top - 8.0) / maxi(people.size(), 1), 38.0, 54.0)
+		var rh := clampf((size.y - top - 8.0) / maxi(people.size(), 1), 22.0, 52.0)
 		for i in people.size():
 			_one(people[i], top + i * rh, rh, w)
 	func _one(p: Dictionary, y: float, h: float, w: float) -> void:
@@ -231,6 +276,11 @@ class Roster extends Control:
 			UI.draw_text(self, "num", Vector2(x, mid + 7), str(int(p["level"])), 18, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 36)
 			x += 48
 		var end := w - 22.0
+		if str(state.get("mode", "")) == "snd":
+			var pteam := str(p.get("team", "attack"))
+			var tag := "ATK" if pteam == "attack" else "DEF"
+			UI.draw_text(self, "cond", Vector2(0, mid + 5), tag, 14, UI.team_color(pteam), HORIZONTAL_ALIGNMENT_RIGHT, end)
+			end -= UI.text_w("cond", tag, 14) + 12
 		var role := UIMap.operator_callsign(str(p["operator"]))
 		UI.draw_text(self, "cond", Vector2(0, mid + 5), role, 14, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, end)
 		end -= UI.text_w("cond", role, 14) + 12
@@ -252,7 +302,7 @@ class ModeChip extends Tile:
 	func _init(p_id: String) -> void:
 		super()
 		id = p_id
-		custom_minimum_size.y = 64
+		custom_minimum_size.y = 48
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	func _draw() -> void:
 		var on := has_focus() or chosen
@@ -261,46 +311,19 @@ class ModeChip extends Tile:
 			draw_rect(Rect2(0, 0, 4, size.y), UI.ACCENT)
 
 # ------------------------------------------------------------------ a map, and how many want it
-class MapVote extends Tile:
-	var id := ""
-	var title := ""
-	var votes := 0:
-		set(v):
-			if v > votes and is_inside_tree():
-				hit()
-			votes = v
-			queue_redraw()
-	var leads := false:
-		set(v):
-			leads = v
-			queue_redraw()
-	func _init(p_id: String, p_title: String) -> void:
-		super()
-		id = p_id
-		title = p_title.to_upper()
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+class MapVote extends PagePlay.MapTile:
+	var votes := 0
+	var leads := false
 	func _draw() -> void:
-		var on := has_focus()
-		var w := size.x
-		var h := size.y
-		var lit := 1.0 if on or leads else 0.6
-		PagePlay.draw_cover(self, UI.map_pic(id), Rect2(2, 2, w - 4, h - 4), Color(lit, lit, lit), Vector2(0.5, 0.45))
-		UI.draw_fade_up(self, Rect2(2, h - 190, w - 4, 188), Color(0.02, 0.023, 0.028, 0.95))
-		UIData.draw_fit(self, "stencil", Vector2(18, h - 58), title, 50, UI.TEXT, w - 110)
-		UI.draw_num(self, "digit", Vector2(0, h - 56), str(votes), 72, UI.TEXT if votes > 0 else UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
-		UI.draw_text(self, "cond", Vector2(0, h - 34), "VOTE" if votes == 1 else "VOTES", 14, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
-		var cell := minf(13.0, (w - 100.0) / PLACES)
-		for i in votes:
-			Icons.put(self, "slant", Rect2(18 + i * cell, h - 46, cell - 2.0, 16), UI.TEXT)
+		super()
+		if not NetManager.is_hosting:
+			draw_rect(Rect2(10, 9, 88, 25), Color(UI.INK, 0.82))
+			UI.draw_text(self, "cond", Vector2(18, 27), "%d VOTE%s" % [votes, "" if votes == 1 else "S"], 14, UI.TEXT)
 		if leads:
-			draw_rect(Rect2(1, h - 5, w - 14, 4), UI.ACCENT)
-		if chosen:
-			draw_chosen(26)
+			draw_rect(Rect2(0, size.y - 4, size.x, 4), UI.ACCENT)
 
-# ------------------------------------------------------------------ how long to the next match, and where it is
 class LaunchBar extends Control:
-	const SIZE := 46
+	const SIZE := 32
 	var next := "": # the map that would be played now
 		set(v):
 			next = v
@@ -309,7 +332,7 @@ class LaunchBar extends Control:
 	var _full := 0.0 # 0 to 1
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		custom_minimum_size.y = 84
+		custom_minimum_size.y = 66
 		var g := Glass.make(0, 0.80, 16.0)
 		g.show_behind_parent = true
 		add_child(g)
@@ -323,12 +346,12 @@ class LaunchBar extends Control:
 		var w := size.x
 		var h := size.y
 		var soon := _left > 0.0 and _left <= SOON
-		draw_rect(Rect2(2, 2, (w - 4) * _full, h - 4), Color(UI.ACCENT, 0.16))
+
 		draw_rect(Rect2(2, h - 7, w - 4, 5), Color(1, 1, 1, 0.10))
 		draw_rect(Rect2(2, h - 7, (w - 4) * _full, 5), UI.ACCENT)
 		UI.draw_text(self, "stencil", Vector2(24, h * 0.5 + 15), "STARTING" if soon else "INTERMISSION", SIZE, UI.ACCENT if soon else UI.TEXT)
 		var x := 24.0 + UI.text_w("stencil", "INTERMISSION", SIZE) + 34.0
-		UI.draw_text(self, "head", Vector2(x, h * 0.5 + 11), "NEXT:", 24, UI.MUTED)
+		UI.draw_text(self, "head", Vector2(x, h * 0.5 + 11), "NEXT", 24, UI.MUTED)
 		UI.draw_text(self, "head", Vector2(x + UI.text_w("head", "NEXT: ", 24), h * 0.5 + 11), next, 24, UI.TEXT)
 		if _left > 0.0:
-			UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 23), str(ceili(_left)), 72, UI.ACCENT if soon else UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 26)
+			UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 16), UI.clock(_left), 44, UI.ACCENT if soon else UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w - 26)

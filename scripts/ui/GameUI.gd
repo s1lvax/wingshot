@@ -14,6 +14,7 @@ signal operator_changed(side: String, id: String)
 signal scope_changed(scoped: bool, scope_type: String)
 signal buy_close_requested
 signal change_sniper_requested
+signal chat_typing_changed(on: bool)
 
 var root: Control
 var menu: MainMenu
@@ -85,6 +86,7 @@ func _ready() -> void:
 	scoreboard.play_again.connect(func() -> void: _begin_deploy(_mode, MatchManager.next_rotation_map()))
 	scoreboard.to_menu.connect(func() -> void: quit_to_menu_requested.emit())
 	hud.scope_changed.connect(func(a: bool, b: String) -> void: scope_changed.emit(a, b))
+	hud.chat.typing_changed.connect(func(on: bool) -> void: chat_typing_changed.emit(on))
 	loading.covered.connect(func() -> void:
 		menu.visible = false
 		scoreboard.close()
@@ -114,7 +116,7 @@ func _ready() -> void:
 
 func _fit() -> void:
 	var vp := Vector2(get_viewport().get_visible_rect().size)
-	var s := clampf(minf(vp.y / UI.BASE_H, vp.x / UI.BASE_W_MIN), 0.5, 4.0)
+	var s := UI.fit_scale(vp)
 	UI.set_scale(s)
 	root.scale = Vector2(s, s)
 	root.position = Vector2.ZERO
@@ -141,6 +143,7 @@ func show_lobby() -> void:
 	buy.close(true)
 	pause.visible = false
 	scoreboard.close()
+	hud.covered = false
 	outro.clear()
 	menu.visible = true
 	menu.modulate.a = 1.0
@@ -152,6 +155,7 @@ func show_hud() -> void:
 	buy.close(true)
 	pause.visible = false
 	scoreboard.close()
+	hud.covered = false
 	outro.clear()
 	hud.visible = true
 	hud.set_dead(false)
@@ -161,9 +165,7 @@ func show_hud() -> void:
 func set_buy_menu_visible(vis: bool) -> void:
 	if vis == buy.is_open:
 		return
-	hud.covered_only = true
 	hud.away = vis
-	hud.covered_only = false
 	if vis:
 		buy.open()
 		AudioManager.play_2d("ui_open", -10.0)
@@ -172,12 +174,19 @@ func set_buy_menu_visible(vis: bool) -> void:
 		AudioManager.play_2d("ui_close", -10.0)
 
 func set_pause_visible(vis: bool) -> void:
+	if vis == pause.visible:
+		return
 	if vis:
+		# A held scoreboard key can otherwise keep the HUD hidden on resume.
+		if hud.covered:
+			set_scoreboard_visible(false)
 		pause.open()
 	else:
 		pause.visible = false
 
 func set_scoreboard_visible(vis: bool) -> void:
+	if vis and (pause.visible or buy.is_open or loading.visible):
+		return
 	hud.covered = vis
 	if vis:
 		scoreboard.open_tab()
@@ -201,6 +210,16 @@ func update_player_hud(s: Dictionary) -> void:
 
 func update_world_markers(cam: Camera3D, _map_builder: Variant = null) -> void:
 	hud.set_camera(cam)
+
+func open_chat(scope: String = "all") -> void:
+	if hud.visible:
+		hud.chat.open_chat(scope)
+
+func close_chat() -> void:
+	hud.chat.close_chat()
+
+func chat_typing() -> bool:
+	return hud.chat.typing
 
 ## One spoken line at the bottom of the screen. For whoever plays voices: call this with the words.
 func show_subtitle(speaker: String, text: String) -> void:

@@ -192,11 +192,15 @@ func export_bundle() -> Dictionary:
 	var settings := {}
 	for field: String in _settings():
 		settings[field] = GameConfig.get(field)
+	if _user != "":
+		settings["player_name"] = _user
 	var keys := {}
 	for action: String in UIPrefs._defaults:
 		var now := _at_the_desk(InputMap.action_get_events(action))
 		var was := _at_the_desk(UIPrefs._defaults[action])
-		if now.size() == 1 and (was.is_empty() or not now[0].is_match(was[0])):
+		if now.is_empty() and not was.is_empty():
+			keys[action] = ["none"]
+		elif now.size() == 1 and (was.size() != 1 or not UIPrefs._events_same(now[0], was[0])):
 			keys[action] = ["mouse", now[0].button_index] if now[0] is InputEventMouseButton else ["key", now[0].physical_keycode]
 	return {"profile": MatchManager.profile, "settings": settings, "ui_prefs": {"operators": UIPrefs.operators, "crosshair": UIPrefs.crosshair,
 		"reticles": UIPrefs.reticles, "reduce_motion": UIPrefs.reduce_motion, "static_cosmetics": UIPrefs.static_cosmetics, "keys": keys}}.duplicate(true)
@@ -217,6 +221,8 @@ func import_bundle(data: Dictionary) -> void:
 	if data.get("settings") is Dictionary:
 		for field: String in _settings():
 			GameConfig.set(field, _like(GameConfig.get(field), data["settings"].get(field)))
+	if _user != "":
+		GameConfig.player_name = _user
 	var ui: Variant = data.get("ui_prefs")
 	if ui is Dictionary:
 		for side: String in UIPrefs.operators:
@@ -229,11 +235,16 @@ func import_bundle(data: Dictionary) -> void:
 		UIPrefs.reticles = _like(UIPrefs.reticles, ui.get("reticles"))
 		if ui.get("keys") is Dictionary:
 			for action: String in UIPrefs._defaults:
-				var event := _event(ui["keys"].get(action))
+				var raw_ev: Variant = ui["keys"].get(action)
 				var pad := InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 				InputMap.action_erase_events(action)
-				for ev: InputEvent in ([event] if event != null else _at_the_desk(UIPrefs._defaults[action])) + pad:
-					InputMap.action_add_event(action, ev)
+				if raw_ev is Array and raw_ev.size() == 1 and str(raw_ev[0]) == "none":
+					for j: InputEvent in pad:
+						InputMap.action_add_event(action, j)
+				else:
+					var event := _event(raw_ev)
+					for ev: InputEvent in ([event] if event != null else _at_the_desk(UIPrefs._defaults[action])) + pad:
+						InputMap.action_add_event(action, ev)
 			UI.keys.clear()
 		UIPrefs.set_reduce_motion(_like(UIPrefs.reduce_motion, ui.get("reduce_motion"))) # (tells everybody, and saves)
 		if ui.has("static_cosmetics"):

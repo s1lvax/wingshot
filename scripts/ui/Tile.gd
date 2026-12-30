@@ -21,10 +21,10 @@ func _init(label_text: String = "", primary: bool = false) -> void:
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var pad := StyleBoxEmpty.new()
-	pad.content_margin_left = 22
-	pad.content_margin_right = 22
-	pad.content_margin_top = 10
-	pad.content_margin_bottom = 10
+	pad.content_margin_left = 14
+	pad.content_margin_right = 14
+	pad.content_margin_top = 6
+	pad.content_margin_bottom = 6
 	for s: String in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(s, pad)
 	add_theme_font_override("font", UI.font("head"))
@@ -32,13 +32,13 @@ func _init(label_text: String = "", primary: bool = false) -> void:
 	var ink := UI.ON_ACCENT if primary else UI.TEXT
 	for s: String in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 		add_theme_color_override(s, ink)
-	add_theme_color_override("font_disabled_color", Color(ink, 0.35))
+	add_theme_color_override("font_disabled_color", UI.DIM)
 	var back: Control
 	if primary:
-		slab = Slab.new(0.0)
+		slab = Slab.new()
 		back = slab
 	else:
-		glass = Glass.make(0, 0.74, 12.0)
+		glass = Glass.make(0, 0.54)
 		back = glass
 	back.show_behind_parent = true
 	add_child(back, false, Node.INTERNAL_MODE_FRONT)
@@ -48,7 +48,7 @@ func _ready() -> void:
 	focus_entered.connect(_on_focus)
 	focus_exited.connect(_light)
 	mouse_entered.connect(func() -> void:
-		if not disabled and focus_mode != Control.FOCUS_NONE and is_visible_in_tree():
+		if not disabled and get_focus_mode_with_override() != Control.FOCUS_NONE and is_visible_in_tree():
 			grab_focus())
 	button_down.connect(func() -> void:
 		if not Motion.still():
@@ -70,6 +70,8 @@ func _on_pressed() -> void:
 		hit()
 
 func _light() -> void:
+	if slab != null:
+		slab.queue_redraw()
 	if glass != null:
 		Motion.to(glass, "glow", 1.0 if has_focus() else (0.45 if chosen else 0.0), 0.12)
 	queue_redraw()
@@ -111,17 +113,17 @@ class SubTab extends Button:
 	var chosen := false:
 		set(v):
 			chosen = v
-			add_theme_color_override("font_color", UI.ACCENT if v else UI.MUTED)
+			add_theme_color_override("font_color", UI.TEXT if v else UI.MUTED)
 			queue_redraw()
 	func _init(title: String) -> void:
 		text = title.to_upper()
-		custom_minimum_size = Vector2(108, 40)
+		custom_minimum_size = Vector2(72, 42)
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		add_theme_font_override("font", UI.font("head"))
 		add_theme_font_size_override("font_size", 22)
 		var pad := StyleBoxEmpty.new()
-		pad.content_margin_left = 14
-		pad.content_margin_right = 14
+		pad.content_margin_left = 5
+		pad.content_margin_right = 5
 		for st in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 			add_theme_stylebox_override(st, pad)
 		for st in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
@@ -130,6 +132,8 @@ class SubTab extends Button:
 		pressed.connect(func() -> void: AudioManager.play_2d("ui_tab", -8.0))
 	func _draw() -> void:
 		if has_focus() or is_hovered():
-			draw_rect(Rect2(Vector2.ZERO, size), Color(UI.TEXT, 0.09))
+			UI.draw_fade_up(self, Rect2(Vector2.ZERO, size), Color(UI.ACCENT, 0.12))
 		if chosen:
 			draw_rect(Rect2(0, size.y - 3, size.x, 3), UI.ACCENT)
+		elif has_focus():
+			draw_rect(Rect2(0, size.y - 2, size.x, 2), UI.LINE_HI)

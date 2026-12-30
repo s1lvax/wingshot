@@ -1,22 +1,27 @@
 class_name UI
 extends RefCounted
 ## WINGSHOT interface kit: one palette, one set of fonts, one Theme and the small builders every screen uses.
-## A field computer: dark glass with bright thin edges and corner brackets, a fine grid, narrow stencil capitals, small
-## live data as texture. Amber is only what you act on, and money. Teal the attackers, orange the defenders, red danger.
+## Decree 09 uses cool neutrals, amber for action, and team colours for tactical information.
 
 const INK := Color("#0a0b0d")
 const TEXT := Color("#f2efe7")
-const MUTED := Color("#aeaba2")
-const DIM := Color("#7d7b75")
-const LINE := Color(0.95, 0.9, 0.8, 0.14)
-const LINE_HI := Color(0.95, 0.9, 0.8, 0.3)
+const MUTED := Color("#b6c0c6")
+const DIM := Color("#93a1ac")
+const LINE := Color("#d3dfee26")
+const LINE_HI := Color("#d3dfee45")
 const ACCENT := Color("#ffae2e")
 const ACCENT_HI := Color("#ffc562")
 const ON_ACCENT := Color("#14100a")
 const ATK := Color("#38b6c9")
 const DEF := Color("#e8873a")
 const DANGER := Color("#ec4a55")
-const TILE := Color("#8aa3bd") # washed azulejo blue
+const TILE := Color("#8aa3bd")
+const PLATE := Color("#1d252c")
+const GAIN := Color("#69d9d4")
+const LOSS := Color("#ff8b70")
+const EDGE := 64.0
+const TOP := 94.0
+const FOOT := 64.0
 const HUD_PLATE := Color(0.035, 0.039, 0.045, 0.82) # small muted text on it stays readable over white sky
 
 const BASE_H := 900.0
@@ -72,7 +77,7 @@ static func font(kind: String) -> Font:
 		_fonts["digit"] = _variation(digits, {"wght": 780, "opsz": 72}, 1)
 		_fonts["brand"] = _variation(stencil, {"wght": 800, "opsz": 72}, 1)
 		_fonts["stencil"] = _variation(stencil, {"wght": 780, "opsz": 72}, 1)
-		_fonts["head"] = _variation(stencil, {"wght": 800, "opsz": 24}, 1)
+		_fonts["head"] = _variation(digits, {"wght": 770, "opsz": 24}, 1)
 		_fonts["stencil_sm"] = _fonts["head"]
 		_fonts["data"] = _file("res://assets/ui/fonts/b612mono-regular.ttf")
 	return _fonts[kind]
@@ -144,7 +149,7 @@ static func weapon_pic(id: String, fin: String = "") -> Texture2D:
 	return null
 
 ## What the arsenal is made of, in the order it is shown: [category, title].
-const CATEGORIES := [["sniper", "Rifles"], ["precision", "Precision"], ["sidearm", "Sidearms"], ["melee", "Knife"], ["utility", "Throwables"]]
+const CATEGORIES := [["sniper", "Rifles"], ["precision", "Precision"], ["sidearm", "Sidearms"], ["melee", "Blades"], ["utility", "Utility"]]
 const THROWABLES := ["molly", "flash", "smoke"] # in the order of their keys: 4, 5, 6
 
 ## A weapon's category from the weapon table (sniper, precision, sidearm, melee), "utility" for the throwables.
@@ -177,7 +182,7 @@ static func backdrop(dark: float = 0.56) -> ColorRect:
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return r
 
-## The weapon with the most kills behind it; the Kairos until there are any.
+## The weapon with the most kills behind it; the default rifle until there are any.
 static func most_used() -> String:
 	var kills: Dictionary = profile().get("kills_by_weapon", {})
 	var best := "peregrine"
@@ -262,7 +267,7 @@ static func finish_unlocked(weapon_id: String, finish: String) -> bool:
 const RETICLES := [["mildot", "Mil-dot"], ["cross", "Fine cross"], ["chevron", "Chevron"], ["post", "German post"]]
 
 static func mode_name(m: String) -> String:
-	return {"snd": "Search and Destroy", "ffa": "Free for All", "freeplay": "Free Play", "oitc": "One in the Chamber"}.get(m, m)
+	return {"snd": "Search & Destroy", "ffa": "Free for All", "freeplay": "Freeplay", "oitc": "One in the Chamber"}.get(m, m)
 
 ## The last round before the sides swap.
 static func half_round() -> int:
@@ -351,7 +356,7 @@ static func key_hints(pairs: Array) -> HBoxContainer:
 			row.add_child(spacer(8))
 	return row
 
-## SECTION ———————
+## Section name and rule
 static func header(text: String, color: Color = MUTED) -> HBoxContainer:
 	var row := hbox(10)
 	row.add_child(label(text, "cap", color))
@@ -387,6 +392,34 @@ static func spacer(px: float = 0.0, expand: bool = false) -> Control:
 static func only_when_shown(c: Control) -> void:
 	c.visibility_changed.connect(func() -> void: c.set_process(c.is_visible_in_tree()))
 	c.set_process(c.is_visible_in_tree())
+
+static func fit_scale(at: Vector2) -> float:
+	return clampf(minf(at.y / BASE_H, at.x / BASE_W_MIN), 0.5, 4.0)
+
+## Insets in logical units. Used for the menu, pause, shop and loading surface.
+static func inset(c: Control, left: float, top: float, right: float, bottom: float) -> void:
+	full(c)
+	c.offset_left = left
+	c.offset_top = top
+	c.offset_right = -right
+	c.offset_bottom = -bottom
+
+static func eyebrow(title: String, tint: Color = ACCENT) -> HBoxContainer:
+	var line := hbox(13)
+	var mark := ColorRect.new()
+	mark.color = tint
+	mark.custom_minimum_size = Vector2(27, 4)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(mark)
+	line.add_child(label(title, "cap", tint))
+	return line
+
+## A square selection rail, shared by the kit, pause menu and settings.
+static func rail(ci: CanvasItem, bounds: Vector2, selected: bool, focused: bool, color: Color = ACCENT) -> void:
+	if selected or focused:
+		draw_fade(ci, Rect2(Vector2.ZERO, bounds), Color(color, 0.16 if selected else 0.08), false)
+		fill(ci, Rect2(0, 0, 4 if selected else 2, bounds.y), color)
+	fill(ci, Rect2(0, bounds.y - hair, bounds.x, hair), Color(color, 0.26) if selected else LINE)
 
 static func full(c: Control) -> Control:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

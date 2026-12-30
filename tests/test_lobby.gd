@@ -35,7 +35,7 @@ func test_the_seconds_run_by_themselves() -> void:
 	var s: Dictionary = mm.lobby_state
 	eq([s["status"], s["mode"], s["map_id"], s["rotation"], s["votes"], s["countdown"]], ["countdown", "ffa", "freight", ["ribeira", "freight", "sandgate", "aftermath"], {}, MatchManager.LOBBY_AUTO_SEC], "open, and it counts for the one who is in it")
 	eq([_who(), mm.active, mm.phase], [["p1 host"], false, "lobby"], "with the player of this machine in it")
-	eq(s["players"][0].keys(), ["id", "name", "level", "operator", "ready", "host"], "what is told of everyone")
+	eq(s["players"][0].keys(), ["id", "name", "level", "operator", "team", "ready", "host"], "what is told of everyone")
 	mm._step_lobby(2.5)
 	mm.add_human("p2", "Two", 2, "", {"level": 12, "attack": "vertigo"})
 	eq([s["players"][1]["name"], s["players"][1]["level"], s["players"][1]["operator"]], ["Two", 12, "vertigo"], "somebody joins")

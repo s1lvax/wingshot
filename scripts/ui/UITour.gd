@@ -145,7 +145,7 @@ func _run() -> void:
 
 func _menu_stops() -> void:
 	var m := ui.menu
-	while not m.view.stage.is_loaded():
+	while m.view.stage != null and not m.view.stage.is_loaded():
 		await get_tree().process_frame
 	await _wait(1.4)
 	if _on("home"):

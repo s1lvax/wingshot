@@ -11,6 +11,7 @@ const BINDABLE := [
 	["weapon_primary", "Rifle"], ["weapon_secondary", "Sidearm"], ["weapon_melee", "Knife"], ["quick_switch", "Last weapon"],
 	[UI.MOLLY_ACTION, "Molly"], ["grenade_flash", "Flashbang"], ["grenade_smoke", "Smoke grenade"],
 	["streak_use", "Use streak"], ["interact", "Plant / defuse"], ["drop_bomb", "Drop bomb"], ["buy_menu", "Buy menu"], ["scoreboard", "Scoreboard"], ["team_orders", "Team orders"],
+	["chat_all", "All chat"], ["chat_team", "Team chat"],
 ]
 
 const LEGACY_OPERATORS := {"attack": {"diesel": "veto", "nitro": "vertigo"}, "defense": {"eclipse": "radar", "auditor": "tundra"}}
@@ -66,7 +67,11 @@ static func load_all() -> void:
 		DisplayServer.window_set_vsync_mode(video["vsync"])
 	for action: String in cfg.get_section_keys("keys") if cfg.has_section("keys") else PackedStringArray():
 		var ev: Variant = cfg.get_value("keys", action)
-		if ev is InputEvent and not (ev is InputEventJoypadButton or ev is InputEventJoypadMotion) and InputMap.has_action(action):
+		if not InputMap.has_action(action):
+			continue
+		if ev is String and ev == "UNBOUND":
+			_erase_non_joy_events(action)
+		elif ev is InputEvent and not (ev is InputEventJoypadButton or ev is InputEventJoypadMotion):
 			_set_non_joy_event(action, ev)
 	UI.keys.clear()
 	_push_operators()
@@ -88,7 +93,9 @@ static func save() -> void:
 	for action: String in _defaults:
 		var now := _non_joy_events(InputMap.action_get_events(action))
 		var was := _non_joy_events(_defaults[action])
-		if now.size() == 1 and (was.is_empty() or not now[0].is_match(was[0])):
+		if now.is_empty() and not was.is_empty():
+			cfg.set_value("keys", action, "UNBOUND")
+		elif now.size() == 1 and (was.size() != 1 or not _events_same(now[0], was[0])):
 			cfg.set_value("keys", action, now[0])
 	cfg.save(PATH)
 
@@ -139,6 +146,21 @@ static func _push_operators() -> void:
 static func _non_joy_events(list: Array) -> Array:
 	return list.filter(func(e: InputEvent) -> bool: return not (e is InputEventJoypadButton or e is InputEventJoypadMotion))
 
+static func _events_same(a: InputEvent, b: InputEvent) -> bool:
+	if a is InputEventKey and b is InputEventKey:
+		var ka: int = a.physical_keycode if a.physical_keycode != 0 else a.keycode
+		var kb: int = b.physical_keycode if b.physical_keycode != 0 else b.keycode
+		return ka != 0 and ka == kb
+	if a is InputEventMouseButton and b is InputEventMouseButton:
+		return a.button_index == b.button_index
+	return false
+
+static func _erase_non_joy_events(action: String) -> void:
+	var keep := InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
+	InputMap.action_erase_events(action)
+	for j: InputEvent in keep:
+		InputMap.action_add_event(action, j)
+
 static func _set_non_joy_event(action: String, ev: InputEvent) -> void:
 	var keep := InputMap.action_get_events(action).filter(func(e: InputEvent) -> bool: return e is InputEventJoypadButton or e is InputEventJoypadMotion)
 	InputMap.action_erase_events(action)
@@ -149,9 +171,19 @@ static func _set_non_joy_event(action: String, ev: InputEvent) -> void:
 static func rebind(action: String, ev: InputEvent) -> void:
 	if ev is InputEventJoypadButton or ev is InputEventJoypadMotion:
 		return
+	for b: Array in BINDABLE:
+		var other := str(b[0])
+		if other == action or not InputMap.has_action(other):
+			continue
+		var kept: Array = InputMap.action_get_events(other).filter(func(e: InputEvent) -> bool: return not _events_same(e, ev))
+		if kept.size() != InputMap.action_get_events(other).size():
+			InputMap.action_erase_events(other)
+			for k_ev: InputEvent in kept:
+				InputMap.action_add_event(other, k_ev)
 	_set_non_joy_event(action, ev)
 	UI.keys.clear()
 	save()
+	GameConfig.settings_changed.emit()
 
 static func reset_keys() -> void:
 	for action: String in _defaults:

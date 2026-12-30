@@ -1,34 +1,26 @@
 class_name Slab
 extends Control
-## The amber slab with three claw cuts (assets/ui/slab.gdshader). There is one under the thing in focus, and it
-## travels there; a primary button carries its own.
-
-const GROW := 26.0 # as in the shader
+## Solid primary action with two opposing cuts. No overdraw outside the button.
 
 var flash := 0.0:
 	set(v):
 		flash = v
-		set_instance_shader_parameter(&"flash", v)
+		queue_redraw()
 
-func _init(claws: float = 1.0) -> void:
-	material = UI.surface("slab")
+func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_instance_shader_parameter(&"claws", claws)
-	set_instance_shader_parameter(&"tint", UI.raw(UI.ACCENT))
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2(-GROW, -GROW), size + Vector2(GROW, GROW) * 2.0), Color.WHITE)
-
-## Slides under another control, wherever that is on the screen.
-func go(target: Control, at_once: bool = false) -> void:
-	var r: Rect2 = get_parent_control().get_global_transform().affine_inverse() * target.get_global_rect()
-	if at_once or Motion.still():
-		position = r.position
-		size = r.size
-		return
-	Motion.to(self, "position", r.position, 0.13)
-	Motion.to(self, "size", r.size, 0.13)
-	land()
+	var cut := minf(13.0, size.y * 0.22)
+	var owner_button := get_parent() as BaseButton
+	var tint := UI.ACCENT.lerp(UI.ACCENT_HI, flash)
+	if owner_button != null:
+		if owner_button.disabled:
+			tint = UI.PLATE
+		elif owner_button.has_focus() or owner_button.is_hovered():
+			tint = UI.ACCENT_HI
+	draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x - cut, 0),
+		Vector2(size.x, cut), size, Vector2(cut, size.y), Vector2(0, size.y - cut)]), tint)
 
 func land() -> void:
 	if Motion.still():

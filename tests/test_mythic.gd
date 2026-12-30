@@ -497,7 +497,8 @@ func test_the_mythic_pages_fit_in_both_windows() -> void:
 			var page := m.loadout
 			for weapon: String in ["peregrine", "shrike", "butterfly"]:
 				page._show(weapon)
-				page._mythic_tab.pressed.emit()
+				if page._tab != "mythic":
+					page._mythic_tab.pressed.emit()
 				await w._settle(0.04)
 				w._fits(page, w._area(m), "%s loadout, Mythic, %s" % [said, weapon])
 				eq([page.mythics.size(), page.arts.size(), page._mythic_row.is_visible_in_tree(), page._worn.is_visible_in_tree(), page.numbers.is_visible_in_tree()], [4, 10, true, true, false], "skins under the stage, the rest beside it")

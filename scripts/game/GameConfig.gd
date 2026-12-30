@@ -39,7 +39,7 @@ var bot_difficulty: String = "easy" # "easy", "medium", "hard", "elite"
 
 func _ready() -> void:
 	# Q: the last thing held. 2: the sidearm. Made here so they exist before saved key bindings are read; rebindable like the rest.
-	for key: Array in [["quick_switch", KEY_Q], ["weapon_secondary", KEY_2], ["drop_bomb", KEY_G]]:
+	for key: Array in [["quick_switch", KEY_Q], ["weapon_secondary", KEY_2], ["drop_bomb", KEY_G], ["chat_all", KEY_Y], ["chat_team", KEY_U]]:
 		if not InputMap.has_action(key[0]):
 			InputMap.add_action(key[0])
 			var ev := InputEventKey.new()

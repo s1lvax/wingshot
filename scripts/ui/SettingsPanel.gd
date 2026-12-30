@@ -3,10 +3,11 @@ extends Control
 ## Settings, used as is by the main menu and the pause menu: the sections at the left, one row for each setting.
 ## Every change is applied and saved at once.
 
-const SECTIONS := ["Video", "Controls", "Keys", "Audio", "Game"]
-const LEFT := 330.0
+const SECTIONS := ["Video", "Controls", "Keys", "Audio", "Game", "Credits"]
+const LEFT := 214.0
+const CREDITS := [["ANNOUNCER", "MAJOR", ""], ["VOICES", "ENGLISH   PORTUGUÊS", ""], ["ENGINE", "GODOT", "MIT"],
+		["TYPE", "BIG SHOULDERS   ARCHIVO   B612 MONO", "OFL"], ["OBJECTS", "POLY HAVEN   AMBIENTCG", "CC0"], ["SOUND", "BIGSOUNDBANK   PDSOUNDS", "CC0"]]
 
-var _slab := Slab.new()
 var _items: Array[NavItem] = []
 var _pages: Array[Control] = []
 var _current := -1
@@ -16,22 +17,17 @@ var _keys_by: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_slab)
-	_slab.visible = false
 	var list := UI.vbox(6)
 	add_child(list)
 	for i in SECTIONS.size():
 		var b := NavItem.new(SECTIONS[i], true, LEFT)
 		b.focus_entered.connect(func() -> void:
-			_slab.go(b, not _slab.visible)
-			_slab.visible = true
 			if not b.by_mouse:
 				show_section(i))
-		b.focus_exited.connect(func() -> void: _slab.visible = false)
 		b.pressed.connect(show_section.bind(i))
 		list.add_child(b)
 		_items.append(b)
-	for build: Callable in [_video, _controls, _keys, _audio, _game]:
+	for build: Callable in [_video, _controls, _keys, _audio, _game, _credits]:
 		var page := UI.vbox(5)
 		add_child(page)
 		page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -53,8 +49,24 @@ func show_section(i: int) -> void:
 
 ## The rows of the open section arrive one after the other.
 func play_in() -> void:
-	var rows := _pages[_current].get_child(0) if _pages[_current].get_child(0) is GridContainer else _pages[_current]
+	var first := _pages[_current].get_child(0)
+	var rows: Control = first.get_child(0) if first is ScrollContainer and first.get_child_count() > 0 else (first if first is GridContainer else _pages[_current])
 	Motion.cascade(rows, 0.0, 0.014, Vector2(22, 0))
+
+func _credits(page: Control) -> void:
+	page.add_child(UI.label("Wingshot", "h1"))
+	page.add_child(UI.label("Decree 09   /   " + Boot.version(), "cap", UI.ACCENT))
+	page.add_child(UI.spacer(26))
+	for entry: Array in CREDITS:
+		var row := UI.hbox(16)
+		row.custom_minimum_size.y = 55
+		var field := UI.label(entry[0], "cap")
+		field.custom_minimum_size.x = 140
+		row.add_child(field)
+		row.add_child(UI.label(entry[1], "h3"))
+		row.add_child(UI.spacer(0, true))
+		row.add_child(UI.label(entry[2], "cap"))
+		page.add_child(row)
 
 func first_focus() -> Control:
 	return _items[_current]
@@ -117,11 +129,19 @@ func _controls(page: Control) -> void:
 	_choice(page, "Vibration", [[true, "On"], [false, "Off"]], GameConfig.controller_vibration, func(x: bool) -> void: GameConfig.controller_vibration = x)
 
 func _keys(page: Control) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
+	page.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
-	page.add_child(grid)
+	scroll.add_child(grid)
 	for b: Array in UIPrefs.BINDABLE:
 		if not InputMap.has_action(b[0]):
 			continue
@@ -153,39 +173,27 @@ func _game(page: Control) -> void:
 	_choice(page, "Bot difficulty", UI.bot_levels(), GameConfig.bot_difficulty, func(x: String) -> void: GameConfig.bot_difficulty = x)
 	_choice(page, "Perf overlay", [["off", "Off"], ["fps", "FPS"], ["full", "Detailed"]], GameConfig.show_fps, func(x: String) -> void: GameConfig.show_fps = x)
 
-## The name you go by, written on the row itself.
+## Account username, read-only (managed through the player's account).
 class NameRow extends Glass:
+	var _val: Label
 	func _init() -> void:
 		super()
 		add_theme_stylebox_override("panel", StyleBoxEmpty.new())
-		set_instance_shader_parameter(&"body", 0.74)
-		set_instance_shader_parameter(&"cut", 12.0)
 		custom_minimum_size.y = 56
-		mouse_filter = Control.MOUSE_FILTER_PASS
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var row := UI.hbox(0)
 		add_child(row)
-		var cap := UI.label("Callsign", "h3", Color(UI.TEXT, 0.78))
+		var cap := UI.label("Account", "h3", Color(UI.TEXT, 0.78))
 		cap.add_theme_font_size_override("font_size", 23)
 		cap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(UI.spacer(20))
 		row.add_child(cap)
-		var edit := LineEdit.new()
-		edit.text = GameConfig.player_name
-		edit.max_length = 18
-		edit.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		edit.custom_minimum_size.x = 360
-		edit.add_theme_font_override("font", UI.font("head"))
-		edit.add_theme_font_size_override("font_size", 27)
-		for st: String in ["normal", "focus", "read_only"]:
-			var pad := StyleBoxEmpty.new()
-			pad.content_margin_right = 20
-			edit.add_theme_stylebox_override(st, pad)
-		edit.text_changed.connect(func(t: String) -> void:
-			GameConfig.player_name = t.strip_edges() if t.strip_edges() != "" else "Operator"
-			GameConfig.save_settings())
-		edit.focus_entered.connect(func() -> void: Motion.to(self, "glow", 1.0, 0.12))
-		edit.focus_exited.connect(func() -> void: Motion.to(self, "glow", 0.0, 0.12))
-		row.add_child(edit)
+		_val = UI.label(UIData.player_name().to_upper(), "h3", UI.ACCENT)
+		_val.add_theme_font_size_override("font_size", 25)
+		_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(_val)
+		row.add_child(UI.spacer(20))
+		GameConfig.settings_changed.connect(func() -> void: _val.text = UIData.player_name().to_upper())
 
 # ---------- keys ----------
 
@@ -200,7 +208,7 @@ class KeyRow extends Tile:
 		super()
 		title = p_title.to_upper()
 		action = p_action
-		custom_minimum_size.y = 54
+		custom_minimum_size.y = 43
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	func _draw() -> void:
 		var on := has_focus()
@@ -229,7 +237,6 @@ func _input(event: InputEvent) -> void:
 		if event.physical_keycode != KEY_ESCAPE:
 			ev = InputEventKey.new()
 			ev.physical_keycode = event.physical_keycode
-			ev.keycode = event.keycode
 	elif event is InputEventMouseButton and event.pressed:
 		ev = InputEventMouseButton.new()
 		ev.button_index = event.button_index
@@ -237,6 +244,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if ev != null:
 		UIPrefs.rebind(_rebinding, ev)
+		for k: KeyRow in _keys_by.values():
+			k.queue_redraw()
 	_finish_rebind()
 	get_viewport().set_input_as_handled()
 

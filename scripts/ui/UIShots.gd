@@ -211,7 +211,7 @@ func _asleep() -> void:
 		now.sort()
 		awake.sort()
 		print("COST %s  %-18s %s" % ["ok  " if now == awake else "FAIL", where, now])
-	while not ui.menu.view.stage.is_loaded():
+	while ui.menu.view.stage != null and not ui.menu.view.stage.is_loaded():
 		await get_tree().process_frame
 	await _wait(0.5)
 	say.call("menu, home", ["Avatar", "Foot", "MainMenu", "OperatorTag", "PostStage", "3D stage drawn", "3D world off"])
@@ -239,7 +239,7 @@ func _asleep() -> void:
 	ui.show_hud()
 	say.call("next match", ["Hud"])
 	ui.quit_to_menu_requested.emit()
-	while not ui.menu.view.stage.is_loaded():
+	while ui.menu.view.stage != null and not ui.menu.view.stage.is_loaded():
 		await get_tree().process_frame
 	await _wait(0.3)
 	say.call("back in the menu", ["Avatar", "Foot", "MainMenu", "OperatorTag", "PostStage", "3D stage drawn", "3D world off"])

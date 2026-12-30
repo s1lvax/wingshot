@@ -1,23 +1,16 @@
 class_name PageLoadout
 extends Control
-## The five loadouts, the same in every mode. The rail at the left is what the one in use carries: two guns, a blade and
-## two perks. A press on one of them opens it at the right: a weapon on its stage with its numbers, and under it what else
-## fits the slot, its parts and its skins; or the six perks. A part or a skin in focus is tried on, a press puts it on. No
-## weapon changes because the mouse passes over another. What is Mythic has a tab of its own: the five skins that are there
-## for every weapon, and beside the stage the trails, the kill effects and the banners.
+## One fixed workbench. Focus previews a build, a press commits through the class and cosmetic APIs.
 
 signal finish_changed(finish: String)
 
-const BAR := 52.0       # the five, along the top
-const LEFT := 368.0     # the rail
-const GAP := 10.0
-const NUMBERS := 288.0  # the panel with the weapon's numbers
-const ARTS := 336.0     # and the one with the trails, kill effects and banners
-const COOL := Color("#7fd4e6") # mobility; combat is amber
-const SLOTS := [["primary", "Primary", 124.0], ["secondary", "Secondary", 96.0], ["melee", "Melee", 92.0]] # slot, title, the least height in the rail, which they fill in these shares
-const PERKS := [["perk1", "mobility", "Mobility", COOL], ["perk2", "combat", "Combat", UI.ACCENT]] # key in a class, slot of the perk, title, colour
-const SHELVES := [["primary", "sniper", "Sniper rifles", 90.0], ["primary", "precision", "Precision", 90.0], # slot, category, title, height of a card
-	["secondary", "sidearm", "Sidearms", 132.0], ["melee", "melee", "", 168.0]]
+const LEFT := 280.0
+const RIGHT := 420.0
+const TOP := 39.0
+const BOTTOM := 154.0
+const COOL := UI.ATK
+const SLOTS := [["primary", "Primary", 104.0], ["secondary", "Secondary", 98.0], ["melee", "Melee", 94.0]]
+const PERKS := [["perk1", "mobility", "Mobility", COOL], ["perk2", "combat", "Combat", UI.ACCENT]]
 
 var cards: Dictionary = {} # weapon id -> KitCard
 var classes: Array[ClassTile] = []
@@ -35,40 +28,44 @@ var _slot := "primary" # and the slot it belongs to
 var _open := "primary" # the card of the rail that is open: a weapon's slot, or a perk's
 var _tab := "guns" # what lies under the stage: guns, parts, skins, mythic
 var _trying: Tile # the part, perk or skin in focus
-var _title := Title.new()
-var _notes := Notes.new()
+var _title := UI.label("", "h1")
+var _info := UI.label("", "cap")
+var _kit_name := UI.label("", "cap", UI.ACCENT)
 var _scope := ScopeView.new()
 var _reticles: Array[ReticleCard] = []
 var _reticle_box: Control
 var _guns_tab := Tile.SubTab.new("Weapons")
 var _parts_tab := Tile.SubTab.new("Attachments")
 var _skins_tab := Tile.SubTab.new("Skins")
-var _mythic_tab := Tile.SubTab.new("Mythic")
-var _crumbs := Crumbs.new()
+var _mythic_tab := Tile.SubTab.new("Effects")
+var _optic_tab := Tile.SubTab.new("Reticle")
 var _skin_line := SkinLine.new()
 var _perk_head := UI.hbox(12) # in place of the tabs over the perks
-var _top := UI.hbox(20) # the stage and the numbers
+var _top := Control.new() # the stage and the numbers
 var _shelves: Dictionary = {} # slot -> its weapons, under the stage
 var _parts_row := UI.vbox(14)
 var _skin_grid := GridContainer.new()
-var _mythic_row := UI.hbox(int(GAP))
+var _mythic_row := GridContainer.new()
+var _skin_actions := UI.hbox(10)
 var _all := AllTile.new()
 var _worn := UI.vbox(14) # the trails, kill effects and banners, where the numbers are otherwise
 var _show_t := 0.0 # seconds a Reactive Core has been on the stage
-var _deck := UI.vbox(26) # the perks, in place of all that
+var _deck := UI.vbox(10) # the perks, in place of all that
 var _drag := false
+var _orbit := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_bar()
 	_build_rail()
-	var work := UI.vbox(14)
+	_build_stage()
+	var work := UI.vbox(10)
 	add_child(work)
-	UI.full(work)
-	work.offset_left = LEFT + 24
-	work.offset_top = BAR + 12
+	work.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	work.offset_left = -RIGHT
+	work.offset_top = TOP
+	work.offset_bottom = -BOTTOM
 	_build_head(work)
-	_build_stage(work)
 	_build_guns(work)
 	_build_parts(work)
 	_build_skins(work)
@@ -78,10 +75,11 @@ func _ready() -> void:
 	UI.only_when_shown(self)
 
 func _build_bar() -> void:
-	var bar := UI.hbox(4)
+	var bar := UI.hbox(10)
 	add_child(bar)
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	bar.offset_bottom = BAR
+	bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	bar.offset_top = -116
+	bar.offset_bottom = -34
 	for i in UIData.classes().size():
 		var t := ClassTile.new(i)
 		t.focus_entered.connect(_try.bind(null))
@@ -90,15 +88,19 @@ func _build_bar() -> void:
 		classes.append(t)
 
 func _build_rail() -> void:
-	var rail := UI.vbox(int(GAP))
+	var rail := UI.vbox(0)
 	add_child(rail)
 	rail.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	rail.offset_right = LEFT
-	rail.offset_top = BAR + 12
+	rail.offset_top = TOP
+	rail.offset_bottom = -BOTTOM
+	var head := UI.eyebrow("")
+	head.get_child(1).hide()
+	head.add_child(_kit_name)
+	head.custom_minimum_size.y = 42
+	rail.add_child(head)
 	for s: Array in SLOTS:
 		_rail_card(rail, s[0], GunSlot.new(s[0], s[1]), s[2])
-	rail.add_child(UI.spacer(4))
-	rail.add_child(UI.header("Perks"))
 	for s: Array in PERKS:
 		_rail_card(rail, s[0], PerkSlot.new(s[0], s[2], s[3]), 80.0)
 
@@ -115,43 +117,47 @@ func _build_head(work: Control) -> void:
 	var head := UI.hbox(8)
 	head.custom_minimum_size.y = 42
 	work.add_child(head)
-	for t: Array in _tabs():
-		(t[0] as Button).pressed.connect(_open_tab.bind(t[1]))
-		head.add_child(t[0])
-	for l: Label in [UI.label("Perks", "h3"), UI.label("/", "h3", UI.DIM), UI.label("Mobility & combat", "h3", UI.MUTED)]:
-		_perk_head.add_child(l)
-	for c: Control in [_perk_head, _crumbs, _skin_line]:
-		head.add_child(c)
+	for pair: Array in _tabs():
+		var tab: Button = pair[0]
+		tab.add_theme_font_size_override("font_size", 20)
+		tab.pressed.connect(_open_tab.bind(pair[1]))
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(tab)
+	for perk: Array in PERKS:
+		var choose := Tile.SubTab.new(perk[2])
+		choose.pressed.connect(open_slot.bind(perk[0]))
+		_perk_head.add_child(choose)
+	head.add_child(_perk_head)
 
-func _build_stage(work: Control) -> void:
-	_top.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	work.add_child(_top)
-	var room := Control.new()
-	room.mouse_filter = Control.MOUSE_FILTER_STOP
-	room.gui_input.connect(_on_stage_input)
-	room.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_top.add_child(room)
+func _build_stage() -> void:
+	add_child(_top)
+	UI.inset(_top, LEFT + 46, TOP, RIGHT + 46, BOTTOM)
+	_top.mouse_filter = Control.MOUSE_FILTER_STOP
+	_top.gui_input.connect(_on_stage_input)
 	stage = Stage3D.new()
-	_notes.stage = stage
-	_notes.callouts = false
-	_scope.visible = false
-	for c: Control in [_title, stage, _notes, _scope]:
-		room.add_child(c)
-		UI.full(c)
-	_title.offset_top = 46 # under the tabs and the price
-	_title.self_modulate.a = 0.16
-	var box := Glass.make(16, 0.80, 18.0)
-	box.custom_minimum_size.x = NUMBERS
-	_top.add_child(box)
-	box.add_child(numbers)
-	_worn.custom_minimum_size.x = ARTS
+	stage.fill = 0.95
+	_scope.hide()
+	for c: Control in [stage, _scope]:
+		_top.add_child(c)
+		UI.inset(c, 0, 112, 0, 175)
+	_top.add_child(_title)
+	_title.position = Vector2(0, 32)
+	_top.add_child(_info)
+	_info.position = Vector2(0, 8)
+	_top.add_child(_skin_line)
+	_skin_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_skin_line.offset_bottom = 38
+	_top.add_child(numbers)
+	numbers.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	numbers.offset_top = -166
 	_top.add_child(_worn)
-	for g: Array in [["trail", 2, 58.0], ["kill", 3, 84.0], ["banner", 1, 44.0]]: # kind, beside each other, height
+	_worn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_worn.offset_top = -185
+	for g: Array in [["trail", 4, 48], ["kill", 3, 48], ["banner", 3, 48]]:
 		var grid := GridContainer.new()
 		grid.columns = g[1]
 		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 6)
-		_group(_worn, MythicCatalog.KINDS[g[0]]).add_child(grid)
+		_worn.add_child(grid)
 		for id: String in MythicCatalog.TABLES[g[0]]:
 			var a := ArtCard.new(g[0], id, g[2])
 			a.focus_entered.connect(_try.bind(null))
@@ -160,9 +166,8 @@ func _build_stage(work: Control) -> void:
 			arts.append(a)
 
 func _tabs() -> Array:
-	return [[_guns_tab, "guns"], [_parts_tab, "parts"], [_skins_tab, "skins"], [_mythic_tab, "mythic"]]
+	return [[_guns_tab, "guns"], [_parts_tab, "parts"], [_skins_tab, "skins"], [_optic_tab, "optic"]]
 
-## A heading and what goes under it.
 func _group(parent: Control, title: String, ink: Color = UI.MUTED) -> VBoxContainer:
 	var group := UI.vbox(8)
 	parent.add_child(group)
@@ -171,41 +176,41 @@ func _group(parent: Control, title: String, ink: Color = UI.MUTED) -> VBoxContai
 	return group
 
 func _build_guns(work: Control) -> void:
-	for s: Array in SHELVES:
-		if not _shelves.has(s[0]):
-			_shelves[s[0]] = UI.vbox(14)
-			work.add_child(_shelves[s[0]])
-		var row := UI.hbox(int(GAP))
-		_group(_shelves[s[0]], s[2]).add_child(row)
-		for id: String in UIData.arsenal(s[0]):
-			if UI.category(id) == s[1]:
-				var c := KitCard.new(id, s[3])
-				c.focus_entered.connect(_try.bind(null))
-				c.pressed.connect(carry.bind(id))
-				row.add_child(c)
-				cards[id] = c
+	for slot: String in ["primary", "secondary", "melee"]:
+		var shelf := UI.vbox(4)
+		_shelves[slot] = shelf
+		work.add_child(shelf)
+		for id: String in UIData.arsenal(slot):
+			var c := KitCard.new(id, 66 if slot == "primary" else 86)
+			c.focus_entered.connect(_try.bind(c))
+			c.focus_exited.connect(_clear_preview.bind(c))
+			c.mouse_exited.connect(_clear_preview.bind(c))
+			c.pressed.connect(carry.bind(id))
+			shelf.add_child(c)
+			cards[id] = c
 
-## Magazine and laser on one row, what the scope shows on the next.
 func _build_parts(work: Control) -> void:
 	work.add_child(_parts_row)
-	var both := UI.hbox(20)
+	var both := UI.vbox(18)
 	_parts_row.add_child(both)
 	for g: Array in [["mag", "Magazine"], ["laser", "Laser"]]:
 		var ids: Array = [""] + UIData.attachments().keys().filter(func(a: String) -> bool: return UIData.attachments()[a]["slot"] == g[0])
 		var group := _group(both, g[1])
 		group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		group.size_flags_stretch_ratio = ids.size() - 0.4 # "none" is the narrow one
-		var row := UI.hbox(int(GAP))
+		var row := UI.vbox(4)
 		group.add_child(row)
 		for id: String in ids:
 			var p := PartCard.new(id, g[0])
 			p.size_flags_stretch_ratio = 0.6 if id == "" else 1.0
 			p.focus_entered.connect(_try.bind(p))
+			p.focus_exited.connect(_clear_preview.bind(p))
+			p.mouse_exited.connect(_clear_preview.bind(p))
 			p.pressed.connect(fit_part.bind(p))
 			row.add_child(p)
 			parts.append(p)
-	_reticle_box = _group(_parts_row, "Reticle")
-	var glasses := UI.hbox(int(GAP))
+	_reticle_box = _group(work, "")
+	var glasses := UI.vbox(4)
 	_reticle_box.add_child(glasses)
 	for r: Array in UI.RETICLES + MythicCatalog.RETICLES.keys().map(func(id: String) -> Array: return [id, MythicCatalog.RETICLES[id]["name"]]):
 		var b := ReticleCard.new(r[0], r[1])
@@ -216,9 +221,9 @@ func _build_parts(work: Control) -> void:
 		_reticles.append(b)
 
 func _build_skins(work: Control) -> void:
-	_skin_grid.columns = 4
-	_skin_grid.add_theme_constant_override("h_separation", int(GAP))
-	_skin_grid.add_theme_constant_override("v_separation", int(GAP))
+	_skin_grid.columns = 2
+	_skin_grid.add_theme_constant_override("h_separation", 5)
+	_skin_grid.add_theme_constant_override("v_separation", 5)
 	work.add_child(_skin_grid)
 	for id: String in UIData.skins():
 		if not UIData.universal(id):
@@ -232,10 +237,14 @@ func _try_on(c: Tile, id: String) -> void:
 	c.focus_entered.connect(func() -> void:
 		_trying = c
 		_dress(id))
-	c.focus_exited.connect(func() -> void: _dress(UIData.skin(_shown)))
+	c.focus_exited.connect(_clear_preview.bind(c))
+	c.mouse_exited.connect(_clear_preview.bind(c))
 	c.pressed.connect(wear.bind(c))
 
 func _build_mythic(work: Control) -> void:
+	_mythic_row.columns = 2
+	_mythic_row.add_theme_constant_override("h_separation", 5)
+	_mythic_row.add_theme_constant_override("v_separation", 5)
 	work.add_child(_mythic_row)
 	for id: String in UIData.skins():
 		if UIData.universal(id):
@@ -244,23 +253,24 @@ func _build_mythic(work: Control) -> void:
 			_mythic_row.add_child(c)
 			mythics.append(c)
 	_all.pressed.connect(wear_everywhere)
-	_mythic_row.add_child(_all)
+	work.add_child(_skin_actions)
+	_all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_skin_actions.add_child(_all)
+	_skin_actions.add_child(_mythic_tab)
+	_mythic_tab.pressed.connect(func() -> void: _open_tab("skins" if _tab == "mythic" else "mythic"))
 
 func _build_perks(work: Control) -> void:
 	_deck.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	work.add_child(_deck)
 	for s: Array in PERKS:
-		var group := _group(_deck, s[2] + " perks", s[3])
-		group.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		var row := UI.hbox(14)
-		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		group.add_child(row)
 		for id: String in UIData.perks():
 			if UIData.perks()[id]["slot"] == s[1]:
 				var r := PerkCard.new(id, s[0], s[3])
 				r.focus_entered.connect(_try.bind(r))
 				r.pressed.connect(learn.bind(r))
-				row.add_child(r)
+				r.focus_exited.connect(_clear_preview.bind(r))
+				r.mouse_exited.connect(_clear_preview.bind(r))
+				_deck.add_child(r)
 				perks.append(r)
 
 # ---------- moving about ----------
@@ -306,31 +316,46 @@ func _step_in() -> void:
 ## What the open card of the rail and its tab leave on the screen.
 func _lay() -> void:
 	var gun := _slot != "melee"
-	if not gun and _tab == "parts":
+	var scoped := _shown != "" and _scoped(_shown)
+	if (not gun and _tab == "parts") or (not scoped and _tab == "optic"):
 		_tab = "guns"
-	var on_perks := _open.begins_with("perk")
-	var on_mythic := not on_perks and _tab == "mythic"
-	var on_skins := not on_perks and (_tab == "skins" or on_mythic)
-	for t: Array in _tabs():
-		t[0].chosen = t[1] == _tab
-		t[0].visible = not on_perks and (gun or t[1] != "parts")
+	var perk := _open.begins_with("perk")
+	var skin := not perk and _tab in ["skins", "mythic"]
+	for pair: Array in _tabs():
+		pair[0].chosen = pair[1] == _tab or (pair[1] == "skins" and skin)
+		pair[0].visible = not perk and (gun or pair[1] != "parts") and (scoped or pair[1] != "optic")
 	_guns_tab.text = "WEAPONS" if gun else "BLADES"
-	_perk_head.visible = on_perks
-	_crumbs.visible = not on_perks and not on_skins
-	_skin_line.visible = on_skins
-	_top.visible = not on_perks
-	for c: Control in [_title, _notes, numbers.get_parent()]:
-		c.visible = not on_skins
-	_worn.visible = on_mythic
-	var under: Control = _deck if on_perks else {"guns": _shelves[_slot], "parts": _parts_row, "skins": _skin_grid, "mythic": _mythic_row}[_tab]
-	for tray: Control in _shelves.values() + [_parts_row, _skin_grid, _mythic_row, _deck]:
-		if tray != under:
-			tray.visible = false
-		elif not tray.visible:
-			Motion.enter(tray, 0.0, Vector2(0, 10))
+	_perk_head.visible = perk
+	for i in PERKS.size():
+		_perk_head.get_child(i).chosen = PERKS[i][0] == _open
+	for key: String in _shelves:
+		_shelves[key].visible = not perk and _tab == "guns" and key == _slot
+	_deck.visible = perk
+	for r in perks:
+		r.visible = r.key == _open
+	_parts_row.visible = not perk and _tab == "parts"
+	_reticle_box.visible = not perk and _tab == "optic" and scoped
+	_skin_grid.visible = skin
+	_mythic_row.visible = skin
+	_skin_actions.visible = skin
+	_skin_line.visible = skin
+	_info.visible = not skin
+	_mythic_tab.chosen = _tab == "mythic"
+	_worn.visible = skin and _tab == "mythic"
+	numbers.visible = not _worn.visible
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	var n: int = (event as InputEventKey).physical_keycode - KEY_1
+	if not is_visible_in_tree() or not event.pressed or event.echo:
+		return
+	var code: int = event.physical_keycode if event.physical_keycode != 0 else event.keycode
+	if code == KEY_R:
+		if Motion.still():
+			stage.turn(Vector2(50, 0))
+		else:
+			_orbit = 1.0
+		get_viewport().set_input_as_handled()
+		return
+	var n: int = code - KEY_1
 	if is_visible_in_tree() and event.pressed and not event.echo and n >= 0 and n < classes.size():
 		classes[n].hit()
 		use_class(n)
@@ -341,7 +366,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var jb: int = (event as InputEventJoypadButton).button_index
 	if jb == JOY_BUTTON_Y and _top.visible:
-		var tabs: Array = ["guns", "parts", "skins", "mythic"] if _slot != "melee" else ["guns", "skins", "mythic"]
+		var tabs: Array = _tabs().filter(func(pair: Array) -> bool: return pair[0].visible).map(func(pair: Array) -> String: return pair[1])
+		if tabs.is_empty():
+			return
 		_open_tab(tabs[(tabs.find(_tab) + 1) % tabs.size()])
 		_step_in()
 		get_viewport().set_input_as_handled()
@@ -362,17 +389,29 @@ func _process(delta: float) -> void:
 			var stick := Vector2(Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_X), Input.get_joy_axis(pads[0], JOY_AXIS_RIGHT_Y))
 			if stick.length() > GameConfig.controller_deadzone:
 				stage.turn(stick * 420.0 * delta)
-		_show_t += delta
-		SkinCatalog.feed(stage._model, SkinCatalog.showcase(_show_t))
+		if _orbit > 0:
+			stage.turn(Vector2(785.4 * minf(delta, _orbit), 0))
+			_orbit -= delta
+		if not UIPrefs.static_cosmetics:
+			_show_t += delta
+			SkinCatalog.feed(stage._model, SkinCatalog.showcase(_show_t))
 
 ## A part or a perk in focus, or neither, on the weapon that is on the stage.
 func _try(what: Tile) -> void:
 	_trying = what
-	if _shown != "":
-		_count()
+	if _shown == "":
+		return
+	var id: String = what.id if what is KitCard else _shown
+	_preview(id, UIData.skin(id))
+	_count()
+
+func _clear_preview(what: Tile) -> void:
+	if _trying == what:
+		_try(null)
 
 ## A weapon on the stage, with its slot open.
 func _show(id: String) -> void:
+	_trying = null
 	_put(id)
 	_open = _slot
 	_lay()
@@ -383,18 +422,21 @@ func _put(id: String) -> void:
 		return
 	_shown = id
 	_slot = UIData.slot_of(id)
-	_title.show_weapon(id)
-	_notes.show_weapon(id)
 	_look_away()
 	_dress(UIData.skin(id))
 
 ## The skin on the stage. A pack skin goes over the carbon model.
 func _dress(skin: String) -> void:
-	var there := _shown != "butterfly" or ResourceLoader.exists("res://assets/models/weapons/butterfly_carbon.glb")
-	stage.show_weapon(_shown if there else "knife", skin if skin in WeaponDB.FINISHES else "carbon")
-	if UIData.script_of("skins") != null and stage._model != null:
-		UIData.script_of("skins").call("apply_skin", stage._model, skin, 1.0)
-	_skin_line.show_skin(_shown, skin)
+	_preview(_shown, skin)
+
+func _preview(id: String, skin: String) -> void:
+	_title.text = UI.weapon_name(id)
+	_info.text = "%s     /     %s" % [_slot.to_upper(), UIData.skin_name(skin)] if UIData.weapon_open(id) else "LOCKED     /     " + needs(id)
+	if stage._id != id or _skin_line._skin != skin or stage._model == null:
+		stage.show_weapon(id, skin if skin in WeaponDB.FINISHES else "carbon")
+		if stage._model != null:
+			SkinCatalog.apply_skin(stage._model, skin, 1.0)
+	_skin_line.show_skin(id, skin)
 
 ## Everything as the class and the profile have it.
 func refresh() -> void:
@@ -414,9 +456,7 @@ func refresh() -> void:
 		r.chosen = r.id == c.get(r.key, "")
 	if _shown == "":
 		return
-	_notes.tag = [] if UIData.weapon_open(_shown) else ["LOCKED: " + needs(_shown)]
-	_crumbs.words = [str(c["name"]).to_upper(), _slot.to_upper(), UI.weapon_name(_shown)]
-	_reticle_box.visible = _scoped(_shown)
+	_kit_name.text = str(c["name"]).to_upper()
 	var on := _parts()
 	for p in parts:
 		p.weapon = _shown
@@ -437,24 +477,29 @@ func refresh() -> void:
 	_count()
 
 ## What the weapon on the stage has on it: the slot's parts, those its kills have opened.
-func _parts() -> Dictionary:
+func _parts(id: String = _shown) -> Dictionary:
 	var out: Dictionary = UIData.parts(UIData.class_now(), _slot).duplicate()
 	for k: String in out:
-		if not UIData.attachment_open(_shown, str(out[k])):
+		if not UIData.attachment_open(id, str(out[k])):
 			out[k] = ""
 	return out
 
 ## The numbers, with whatever is being tried on.
 func _count() -> void:
-	var on := _parts() if _slot != "melee" else {}
-	var known := UIData.class_perks(UIData.class_now())
+	var kit := UIData.class_now()
+	var id: String = _trying.id if _trying is KitCard else _shown
+	var on := _parts(id) if _slot != "melee" else {}
+	var known := UIData.class_perks(kit)
 	if _trying is PartCard and _slot != "melee":
 		on[_trying.slot] = _trying.id
 	elif _trying is PerkCard:
 		known[0 if _trying.key == "perk1" else 1] = _trying.id
-	numbers.show_weapon(_shown, UIData.stats(_shown, on, known))
-	if WeaponDB.WEAPONS.has(_shown):
-		_notes._spec = UIData.spec(_shown, on, known)
+	var reference := {}
+	if (_trying != null and not _trying.chosen) or id != kit[_slot]:
+		reference = UIData.spec(kit[_slot], UIData.parts(kit, _slot), UIData.class_perks(kit))
+	numbers.comparing = not reference.is_empty()
+	numbers.show_weapon(id, UIData.stats(id, on, known, reference))
+	numbers.spec = UIData.spec(id, on, known)
 
 static func _scoped(id: String) -> bool:
 	return not id in UI.THROWABLES and str(WeaponDB.get_spec(id).get("scope", "")) in ["light", "heavy"]
@@ -482,6 +527,7 @@ func use_class(i: int) -> void:
 	UIData.set_active_class(i)
 	_trying = null
 	_put(UIData.class_now()[_slot])
+	_lay()
 	refresh()
 
 ## The weapon goes in the class; a part that its own kills have not opened yet comes off.
@@ -511,14 +557,18 @@ func learn(r: PerkCard) -> void:
 	_changed()
 
 func _changed() -> void:
+	_trying = null
 	UIData.tell_class()
 	refresh()
 	classes[UIData.active_class()].queue_redraw()
 
 func wear(c: Tile) -> void:
-	if c.locked:
+	if c.locked or not UIData.skin_open(_shown, c.id):
 		return
-	UIData.wear(_shown, c.id)
+	if UIData.universal(c.id) and Input.is_key_pressed(KEY_SHIFT):
+		UIData.wear_all(c.id)
+	else:
+		UIData.wear(_shown, c.id)
 	refresh()
 	_dress(c.id)
 	if c.id in WeaponDB.FINISHES:
@@ -526,7 +576,7 @@ func wear(c: Tile) -> void:
 
 ## The Mythic skin of the weapon on the stage, on all the others as well.
 func wear_everywhere() -> void:
-	if not _all.locked:
+	if not _all.locked and UIData.skin_open(_shown, _all.skin):
 		UIData.wear_all(_all.skin)
 		refresh()
 
@@ -537,7 +587,7 @@ func put_on(a: ArtCard) -> void:
 		refresh()
 
 func _pick_reticle(b: ReticleCard) -> void:
-	if b.locked:
+	if b.locked or not _scoped(_shown):
 		return
 	UIPrefs.set_reticle(_shown, b.kind)
 	for r in _reticles:
@@ -548,12 +598,12 @@ func _look_through(kind: String) -> void:
 	_scope.reticle = kind
 	if not _scope.visible:
 		Motion.enter(_scope, 0.0, Vector2.ZERO)
-	for c: Control in [stage, _notes, _title]:
+	for c: Control in [stage, _title]:
 		Motion.to(c, "modulate:a", 0.10, 0.12)
 
 func _look_away() -> void:
 	Motion.leave(_scope)
-	for c: Control in [stage, _notes, _title]:
+	for c: Control in [stage, _title]:
 		Motion.to(c, "modulate:a", 1.0, 0.16)
 
 func _on_stage_input(event: InputEvent) -> void:
@@ -620,23 +670,19 @@ class ClassTile extends Tile:
 		index = i
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		glass.set_instance_shader_parameter(&"cut", 0.0)
+		glass.hide()
 	func _draw() -> void:
 		var c: Dictionary = UIData.classes()[index]
 		var gun := str(c["primary"])
-		var n := str(index + 1)
-		var own := str(c["name"]).strip_edges().to_upper()
-		var words := ["LOADOUT", n] if own in ["", "LOADOUT " + n] else [n, own]
-		var ink := UI.TEXT if chosen or has_focus() else Color(UI.TEXT, 0.62)
-		var x := 18.0
-		if chosen:
-			UI.draw_fade_up(self, Rect2(0, 0, size.x, size.y), Color(UI.ACCENT, 0.16))
-			draw_rect(Rect2(0, size.y - 3, size.x, 3), UI.ACCENT)
-		for w: String in words:
-			UIData.draw_fit(self, "head", Vector2(x, size.y * 0.5 + 8), w, 24, UI.ACCENT if chosen and w == n else ink, size.x - 146 - x)
-			x += UI.text_w("head", w, 24) + 8
-		var tall := minf(24.0, 104.0 / Icons.width(gun, 1.0))
-		Icons.draw(self, gun, Vector2(size.x - 16 - Icons.width(gun, tall), size.y * 0.5), tall, Color(UI.TEXT, 0.9 if chosen else 0.35))
+		var ink := UI.ACCENT if chosen else UI.TEXT
+		draw_rect(Rect2(Vector2.ZERO, size), Color(ink, 0.11 if chosen or has_focus() else 0.035))
+		draw_rect(Rect2(0, 0, size.x, 3), ink if chosen or has_focus() else UI.LINE)
+		UIData.draw_fit(self, "head", Vector2(14, 36), str(c["name"]).to_upper(), 25, ink, size.x - 136)
+		var traits := []
+		for key: String in ["perk1", "perk2"]:
+			traits.append(UIData.perks().get(c.get(key, ""), {}).get("name", "None"))
+		UIData.draw_fit(self, "body", Vector2(14, 61), "  ·  ".join(traits), 15, UI.MUTED, size.x - 130)
+		PageLoadout.draw_fit(self, UIData.pic(gun, UIData.skin(gun)), Rect2(size.x - 114, 12, 102, size.y - 24))
 
 ## A weapon of the loadout, in the rail: its name, its level and what is on it.
 class GunSlot extends Tile:
@@ -650,36 +696,17 @@ class GunSlot extends Tile:
 		_pic.show_behind_parent = true
 		add_child(_pic)
 		UI.full(_pic)
-		var wide := slot == "primary" # a rifle lies over its name, the rest beside it
-		_pic.offset_left = 20 if wide else 176
-		_pic.offset_right = -20 if wide else -18
-		_pic.offset_top = 29 if wide else 12
-		_pic.offset_bottom = -59 if wide else -12
+		glass.hide()
+		UI.inset(_pic, 159, 14, 12, 14)
 	func dress() -> void:
 		_pic.weapon = UIData.class_now()[slot]
 		_pic.skin = UIData.skin(_pic.weapon)
 		queue_redraw()
 	func _draw() -> void:
-		if _pic.weapon == "":
-			return
-		var blade := slot == "melee"
-		var h := size.y
-		var y := h - 32 if slot == "primary" else h * 0.5 + 12
-		_pic.lit = 1.25 if has_focus() else 1.05
-		if chosen:
-			PageLoadout.draw_open(self)
-		UI.draw_text(self, "cond", Vector2(16, 25), title, 14, UI.ACCENT if chosen else UI.MUTED)
-		UIData.draw_fit(self, "head", Vector2(16, y), UI.weapon_name(_pic.weapon), 27, UI.TEXT, 146 if slot != "primary" else size.x - 32)
-		if not blade:
-			PageLoadout.draw_pips(self, Vector2(26 + UI.text_w("cond", title, 14), 14), _pic.weapon)
-			var on: Array = UIData.parts(UIData.class_now(), slot).values().filter(func(a: String) -> bool: return a != "").map(UIData.part_name)
-			UI.draw_text(self, "cond", Vector2(16, h - 13), "STANDARD" if on.is_empty() else "  ·  ".join(on), 14, UI.MUTED)
-			return
-		UI.draw_text(self, "cond", Vector2(16, h - 13), "SWAP BLADE", 14, UI.MUTED)
-		if not UIData.butterfly_open():
-			var x := 28 + UI.text_w("cond", "SWAP BLADE", 14)
-			Icons.draw(self, "lock", Vector2(x, h - 18), 12, UI.ACCENT)
-			UI.draw_text(self, "cond", Vector2(x + 16, h - 13), "BUTTERFLY", 14, UI.DIM)
+		var y := size.y * 0.5
+		UI.rail(self, size, chosen, has_focus())
+		UI.draw_text(self, "cond", Vector2(16, y - 10), title, 14, UI.ACCENT if chosen else UI.MUTED)
+		UIData.draw_fit(self, "head", Vector2(16, y + 23), UI.weapon_name(_pic.weapon), 26, UI.TEXT, 138)
 
 ## A perk of the loadout, in the rail.
 class PerkSlot extends Tile:
@@ -691,55 +718,47 @@ class PerkSlot extends Tile:
 		key = p_key
 		title = p_title.to_upper()
 		ink = p_ink
+		glass.hide()
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	func dress() -> void:
 		queue_redraw()
 	func _draw() -> void:
 		var id := str(UIData.class_now().get(key, ""))
 		var y := size.y * 0.5
-		if chosen:
-			PageLoadout.draw_open(self)
-		UI.draw_text(self, "cond", Vector2(84, y - 19), title, 14, ink)
-		Glyphs.draw_perk(self, id, Rect2(18, y - 26, 52, 52), 1.2 if has_focus() else 1.05)
-		var p: Dictionary = UIData.perks().get(id, {"name": "None", "desc": ""})
-		UI.draw_text(self, "head", Vector2(84, y + 6), str(p["name"]).to_upper(), 25, UI.TEXT)
-		UIData.draw_fit(self, "body", Vector2(84, y + 27), str(p["desc"]), 14, UI.MUTED, size.x - 84 - 14)
+		UI.rail(self, size, chosen, has_focus(), ink)
+		UI.draw_text(self, "cond", Vector2(16, y - 10), title, 14, ink)
+		Glyphs.draw_perk(self, id, Rect2(size.x - 79, y - 28, 56, 56), 1.15 if has_focus() else 1.0)
+		var p: Dictionary = UIData.perks().get(id, {"name": "None"})
+		UI.draw_text(self, "head", Vector2(16, y + 23), str(p["name"]).to_upper(), 26, UI.TEXT)
 
-## A weapon that fits the slot. A press puts it in the loadout, or shows what it still asks for.
 class KitCard extends Tile:
 	var id := ""
-	var on_stage := false # only looked at: it is shut, and on the stage
+	var on_stage := false
 	var _pic := SkinPic.new()
-	var _px := 22 # its name
 	func _init(p_id: String, tall: float) -> void:
 		super()
 		id = p_id
+		glass.hide()
 		custom_minimum_size.y = tall
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_px = 30 if tall > 150.0 else 22
-		_pic.weapon = p_id
-		_pic.show_behind_parent = true
+		_pic.weapon = id
 		add_child(_pic)
-		UI.full(_pic)
+		_pic.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 		_pic.offset_left = 16
-		_pic.offset_right = -16
-		_pic.offset_top = 8 if tall < 100.0 else 14
-		_pic.offset_bottom = -12 - _px
+		_pic.offset_right = 146
+		_pic.offset_top = 9
+		_pic.offset_bottom = -9
 	func dress() -> void:
 		_pic.skin = UIData.skin(id)
 		queue_redraw()
 	func _draw() -> void:
-		_pic.lit = 0.58 if locked else (1.25 if has_focus() else (1.05 if chosen else 0.85))
-		var taken := 48.0
-		if chosen or on_stage:
-			PageLoadout.draw_mark(self, UI.ACCENT if chosen else UI.TEXT)
-		if chosen:
-			taken = PageLoadout.draw_status(self, "check", "EQUIPPED", UI.ACCENT, UI.ACCENT)
-		elif locked:
-			taken = PageLoadout.draw_status(self, "lock", PageLoadout.needs(id), UI.TEXT, UI.ACCENT)
-		elif UIData.slot_of(id) != "melee":
-			PageLoadout.draw_pips(self, Vector2(size.x - 43, size.y - 24), id)
-		UIData.draw_fit(self, "head", Vector2(16, size.y - 12), UI.weapon_name(id), _px, UI.TEXT if chosen or has_focus() else Color(UI.TEXT, 0.6 if locked else 0.85), size.x - 24 - taken)
+		var y := size.y * 0.5
+		_pic.lit = 0.58 if locked else (1.2 if has_focus() else 1.0)
+		UI.rail(self, size, chosen, has_focus())
+		UIData.draw_fit(self, "head", Vector2(164, y + (1 if locked else 9)), UI.weapon_name(id), 25, UI.MUTED if locked else UI.TEXT, size.x - 216)
+		if locked:
+			UIData.draw_fit(self, "cond", Vector2(164, y + 21), PageLoadout.needs(id), 14, UI.ACCENT if on_stage else UI.DIM, size.x - 220)
+		if chosen or locked:
+			Icons.draw(self, "check" if chosen else "lock", Vector2(size.x - 35, y), 18, UI.ACCENT if chosen else UI.DIM)
 
 ## A magazine, a laser, or none: what it gives and what it takes, or the kills it asks for.
 class PartCard extends Tile:
@@ -750,7 +769,7 @@ class PartCard extends Tile:
 		super()
 		id = p_id
 		slot = p_slot
-		custom_minimum_size.y = 96
+		custom_minimum_size.y = 82
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	func _draw() -> void:
@@ -765,8 +784,8 @@ class PartCard extends Tile:
 			UI.draw_text(self, "head", Vector2(84, h * 0.5 + 8), "NONE", 21, ink)
 			return
 		var a: Dictionary = UIData.attachments()[id]
-		UIData.draw_fit(self, "head", Vector2(84, 29), str(a["name"]).to_upper() if id == "laser" else UIData.part_name(id), 21, ink, room - 18)
-		var y := 49.0
+		UIData.draw_fit(self, "head", Vector2(84, 23), str(a["name"]).to_upper() if id == "laser" else UIData.part_name(id), 21, ink, room - 18)
+		var y := 46.0
 		for effect: String in str(a.get("desc", "")).split(", "):
 			UIData.draw_fit(self, "body", Vector2(84, y), effect, 14, UI.TEXT if chosen or has_focus() else UI.MUTED, room)
 			y += 17
@@ -774,7 +793,7 @@ class PartCard extends Tile:
 			var need := int(a["unlock_kills"])
 			var got := UIData.kills(weapon) if weapon != "" else 0
 			Icons.draw(self, "lock", Vector2(size.x - 24, 18), 13, UI.ACCENT)
-			UI.draw_text(self, "cond", Vector2(84, h - 11), "%d / %d KILLS" % [got, need], 13, UI.TEXT)
+			UI.draw_text(self, "cond", Vector2(228, 23), "%d / %d KILLS" % [got, need], 13, UI.TEXT)
 			draw_rect(Rect2(1, h - 4, size.x - 14, 3), Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(1, h - 4, (size.x - 14) * clampf(got / float(need), 0.0, 1.0), 3), UI.TEXT)
 
@@ -785,17 +804,14 @@ class ReticleCard extends Tile:
 		super()
 		kind = p_kind
 		title = p_title.to_upper()
-		custom_minimum_size.y = 110
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size.y = 66
+		glass.hide()
 	func _draw() -> void:
-		var on := chosen or has_focus()
-		if chosen:
-			PageLoadout.draw_mark(self, UI.ACCENT)
-			draw_chosen(18)
-		PageLoadout.draw_glass(self, Vector2(size.x * 0.5, 46), 32.0, kind, 1.0 if on else (0.38 if locked else 0.7))
-		UIData.draw_fit(self, "head", Vector2(8, size.y - 11), title, 19, UI.TEXT if on else Color(UI.TEXT, 0.6 if locked else 0.85), size.x - 16, HORIZONTAL_ALIGNMENT_CENTER)
-		if locked:
-			PageLoadout.draw_lock(self, "MYTHIC")
+		UI.rail(self, size, chosen, has_focus())
+		PageLoadout.draw_glass(self, Vector2(42, 33), 25.0, kind, 0.55 if locked else 1.0)
+		UIData.draw_fit(self, "head", Vector2(92, 42), title, 24, UI.MUTED if locked else UI.TEXT, size.x - 145)
+		if chosen or locked:
+			Icons.draw(self, "check" if chosen else "lock", Vector2(size.x - 38, 33), 19, UI.ACCENT if chosen else UI.DIM)
 
 ## A perk to choose, with everything it does.
 class PerkCard extends Tile:
@@ -807,44 +823,17 @@ class PerkCard extends Tile:
 		id = p_id
 		key = p_key
 		ink = p_ink
-		glass.accent = p_ink
-		custom_minimum_size.y = 200
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		glass.hide()
+		custom_minimum_size.y = 128
 	func _draw() -> void:
-		var on := chosen or has_focus()
-		var p: Dictionary = UIData.perks()[id]
+		var perk: Dictionary = UIData.perks()[id]
+		UI.rail(self, size, chosen, has_focus(), ink)
+		Glyphs.draw_perk(self, id, Rect2(18, 30, 66, 66), 1.1)
+		UI.draw_text(self, "head", Vector2(108, 46), str(perk["name"]).to_upper(), 29, UI.TEXT)
+		draw_multiline_string(UI.font("body"), Vector2(108, 76), perk["desc"], HORIZONTAL_ALIGNMENT_LEFT, size.x - 130, 17, 2, UI.MUTED)
 		if chosen:
-			PageLoadout.draw_mark(self, ink)
-			draw_colored_polygon(PackedVector2Array([Vector2(size.x - 48, 0), Vector2(size.x, 0), Vector2(size.x, 32), Vector2(size.x - 29, 32)]), ink)
-			Icons.draw(self, "check", Vector2(size.x - 27, 16), 19, UI.ON_ACCENT)
-			UI.draw_text(self, "cond", Vector2(0, size.y - 13), "EQUIPPED", 15, ink, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 16)
-		Glyphs.draw_perk(self, id, Rect2(26, 26, 72, 72), 1.25 if has_focus() else (1.05 if chosen else 0.9))
-		UI.draw_text(self, "head", Vector2(26, 140), str(p["name"]).to_upper(), 34, UI.TEXT if on else Color(UI.TEXT, 0.85))
-		var y := 168.0
-		for effect: String in str(p["desc"]).split(", "):
-			UI.draw_text(self, "body", Vector2(26, y), effect, 18, UI.TEXT if on else UI.MUTED)
-			y += 25
+			Icons.draw(self, "check", Vector2(size.x - 38, 37), 18, ink)
 
-## Where this is: the loadout, the slot, the weapon.
-class Crumbs extends Control:
-	var words: Array = []:
-		set(v):
-			words = v
-			queue_redraw()
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	func _draw() -> void:
-		var x := size.x
-		for i in range(words.size() - 1, -1, -1):
-			x -= UI.text_w("cond", words[i], 16)
-			UI.draw_text(self, "cond", Vector2(x, size.y * 0.5 + 6), words[i], 16, UI.TEXT if i == words.size() - 1 else UI.MUTED)
-			if i > 0:
-				UI.draw_text(self, "cond", Vector2(x - 14, size.y * 0.5 + 6), "/", 16, UI.DIM)
-				x -= 22
-
-## Goals come from the weapon's own catalog entry. Pack drops are a second way to open one.
 static func draw_goal(ci: CanvasItem, r: Rect2, goal: Dictionary, ink: Color) -> void:
 	if goal["need"] <= 0:
 		return
@@ -867,69 +856,25 @@ class SkinCard extends Tile:
 	func _init(p_id: String) -> void:
 		super()
 		id = p_id
-		custom_minimum_size.y = 102
+		custom_minimum_size.y = 54
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		glass.hide()
 		_pic.skin = p_id
+		_pic.close = true
 		add_child(_pic)
-		_pic.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		_pic.offset_left = -128
-		_pic.offset_right = -12
-		_pic.offset_top = 7
-		_pic.offset_bottom = 47
+		_pic.position = Vector2(10, 10)
+		_pic.size = Vector2(34, 34)
 	func _draw() -> void:
-		if weapon == "":
-			return
 		var ink := UIData.rarity_color(UIData.rarity_of(id))
-		var w := size.x
-		var h := size.y
-		_pic.lit = 1.2 if has_focus() else 0.95
-		draw_rect(Rect2(0, 9, 4, 32), ink)
-		UIData.draw_fit(self, "head", Vector2(16, 33), UIData.skin_name(id), 23, UI.TEXT, w - 150)
-		UIData.draw_fit(self, "cond", Vector2(16, 63), objective if objective != "" else "STANDARD ISSUE", 15, UI.TEXT, w - 28)
-		PageLoadout.draw_goal(self, Rect2(16, 71, w - 32, 4), goal, ink)
-		if chosen:
-			UI.draw_text(self, "cond", Vector2(16, h - 9), "EQUIPPED", 14, UI.ACCENT)
-			Icons.draw(self, "check", Vector2(w - 34, h - 15), 14, UI.ACCENT)
-		elif not locked:
-			UI.draw_text(self, "cond", Vector2(16, h - 9), "UNLOCKED", 14, UI.MUTED)
-		else:
-			Icons.draw(self, "lock", Vector2(w - 32, h - 15), 13, UI.MUTED)
-			if UIData.skins()[id]["source"] == "pack":
-				UI.draw_text(self, "cond", Vector2(16, h - 9), "OR PACK", 14, UI.MUTED)
+		UI.rail(self, size, chosen, has_focus(), ink)
+		UIData.draw_fit(self, "bold", Vector2(54, 33), UIData.skin_name(id), 16, UI.TEXT if not locked else UI.MUTED, size.x - 86)
+		if chosen or locked:
+			Icons.draw(self, "check" if chosen else "lock", Vector2(size.x - 24, 27), 15, UI.ACCENT if chosen else UI.DIM)
 
-## A skin that is there for every weapon: a piece of this one in it, as large as the card, and its name.
-class MythicCard extends Tile:
-	var id := ""
-	var weapon := "":
-		set(v):
-			weapon = v
-			_pic.weapon = v
-			queue_redraw()
-	var _pic := SkinPic.new()
+class MythicCard extends SkinCard:
 	func _init(p_id: String) -> void:
-		super()
-		id = p_id
-		custom_minimum_size.y = 104
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		glass.accent = UIData.rarity_color("mythic")
-		_pic.skin = p_id
-		_pic.show_behind_parent = true
-		add_child(_pic)
-		UI.full(_pic)
-		_pic.offset_left = 10
-		_pic.offset_right = -10
-		_pic.offset_top = 12
-		_pic.offset_bottom = -40
-	func _draw() -> void:
-		_pic.lit = 0.5 if locked else (1.25 if has_focus() else (1.1 if chosen else 0.92))
-		var ink := UIData.rarity_color("mythic")
-		if chosen:
-			PageLoadout.draw_mark(self, ink)
-			draw_chosen(18)
-		elif locked:
-			Icons.draw(self, "lock", Vector2(size.x - 24, 18), 13, UI.ACCENT)
-		draw_rect(Rect2(0, 0, size.x, 2), Color(ink, 1.0 if chosen or has_focus() else 0.55))
-		UIData.draw_fit(self, "head", Vector2(12, size.y - 13), UIData.skin_name(id), 21, UI.TEXT if chosen or has_focus() else Color(UI.TEXT, 0.6 if locked else 0.88), size.x - 24)
+		super(p_id)
+		tooltip_text = "Shift-click to equip on all weapons"
 
 ## The skin of the weapon on the stage, for all of them at once.
 class AllTile extends Tile:
@@ -940,11 +885,11 @@ class AllTile extends Tile:
 			locked = not UIData.universal(v)
 	func _init() -> void:
 		super()
-		custom_minimum_size = Vector2(128, 104)
+		custom_minimum_size.y = 50
 	func _draw() -> void:
-		var ink := UI.ACCENT if chosen else Color(UI.TEXT, 0.4 if locked else 1.0)
-		UI.draw_text(self, "stencil", Vector2(0, 54), "ALL %d" % WeaponDB.WEAPONS.size(), 40, ink, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		UI.draw_text(self, "cond", Vector2(0, 80), "EQUIPPED" if chosen else "EQUIP", 15, ink if chosen or locked else UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		var ink := UI.ACCENT if chosen else (UI.DIM if locked else UI.TEXT)
+		var title := "EQUIPPED" if chosen else "EQUIP"
+		UI.draw_text(self, "head", Vector2(0, 33), "%s ALL %d" % [title, WeaponDB.WEAPONS.size()], 21, ink, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 ## A trail, a kill effect or a banner: what it looks like, and its name on it.
 class ArtCard extends Tile:
@@ -1004,17 +949,15 @@ class SkinLine extends Control:
 			return
 		var rarity := UIData.rarity_of(_skin)
 		var ink := UIData.rarity_color(rarity)
-		var title := "%s   /   %s" % [UIData.gun_name(_weapon), UIData.skin_name(_skin)]
-		var px := UIData.fit("head", title, 23, 230)
-		UI.draw_text(self, "head", Vector2(20, 29), title, px, UI.TEXT)
-		UI.draw_text(self, "cond", Vector2(36 + UI.text_w("head", title, px), 28), rarity.to_upper(), 15, ink)
+		var title := "%s   /   %s" % [UIData.skin_name(_skin), rarity.to_upper()]
+		UIData.draw_fit(self, "cond", Vector2(0, 22), title, 16, ink, size.x * 0.48)
 		if objective != "":
-			UI.draw_text(self, "cond", Vector2(0, 21), objective, 16, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
-			PageLoadout.draw_goal(self, Rect2(size.x - 320, 31, 320, 4), goal, ink)
+			UIData.draw_fit(self, "cond", Vector2(size.x * 0.5, 22), objective, 15, UI.TEXT, size.x * 0.5, HORIZONTAL_ALIGNMENT_RIGHT)
+			PageLoadout.draw_goal(self, Rect2(size.x * 0.5, 31, size.x * 0.5, 3), goal, ink)
 
-## The weapon's level and its numbers. White is the weapon as it is; what the parts and the perks give is green and what
-## they take is red, and a notch stands where the bare one ends.
 class Numbers extends Control:
+	var spec := {}
+	var comparing := false
 	var weapon := ""
 	var rows: Array = []
 	var _was: Dictionary = {}
@@ -1027,6 +970,7 @@ class Numbers extends Control:
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	func show_weapon(id: String, p_rows: Array) -> void:
 		if id == weapon and p_rows == rows:
+			queue_redraw()
 			return
 		_was.clear()
 		for r: Dictionary in rows:
@@ -1038,52 +982,24 @@ class Numbers extends Control:
 	func _draw() -> void:
 		if weapon == "":
 			return
-		var top := _level() if UIData.slot_of(weapon) != "melee" else _butterfly()
-		draw_rect(Rect2(-14, top, size.x + 28, UI.hair), UI.LINE)
-		var step := minf((size.y - top - 6.0) / rows.size(), 34.0)
-		var y := top + 6.0 + (size.y - top - 6.0 - step * rows.size()) * 0.5 + step * 0.5
-		var bx := 66.0
-		var bw := size.x - bx - 106.0
-		for r: Dictionary in rows:
-			var now: float = clampf(r["share"], 0.0, 1.0)
-			var bare: float = clampf(r["bare"], 0.0, 1.0)
-			var at := lerpf(clampf(_was.get(r["label"], 0.0), 0.0, 1.0), now, _t)
-			var ink := UI.TEXT if r["better"] == 0 else (UIData.GOOD if r["better"] > 0 else UI.DANGER)
-			UI.draw_text(self, "cond", Vector2(0, y + 5), str(r["label"]).to_upper(), 15, UI.MUTED)
-			draw_rect(Rect2(bx, y - 3, bw, 6), Color(1, 1, 1, 0.10))
-			draw_rect(Rect2(bx, y - 3, bw * minf(at, bare), 6), UI.TEXT)
-			if at > bare:
-				draw_rect(Rect2(bx + bw * bare, y - 3, bw * (at - bare), 6), UIData.GOOD)
-			elif at < bare:
-				draw_rect(Rect2(bx + bw * at, y - 3, bw * (bare - at), 6), Color(UI.DANGER, 0.85))
+		var col := (size.x - 48) / 3.0
+		UI.draw_text(self, "cond", Vector2(0, 17), "VS EQUIPPED" if comparing else "VS BASE", 14, UI.MUTED)
+		UI.draw_text(self, "data", Vector2(0, 17), "%d KILLS" % UIData.kills(weapon), 14, UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
+		for i in rows.size():
+			var r: Dictionary = rows[i]
+			var x := (i % 3) * (col + 24)
+			var y := 50.0 + (i / 3) * 44.0
+			var now := clampf(r["share"], 0, 1)
+			var bare := clampf(r["bare"], 0, 1)
+			var at := lerpf(_was.get(r["label"], 0.0), now, _t)
+			var ink := UI.TEXT if r["better"] == 0 else (UI.GAIN if r["better"] > 0 else UI.LOSS)
+			UI.draw_text(self, "cond", Vector2(x, y), str(r["label"]).to_upper(), 14, UI.MUTED)
+			var value := str(r["value"]) + ("  " + str(r["gain"]) if r["better"] != 0 else "")
+			UIData.draw_fit(self, "data", Vector2(x + 66, y), value, 15, ink, col - 66, HORIZONTAL_ALIGNMENT_RIGHT)
+			draw_rect(Rect2(x, y + 8, col, 4), UI.LINE)
+			draw_rect(Rect2(x, y + 8, col * at, 4), ink)
 			if r["better"] != 0:
-				draw_rect(Rect2(bx + bw * bare - 1, y - 7, 2, 14), Color(UI.TEXT, 0.6))
-			UI.draw_num(self, "num", Vector2(size.x - 100, y + 7), r["value"], 20, ink, HORIZONTAL_ALIGNMENT_RIGHT, 48)
-			UI.draw_num(self, "num", Vector2(size.x - 50, y + 6), r["gain"], 15, ink, HORIZONTAL_ALIGNMENT_RIGHT, 50)
-			y += step
-	func _head(title: String, value: String, ink: Color = UI.TEXT) -> void:
-		UI.draw_text(self, "head", Vector2(0, 20), title, 24, ink)
-		UI.draw_text(self, "num", Vector2(0, 20), value, 20, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
-	## The kills, and a notch for each part they open.
-	func _level() -> float:
-		var got := UIData.kills(weapon)
-		_head("LEVEL %d" % UIData.weapon_level(weapon), "%d KILLS" % got)
-		UIData.draw_notches(self, Rect2(0, 34, size.x, 8), weapon, 1.0)
-		return 92.0
-	## A blade has no level: the way to the one that folds.
-	func _butterfly() -> float:
-		if UIData.butterfly_open():
-			_head("%d KILLS" % UIData.kills(weapon), "")
-			return 34.0
-		_head("BUTTERFLY", "")
-		var y := 44.0
-		for r: Array in [["CAREER LEVEL", int(UIData.level()["level"]), UIData.butterfly_level()], ["FLYING KILLS", UIData.flying_kills(), UIData.butterfly_kills()]]:
-			UI.draw_text(self, "cond", Vector2(0, y), r[0], 14, UI.MUTED)
-			UI.draw_text(self, "num", Vector2(0, y), "%d / %d" % [r[1], r[2]], 16, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
-			draw_rect(Rect2(0, y + 6, size.x, 5), Color(1, 1, 1, 0.12))
-			draw_rect(Rect2(0, y + 6, size.x * clampf(r[1] / float(r[2]), 0.0, 1.0), 5), UI.TEXT)
-			y += 32.0
-		return y - 4.0
+				draw_rect(Rect2(x + col * bare - 1, y + 5, 2, 10), UI.TEXT)
 
 class FinishCard extends Tile:
 	var finish := ""
@@ -1104,13 +1020,13 @@ class FinishCard extends Tile:
 		if weapon == "" or weapon in UI.THROWABLES:
 			return
 		var lit := 0.42 if locked else (1.25 if has_focus() else (1.05 if chosen else 0.8))
-		PageLoadout.draw_fit(self, UI.weapon_pic(weapon, finish), Rect2(12, 8, size.x - 24, size.y - 44), Color(lit, lit, lit))
-		UI.draw_text(self, "head", Vector2(14, size.y - 13), finish.to_upper(), 20, Color(UI.TEXT, 0.55 if locked else 1.0))
+		PageLoadout.draw_fit(self, UI.weapon_pic(weapon, finish), Rect2(8, 24, size.x - 16, size.y - 56), Color(lit, lit, lit))
+		UI.draw_text(self, "head", Vector2(10, size.y - 12), finish.to_upper(), 18, Color(UI.TEXT, 0.55 if locked else 1.0))
 		if locked:
 			var need := UI.finish_need(weapon, finish)
 			var got := UI.mastery_kills(weapon)
-			Icons.draw(self, "lock", Vector2(size.x - 28, 19), 15, Color(UI.TEXT, 0.8))
-			UI.draw_text(self, "num", Vector2(0, size.y - 14), "%d / %d" % [int(got), need], 14, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
+			Icons.draw(self, "lock", Vector2(size.x - 22, 14), 13, Color(UI.TEXT, 0.8))
+			UI.draw_text(self, "num", Vector2(8, 19), "%d / %d" % [int(got), need], 13, UI.MUTED)
 			draw_rect(Rect2(1, size.y - 4, size.x - 14, 3), Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(1, size.y - 4, (size.x - 14) * clampf(got / need, 0.0, 1.0), 3), Color(UI.TEXT, 0.7))
 		elif chosen:
@@ -1234,116 +1150,7 @@ class ScopeView extends Control:
 			var major := i % 9 == 0
 			draw_line(c + d * r * 1.14, c + d * r * (1.19 if major else 1.16), Color(UI.ACCENT if major else UI.TEXT, 0.9 if major else 0.35), 1.0, true)
 
-## The weapon's name, as large as the room allows, and one line under it. The weapon floats in front of it.
-class Title extends Control:
-	var _name := ""
-	var _t := 1.0:
-		set(v):
-			_t = v
-			queue_redraw()
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		material = UI.surface("type")
-	func show_weapon(id: String) -> void:
-		show_text(UI.weapon_name(id))
-	func show_text(words: String) -> void:
-		_name = words
-		if Motion.still():
-			_t = 1.0
-			queue_redraw()
-			return
-		_t = 0.0
-		var tw := Motion.tween(self, "name").set_parallel()
-		tw.tween_property(self, "_t", 1.0, 0.15)
-		tw.tween_method(func(v: float) -> void: set_instance_shader_parameter(&"glitch", v), 1.0, 0.0, 0.28)
-	func _draw() -> void:
-		var s := 208
-		s = mini(s, int(s * size.x / maxf(UI.text_w("stencil", _name, s), 1.0)))
-		UI.draw_text(self, "stencil", Vector2(-4, 158), Motion.scramble(_name, _t), s, Color(UI.TEXT, 0.93))
-
-## Lines from the weapon's parts to what they are, its length, and which way it is turned.
-class Notes extends Control:
-	var stage: Stage3D
-	var tag: Array = [] # [words, colour, small words, colour] in the corner instead of the price and the kills
-	var callouts := true # without them only the corner is written: the price, or the words of `tag` on a plate
-	var _spec: Dictionary = {}
-	var _id := ""
-	var _t := 1.0
-	func _init() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _ready() -> void:
-		UI.only_when_shown(self)
-	func show_weapon(id: String) -> void:
-		_id = id
-		_spec = WeaponDB.WEAPONS.get(id, {})
-		_t = 1.0
-		if not Motion.still():
-			_t = 0.0
-			Motion.tween(self, "t").tween_property(self, "_t", 1.0, 0.2).set_delay(0.06)
-	func _process(_delta: float) -> void:
-		queue_redraw()
-	func _draw() -> void:
-		if not callouts:
-			_corner()
-			return
-		var at := stage.anchors()
-		var ink := Color(UI.TEXT, 0.55)
-		if at.has("front") and at.has("back"):
-			var y := size.y - 10.0
-			var a := minf(at["front"].x, at["back"].x)
-			var b := lerpf(a, maxf(at["front"].x, at["back"].x), _t)
-			var mid := (a + b) * 0.5
-			draw_rect(Rect2(a, y, maxf(mid - a - 40.0, 0.0), UI.hair), ink)
-			draw_rect(Rect2(mid + 40.0, y, maxf(b - mid - 40.0, 0.0), UI.hair), ink)
-			for x: float in [a, b]:
-				draw_rect(Rect2(x, y - 5, UI.hair, 11), ink)
-			UI.draw_text(self, "data", Vector2(mid - 40, y + 4), "%d MM" % int(stage.length_mm * _t), 11, Color(UI.TEXT, 0.75), HORIZONTAL_ALIGNMENT_CENTER, 80)
-		UI.draw_text(self, "data", Vector2(0, size.y - 4), "%05.1f  %+05.1f" % [stage.bearing(), stage.pitch()], 11, Color(UI.TEXT, 0.35), HORIZONTAL_ALIGNMENT_RIGHT, size.x)
-		var w := size.x
-		var cost := UI.price(_id)
-		var say := tag
-		if tag.is_empty():
-			say = [UI.money(cost) if cost > 0 else "FREE", UI.ACCENT, "%d KILLS" % int(UI.mastery_kills(_id)) if not _spec.is_empty() else "", UI.MUTED]
-		UI.draw_text(self, "num", Vector2(0, 34), say[0], 40, say[1], HORIZONTAL_ALIGNMENT_RIGHT, w)
-		UI.draw_text(self, "cond", Vector2(0, 56), say[2], 15, say[3], HORIZONTAL_ALIGNMENT_RIGHT, w)
-		if _spec.is_empty():
-			return
-		if at.has("scope") and str(_spec.get("scope", "")) != "":
-			_note(at["scope"], Vector2(w * 0.88, 104), "ZOOM", "%.1fX" % (75.0 / float(_spec["ads_fov"])))
-		if at.has("muzzle") and float(_spec["muzzle_speed"]) > 0.0:
-			_note(at["muzzle"], Vector2(w * 0.88, 318), "MUZZLE", "%d M/S" % int(_spec["muzzle_speed"]))
-		if at.has("mag") and int(_spec["reserve_max"]) > 0:
-			_note(at["mag"], Vector2(w * 0.52, 334), "MAG", "%d + %d" % [int(_spec["mag_size"]), int(_spec["reserve_max"])])
-		if at.has("bolt"):
-			_note(at["bolt"], Vector2(w * 0.20, 334), "BOLT", "%.2f S" % float(_spec["cycle_time"]))
-	func _corner() -> void:
-		if not tag.is_empty():
-			var wide := UI.text_w("head", tag[0], 21) + 56
-			draw_rect(Rect2(size.x - wide, 0, wide, 38), Color(UI.INK, 0.88))
-			Icons.draw(self, "lock", Vector2(size.x - wide + 16, 18), 16, UI.ACCENT)
-			UI.draw_text(self, "head", Vector2(size.x - wide + 40, 27), tag[0], 21, UI.TEXT)
-		elif UIData.slot_of(_id) != "melee":
-			UI.draw_text(self, "num", Vector2(0, 32), UI.money(UI.price(_id)) if UI.price(_id) > 0 else "FREE", 36, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, size.x)
-	func _note(from: Vector2, to: Vector2, cap: String, value: String) -> void:
-		var up := to.y < from.y
-		var wide := 96.0
-		var foot := to + Vector2(0, 8) # the line under the words
-		var bend := Vector2(clampf(from.x, foot.x, foot.x + wide), foot.y)
-		if from.x > foot.x + wide * 0.5:
-			bend.x = foot.x + wide
-		else:
-			bend.x = foot.x
-		var ink := Color(UI.TEXT, 0.6 * _t)
-		draw_circle(from, 3.0, Color(UI.ACCENT, _t))
-		draw_arc(from, 7.0, 0, TAU, 20, Color(UI.ACCENT, 0.7 * _t), 1.0, true)
-		draw_line(from + (bend - from).normalized() * 8.0, from.lerp(bend, _t), ink, 1.0, true)
-		draw_rect(Rect2(foot.x, foot.y, wide * _t, UI.hair), ink)
-		var y := foot.y - 8.0 if up else foot.y + 22.0
-		UI.draw_text(self, "num", Vector2(foot.x, y), Motion.scramble(value, _t), 23, Color(UI.TEXT, _t))
-		UI.draw_text(self, "cond", Vector2(foot.x, y - 20.0 if up else y + 16.0), cap, 12, Color(UI.MUTED, _t))
-
-## The numbers as bars. A new weapon's bars run from the old one's: what it gains in amber, what it gives up in red,
-## and a notch stays where the old one stood.
+## Shop comparison. The notch stays at the carried weapon's value.
 class Stats extends Control:
 	var _rows: Array = []
 	var _was: Dictionary = {}
@@ -1374,9 +1181,9 @@ class Stats extends Control:
 			draw_rect(Rect2(bx, y - 3, bw, 6), Color(1, 1, 1, 0.09))
 			draw_rect(Rect2(bx, y - 3, bw * minf(at, was) if was > 0.0 else bw * at, 6), UI.TEXT)
 			if was > 0.0 and at > was:
-				draw_rect(Rect2(bx + bw * was, y - 3, bw * (at - was), 6), UI.ACCENT)
+				draw_rect(Rect2(bx + bw * was, y - 3, bw * (at - was), 6), UI.GAIN)
 			elif was > at:
-				draw_rect(Rect2(bx + bw * at, y - 3, bw * (was - at), 6), Color(UI.DANGER, 0.75))
+				draw_rect(Rect2(bx + bw * at, y - 3, bw * (was - at), 6), UI.LOSS)
 			if was > 0.0:
 				draw_rect(Rect2(bx + bw * was - 1, y - 7, 2, 14), Color(UI.TEXT, 0.55))
 			for i in range(1, 10):

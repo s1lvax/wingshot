@@ -1,36 +1,248 @@
 class_name PageCareer
 extends Control
-## Your record on one sheet, without scrolling: the rank and what comes next on the way up, the numbers to beat, the level
-## of each weapon and what it opens, and every medal there is to win.
+## Five views of one profile. Friend callbacks belong to the account that requested them.
 
-const LEFT := 420.0
+signal inspect_weapon(id: String)
+signal join_friend(address: String)
 
+const LEFT := 360.0
+const SECTIONS := ["Stats", "Arsenal", "Medals", "Prestige", "Friends"]
 var _board := Ladder.new()
 var _records := Records.new()
-var _arms := Arms.new()
+var _arms := UI.vbox(16)
 var _medals := Medals.new()
+var _rank := UI.vbox(24)
+var _friends := UI.vbox(18)
+var _tabs := {}
+var _views := {}
+var _section := "Stats"
+var _weapons := {}
+var _detail := UI.label("", "body")
+var _weapon := "peregrine"
+var _prestige := Tile.new("Prestige", true)
+var _sure := 0
+var _friend := LineEdit.new()
+var _status := UI.label("", "body", UI.MUTED)
+var _list := UI.vbox(8)
+var _request := 0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	focus_mode = Control.FOCUS_ALL
+	var head := UI.hbox(30)
+	add_child(head)
+	head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	head.offset_top = 34
+	head.offset_bottom = 110
+	head.add_child(UI.label("Career", "h1"))
+	head.add_child(UI.spacer(0, true))
+	for title: String in SECTIONS:
+		var tab := Tile.SubTab.new(title)
+		head.add_child(tab)
+		tab.pressed.connect(select.bind(title))
+		_tabs[title] = tab
 	add_child(_board)
 	_board.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	_board.offset_right = LEFT
-	var right := UI.vbox(12)
-	add_child(right)
-	UI.full(right)
-	right.offset_left = LEFT + 20
-	_medals.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	for c: Sheet in [_records, _arms, _medals]:
-		right.add_child(c)
+	_board.offset_top = 157
+	_board.offset_bottom = -54
+	_views = {"Stats": _records, "Arsenal": _arms, "Medals": _medals, "Prestige": _rank, "Friends": _friends}
+	for view: Control in _views.values():
+		add_child(view)
+		UI.inset(view, LEFT + 82, 157, 0, 54)
+		view.hide()
+	var link := Tile.new("Arsenal")
+	_records.add_child(link)
+	link.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	link.offset_left = -158
+	link.offset_top = -52
+	link.pressed.connect(select.bind("Arsenal"))
+	_build_arsenal()
+	_rank.add_child(UI.spacer(56))
+	_rank.add_child(UI.eyebrow("Level %d" % UIData.max_level()))
+	_rank.add_child(UI.label("Prestige", "h1"))
+	_rank.add_child(UI.label("Return to level 1 with a prestige star, an Apex Pack and a Prestige Vault.", "body"))
+	_rank.add_child(UI.label("Your weapons and cosmetics stay unlocked.", "body", UI.MUTED))
+	_rank.add_child(_prestige)
+	_prestige.custom_minimum_size = Vector2(280, 62)
+	_prestige.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_prestige.pressed.connect(_on_prestige)
+	_build_friends()
+	set_process(false)
 
 func open() -> void:
-	var i := 0
-	for c: Sheet in [_board, _records, _arms, _medals]:
-		Motion.enter(c, 0.03 + 0.04 * i, Vector2(-26, 0) if i == 0 else Vector2(0, 20))
-		c.play_in(0.05 + 0.04 * i)
-		i += 1
-	grab_focus.call_deferred()
+	select(_section)
+
+func select(title: String) -> void:
+	_section = title
+	_request += 1
+	_sure = 0
+	set_process(false)
+	for key: String in _views:
+		_tabs[key].chosen = key == title
+		_views[key].visible = key == title
+	_board.play_in(0)
+	if _views[title] is Sheet:
+		_views[title].play_in(0)
+	match title:
+		"Prestige": _refresh_rank()
+		"Friends": _refresh_friends()
+		"Arsenal": _inspect(_weapon)
+	_tabs[title].grab_focus.call_deferred()
+
+func _refresh_rank() -> void:
+	_prestige.disabled = not UIData.can_prestige()
+	_prestige.text = "LEVEL %d REQUIRED" % UIData.max_level() if _prestige.disabled else "PRESTIGE"
+
+func _on_prestige() -> void:
+	if not UIData.can_prestige():
+		_sure = 0
+		_refresh_rank()
+		return
+	if Time.get_ticks_msec() >= _sure:
+		_sure = Time.get_ticks_msec() + 3000
+		_prestige.text = "CONFIRM"
+		set_process(true)
+		return
+	_sure = 0
+	UIData.prestige_up()
+	UIData.sound(["prestige", "clutch"], -4.0)
+	select("Prestige")
+
+func _process(_delta: float) -> void:
+	if Time.get_ticks_msec() >= _sure:
+		_sure = 0
+		_refresh_rank()
+		set_process(false)
+
+func _build_arsenal() -> void:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_arms.add_child(grid)
+	for id: String in WeaponDB.WEAPONS:
+		var weapon := Mastery.new(id)
+		grid.add_child(weapon)
+		weapon.focus_entered.connect(_inspect.bind(id))
+		weapon.pressed.connect(_inspect.bind(id))
+		_weapons[id] = weapon
+	var row := UI.hbox(18)
+	_arms.add_child(row)
+	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_detail)
+	var link := Tile.new("Loadout")
+	link.pressed.connect(func() -> void: inspect_weapon.emit(_weapon))
+	row.add_child(link)
+
+func _inspect(id: String) -> void:
+	_weapon = id
+	for key: String in _weapons:
+		_weapons[key].chosen = id == key
+	var goals := [UI.weapon_name(id), PageLoadout.needs(id)]
+	for step: Array in UI.mastery_steps(id):
+		goals.append("%s   %d KILLS" % [str(step[0]).to_upper(), step[1]])
+	_detail.text = "     /     ".join(goals)
+
+class Mastery extends Tile:
+	var id: String
+	func _init(weapon: String) -> void:
+		super()
+		id = weapon
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		custom_minimum_size.y = 142
+	func _draw() -> void:
+		PageLoadout.draw_fit(self, UIData.pic(id, UIData.skin(id)), Rect2(14, 14, size.x - 28, 54))
+		UI.draw_text(self, "head", Vector2(0, 100), UI.weapon_name(id), 22, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		UI.draw_text(self, "data", Vector2(0, 124), "%d KILLS" % UIData.kills(id), 14, UI.ACCENT if chosen else UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+func _build_friends() -> void:
+	_friends.add_child(UI.eyebrow("Friends   /   EU"))
+	var bar := UI.hbox(14)
+	bar.custom_minimum_size.y = 52
+	_friends.add_child(bar)
+	_friend.max_length = 18
+	_friend.placeholder_text = "Username"
+	_friend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_friend.text_submitted.connect(func(_value: String) -> void: _add_friend())
+	bar.add_child(_friend)
+	var add := Tile.new("Add friend", true)
+	add.pressed.connect(_add_friend)
+	bar.add_child(add)
+	var reload := Tile.new("Refresh")
+	reload.pressed.connect(_refresh_friends)
+	bar.add_child(reload)
+	_friends.add_child(_status)
+	var scroll := ScrollContainer.new()
+	_friends.add_child(scroll)
+	scroll.follow_focus = true
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_list)
+
+func _refresh_friends() -> void:
+	_request += 1
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	if not UIData.signed_in() or not UIData.account().has_method("fetch_friends"):
+		_status.text = "Sign in to see friends."
+		return
+	_status.text = "Checking EU rooms..."
+	UIData.account().call("fetch_friends", _present.bind(_request, UIData.player_name()))
+
+func _present(rows: Array, request: int, who: String) -> void:
+	if request != _request or not UIData.signed_in() or UIData.player_name() != who:
+		return
+	_status.text = "No friends yet." if rows.is_empty() else "%d friends" % rows.size()
+	for data: Dictionary in rows:
+		var username := str(data.get("username", ""))
+		var row := UI.hbox(16)
+		_list.add_child(row)
+		var user := UI.label(username, "h3")
+		user.custom_minimum_size.x = 280
+		user.clip_text = true
+		row.add_child(user)
+		var online := bool(data.get("online", false))
+		var room := "%s   /   %s   /   %s" % [data.get("room_name", "EU"), data.get("mode", ""), data.get("map", "")]
+		var presence := UI.label(room if online else "Offline", "body", UI.GAIN if online else UI.DIM)
+		presence.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		presence.clip_text = true
+		row.add_child(presence)
+		if online and str(data.get("address", "")) != "":
+			var join := Tile.new("Join", true)
+			join.pressed.connect(join_friend.emit.bind("%s:%d" % [data["address"], data.get("port", NetManager.DEFAULT_PORT)]))
+			row.add_child(join)
+		var remove := Tile.new("Remove")
+		remove.pressed.connect(_remove_friend.bind(username))
+		row.add_child(remove)
+
+func _add_friend() -> void:
+	var username := _friend.text.strip_edges()
+	if username == "" or not UIData.signed_in():
+		return
+	UIData.account().call("add_friend", username, _added.bind(_request))
+
+func _added(success: bool, message: String, request: int) -> void:
+	if request != _request:
+		return
+	if success:
+		_friend.clear()
+		_refresh_friends()
+	else:
+		_status.text = message
+
+func _remove_friend(username: String) -> void:
+	if UIData.signed_in():
+		UIData.account().call("remove_friend", username, _removed.bind(_request))
+
+func _removed(success: bool, request: int) -> void:
+	if request != _request:
+		return
+	if success:
+		_refresh_friends()
+	else:
+		_status.text = "Could not remove friend."
 
 ## A panel of the page: `t` runs from 0 to 1 when the page opens, and its numbers run with it.
 class Sheet extends Control:
@@ -38,7 +250,7 @@ class Sheet extends Control:
 		set(v):
 			t = v
 			queue_redraw()
-	var _glass := Glass.make(0, 0.80, 18.0)
+	var _glass := Glass.make(0, 0.18)
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -88,28 +300,15 @@ class Ladder extends Sheet:
 		UI.draw_text(self, "cond", Vector2(0, 32), "PRESTIGE", 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
 		UI.draw_num(self, "digit", Vector2(0, 91), str(stars), 62, UI.ACCENT if stars > 0 else UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
 		Glyphs.draw(self, "star", Vector2(w - 38 - UI.num_w("digit", str(stars), 62), 69), 22, UI.ACCENT if stars > 0 else Color(UI.TEXT, 0.25))
-		UIData.draw_fit(self, "stencil", Vector2(0, 236), Motion.scramble(str(l["title"]).to_upper(), t), 58, UI.TEXT, w, HORIZONTAL_ALIGNMENT_CENTER)
+		UIData.draw_fit(self, "stencil", Vector2(0, 252), Motion.scramble(str(l["title"]).to_upper(), t), 58, UI.TEXT, w, HORIZONTAL_ALIGNMENT_CENTER)
 		var n := 32
 		var cell := (w - 40.0) / n
 		var on := UIData.level_share(l) * n * t
 		for i in n:
-			draw_rect(Rect2(20 + i * cell, 252, cell - 3.0, 12), UI.ACCENT if on >= i + 0.5 else Color(1, 1, 1, 0.12))
-		UI.draw_text(self, "num", Vector2(20, 285), "%d / %d XP" % [int(int(l["into"]) * t), int(l["need"])], 17, UI.TEXT)
-		UI.draw_text(self, "cond", Vector2(0, 285), "LEVEL %d" % mini(int(l["level"]) + 1, UIData.max_level()), 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
-		_next(l, 300.0, w)
-		var ranks := UIData.max_level() / 10 # ten levels to a name
-		var step := (size.y - 456.0) / ranks
-		for i in ranks:
-			var y := 456.0 + i * step
-			var here: bool = i == int(l["tier"])
-			var a := 1.0 if i <= int(l["tier"]) else 0.42
-			a *= clampf(t * 3.0 - i * 0.25, 0.0, 1.0)
-			if here:
-				UI.draw_fade(self, Rect2(1, y + 1, w - 2, step - 1), Color(UI.ACCENT, 0.20), false)
-				draw_rect(Rect2(1, y + 1, 4, step - 1), UI.ACCENT)
-			Badges.draw_tier(self, i, Vector2(44, y + step * 0.5), step * 0.38, a)
-			UI.draw_text(self, "head", Vector2(80, y + step * 0.5 + 8), str(Badges.TIERS[i][1]).to_upper(), 23, Color(UI.TEXT, a))
-			UI.draw_num(self, "num", Vector2(0, y + step * 0.5 + 7), str(i * 10 + 1), 20, Color(UI.TEXT if here else UI.MUTED, a), HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
+			draw_rect(Rect2(20 + i * cell, 280, cell - 1.0, 6), UI.ACCENT if on >= i + 0.5 else Color(1, 1, 1, 0.12))
+		UI.draw_text(self, "num", Vector2(20, 316), "%d / %d XP" % [int(int(l["into"]) * t), int(l["need"])], 17, UI.TEXT)
+		UI.draw_text(self, "cond", Vector2(0, 316), "LEVEL %d" % mini(int(l["level"]) + 1, UIData.max_level()), 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 20)
+		_next(l, 362.0, w)
 	## The two things on the way: the next pack, and the knife that folds.
 	func _next(l: Dictionary, y: float, w: float) -> void:
 		var x := 116.0
@@ -129,7 +328,7 @@ class Ladder extends Sheet:
 		draw_rect(Rect2(1, y, w - 2, UI.hair), UI.LINE)
 		var open := UIData.butterfly_open()
 		UIData.draw_knife(self, Rect2(16, y + 14, 88, 50), 1.1 if open else 0.6)
-		UI.draw_text(self, "head", Vector2(x, y + 31), "BUTTERFLY", 23, UI.TEXT)
+		UI.draw_text(self, "head", Vector2(x, y + 31), "BUTTERFLY KNIFE", 22, UI.TEXT)
 		if open:
 			Icons.draw(self, "check", Vector2(w - 40, y + 23), 18, UI.ACCENT)
 			UI.draw_text(self, "cond", Vector2(x, y + 56), "UNLOCKED", 15, UI.ACCENT)
@@ -175,44 +374,14 @@ class Records extends Sheet:
 			wins += int(k)
 		var sec := int(p.get("time_played_s", 0))
 		var small := [["KILLS", str(int(kills * t))], ["NO SCOPES", str(int(p.get("noscopes", 0)))], ["WALLBANGS", str(int(p.get("wallbangs", 0)))], ["MATCHES", str(matches)], ["WINS", str(wins)], ["TIME", "%dH %02dM" % [sec / 3600, (sec / 60) % 60]]]
-		cw = size.x / small.size()
+		cw = size.x * 0.5
 		for k in small.size():
-			var x := cw * k + 22.0
-			UI.draw_text(self, "cond", Vector2(x, 143), small[k][0], 14, UI.MUTED)
-			UI.draw_text(self, "num", Vector2(x, 145), small[k][1], 23, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, cw - 40)
+			var x := cw * (k % 2) + 22
+			var y := 202.0 + (k / 2) * 78
+			UI.draw_text(self, "cond", Vector2(x, y), small[k][0], 16, UI.MUTED)
+			UI.draw_text(self, "num", Vector2(x, y + 2), small[k][1], 29, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, cw - 60)
+			draw_rect(Rect2(x, y + 22, cw - 60, UI.hair), UI.LINE)
 
-# ------------------------------------------------------------------ the weapons: their levels, and what each level opens
-class Arms extends Sheet:
-	func _init() -> void:
-		super()
-		custom_minimum_size.y = 252
-	func _draw() -> void:
-		var ids: Array = WeaponDB.WEAPONS.keys()
-		var rows := ceili(ids.size() / 6.0)
-		var cols := ceili(ids.size() / float(rows))
-		var cw := size.x / cols
-		var h := size.y / rows
-		var best := UI.most_used()
-		for i in ids.size():
-			var id: String = ids[i]
-			var x := cw * (i % cols)
-			var y := h * (i / cols)
-			if i >= cols:
-				draw_rect(Rect2(x + 1, y, cw - 2, UI.hair), UI.LINE)
-			var lit := 1.15 if id == best else 0.95
-			PageLoadout.draw_fit(self, UIData.pic(id, UIData.skin(id)), Rect2(x + 14, y + 19, cw - 28, h - 92), Color(lit, lit, lit, t))
-			if UIData.slot_of(id) != "melee":
-				var level := UIData.weapon_level(id)
-				UI.draw_text(self, "cond", Vector2(x + 16, y + 18), "LVL %d" % level, 13, UI.ACCENT if level > 0 else UI.MUTED)
-			UIData.draw_fit(self, "head", Vector2(x + 16, y + h - 55), UIData.gun_name(id), 20, UI.TEXT, cw - 74)
-			UI.draw_num(self, "num", Vector2(x, y + h - 55), str(int(UIData.kills(id) * t)), 21, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, cw - 16)
-			UIData.draw_notches(self, Rect2(x + 16, y + h - 45, cw - 32, 5), id, t, 26.0)
-			var steps := UI.mastery_steps(id)
-			for k in steps.size(): # a mark for each finish that is yours
-				if UIData.skin_open(id, steps[k][0]):
-					Icons.put(self, "slant", Rect2(x + cw - 24 - 9.0 * (steps.size() - 1 - k), y + 7, 8, 14), (UI.FINISH_COLORS[steps[k][0]] as Color).lightened(0.12))
-
-# ------------------------------------------------------------------ all of them, the ones you have in metal
 class Medals extends Sheet:
 	func _draw() -> void:
 		var p := UI.profile()
@@ -220,17 +389,14 @@ class Medals extends Sheet:
 		var tiers: Dictionary = p.get("milestones", {})
 		var ids: Array = Badges.MEDALS.keys()
 		var cols := ceili(ids.size() / 2.0)
-		var more := ceili(Badges.TIERS.size() / 2.0)
-		var cw := (size.x - 28.0) / (cols + more)
-		var rh := (size.y - 46.0) / 2.0
-		var split := cw * cols
-		UI.draw_text(self, "cond", Vector2(20, 28), "MEDALS", 15, UI.MUTED)
-		UI.draw_text(self, "cond", Vector2(split + 34, 28), "IN ONE LIFE", 15, UI.MUTED)
-		draw_rect(Rect2(split + 14, 14, UI.hair, size.y - 28), UI.LINE)
+		var cw := size.x / cols
+		var rh := (size.y - 72.0) / 3.0
 		for i in ids.size():
-			_one(Vector2(cw * (i % cols), 40 + rh * (i / cols)), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
+			_one(Vector2(cw * (i % cols), rh * (i / cols)), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
+		draw_rect(Rect2(0, rh * 2 + 12, size.x, UI.hair), UI.LINE)
+		UI.draw_text(self, "cond", Vector2(20, rh * 2 + 42), "IN ONE LIFE", 15, UI.MUTED)
 		for i in Badges.TIERS.size():
-			_one(Vector2(split + 28 + cw * (i % more), 40 + rh * (i / more)), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
+			_one(Vector2(cw * i, rh * 2 + 59), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
 	func _one(at: Vector2, w: float, h: float, turn: int, n: int, title: String, paint: Callable) -> void:
 		var k := clampf(t * 2.2 - turn * 0.06, 0.0, 1.0)
 		var s := minf((h - 60.0) * 0.5, w * 0.40)

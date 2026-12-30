@@ -8,9 +8,9 @@ extends Control
 signal play_again
 signal to_menu
 
-const EDGE := 64.0
+const EDGE := UI.EDGE
 const WIDE := 1472.0 # no wider than this on a wide screen
-const TOP := 226.0   # where the tables start
+const TOP := 172.0   # where the tables start
 
 var history: Dictionary = {} # round number -> how it ended (MatchManager.outro.info)
 var band := Band.new()
@@ -405,72 +405,43 @@ class Band extends Control:
 			Motion.tween(self, "opened").tween_property(self, "opened", 1.0, 0.24).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
 			Motion.tween(self, "said").tween_property(self, "said", 1.0, 0.18).set_delay(0.08)
 
-	## Text centred on x whose size follows the band. On the way it is scaled, at rest it is set at its own size.
-	func _word(kind: String, at: Vector2, text: String, large: int, small: int, col: Color) -> void:
-		var s := lerpf(large, small, up)
-		var fixed := large if up < 1.0 else small
-		draw_set_transform(at, 0.0, Vector2.ONE * (s / fixed))
-		UI.draw_text(self, kind, Vector2(-600, 0), text, fixed, col, HORIZONTAL_ALIGNMENT_CENTER, 1200)
-		draw_set_transform(Vector2.ZERO)
-
 	func _draw() -> void:
-		var tall := lerpf(272.0, 134.0, up)
-		var mid := lerpf(size.y * 0.5 - 20.0, 48.0 + 67.0, up)
+		var tall := lerpf(166.0, 112.0, up)
+		var mid := lerpf(size.y * 0.5 - 20.0, 88.0, up)
 		var cx := size.x * 0.5
-		var line := clampf(opened / 0.35, 0.0, 1.0)
-		var h := tall * clampf((opened - 0.25) / 0.75, 0.0, 1.0)
-		var r := Rect2(0, mid - h * 0.5, size.x, h)
-		if h > 1.0:
-			draw_rect(r, Color(0.020, 0.023, 0.028, 0.90))
-			UI.draw_fade_up(self, Rect2(0, r.end.y - h * 0.5, size.x, h * 0.5), Color(edge, 0.10))
-			var step := 56.0
-			for i in int(size.x / step) + 1:
-				draw_rect(Rect2(fmod(cx, step) + i * step, r.position.y, UI.hair, h), Color(1, 1, 1, 0.028))
-			var bird := UI.icon("res://assets/ui/eagle.png")
-			var bs := bird.get_size()
-			var bw := tall * 2.1
-			var cut := bs.y * h / (bw * bs.y / bs.x)
-			draw_texture_rect_region(bird, Rect2(cx - bw * 0.5, r.position.y, bw, h), Rect2(0, (bs.y - cut) * 0.42, bs.x, cut), Color(1, 1, 1, 0.055))
-		var reach := cx * line
-		for y: float in [r.position.y, r.end.y]:
-			draw_rect(Rect2(cx - reach, y - 1.0, reach * 2.0, 2.0), edge)
-			Icons.put(self, "strip", Rect2(cx - reach, y - 1.5, reach * 2.0, 3.0), Color(1, 1, 1, 0.55 * (1.0 - clampf(opened * 1.2 - 0.6, 0.0, 1.0)) + 0.12))
+		var width := lerpf(1120.0, Scoreboard.WIDE, up)
+		var r := Rect2(cx - width * 0.5, mid - tall * 0.5, width, tall)
+		draw_rect(r, Color(UI.INK, 0.91 * opened))
+		draw_rect(Rect2(r.position.x, r.end.y - 2, width * opened, 2), edge)
 		if said <= 0.0:
 			return
 		var a := said
-		if flash > 0.0:
-			draw_rect(r, Color(UI.ACCENT, 0.30 * flash))
-			Icons.put(self, "glow", Rect2(cx - 700, mid - 220, 1400, 440), Color(UI.ACCENT, 0.7 * flash))
+		var title_size := roundi(lerpf(86.0, 56.0, up))
+		var y := mid + (title_size * 0.36 if sub == "" else title_size * 0.18)
+		var area := width - 530.0
+		UIData.draw_fit(self, "stencil", Vector2(cx - area * 0.5, y), title, title_size, Color(ink, a), area, HORIZONTAL_ALIGNMENT_CENTER)
 		if tier >= 0:
-			var beside := UI.text_w("stencil", title, 74) * 0.5 + 84.0
+			var beside := minf(area, UI.text_w("stencil", title, title_size)) * 0.5 + 56.0
 			for side: float in [-1.0, 1.0]:
-				Badges.draw_tier(self, tier, Vector2(cx + beside * side, mid - 4.0), 46.0 * (1.0 + 0.35 * flash), a)
-		_word("stencil", Vector2(cx, mid + (lerpf(42.0, 12.0, up) if sub != "" else lerpf(56.0, 27.0, up))), Motion.scramble(title, said), 156, 74, Color(ink, a))
-		var sy := mid + lerpf(98.0, 45.0, up)
-		var sw := UI.text_w("cond", sub, 24) * lerpf(1.0, 0.68, up)
-		_word("cond", Vector2(cx + (14.0 if icon != "" else 0.0), sy), sub, 24, 17, Color(UI.TEXT, 0.85 * a))
+				Badges.draw_tier(self, tier, Vector2(cx + beside * side, mid - 6.0), 34.0 + 8.0 * flash, a)
+		var sy := r.end.y - 17.0
+		var extra := Icons.width(icon, 17) + 10.0 if icon != "" else 0.0
 		if icon != "":
-			Icons.draw(self, icon, Vector2(cx - sw * 0.5 - 20.0, sy - lerpf(9.0, 6.0, up)), lerpf(24.0, 17.0, up), Color(UI.TEXT, 0.85 * a))
-		var off := minf(size.x * 0.5 - 130.0, lerpf(580.0, 560.0, up))
+			Icons.draw(self, icon, Vector2(cx - (UI.text_w("cond", sub, 17) + extra) * 0.5, sy - 6), 17, Color(UI.TEXT, a))
+		UI.draw_text(self, "cond", Vector2(cx - area * 0.5 + extra, sy), sub, 17, Color(UI.MUTED, a), HORIZONTAL_ALIGNMENT_CENTER, area - extra)
 		for side: Array in [[left, -1.0], [right, 1.0]]:
 			var d: Dictionary = side[0]
 			if d.is_empty():
 				continue
-			var x := cx + off * float(side[1])
+			var x := cx + (width * 0.5 - 140.0) * float(side[1])
 			var col: Color = d["color"]
-			var y := mid + lerpf(56.0, 26.0, up)
-			if d.get("up", false) and turned < 1.0:
-				_word("digit", Vector2(x, y - 70.0 * turned), str(int(d["value"]) - 1), 196, 104, Color(col, a * (1.0 - turned)))
-				if turned > 0.0:
-					Icons.put(self, "glow", Rect2(x - 150, mid - 150, 300, 300), Color(col, 0.7 * (1.0 - turned)))
-					_word("digit", Vector2(x, y + 70.0 * (1.0 - turned)), str(int(d["value"])), 196, 104, Color(col, a * turned))
-			else:
-				_word("digit", Vector2(x, y), str(int(d["value"])), 196, 104, Color(col, a))
-			var ny := mid + lerpf(101.0, 50.0, up)
-			_word("cond", Vector2(x, ny), d["name"], 20, 15, Color(col, a))
+			var sz := roundi(lerpf(92.0, 62.0, up))
+			if d.get("up", false):
+				col = col.lerp(UI.TEXT, 1.0 - turned)
+			UI.draw_num(self, "digit", Vector2(x - 110, mid + sz * 0.18), str(int(d["value"])), sz, Color(col, a), HORIZONTAL_ALIGNMENT_CENTER, 220)
+			UIData.draw_fit(self, "cond", Vector2(x - 110, sy), d["name"], 16, Color(col, a), 220, HORIZONTAL_ALIGNMENT_CENTER)
 			if d.get("mine", false):
-				var uw := UI.text_w("cond", d["name"], 20) * lerpf(1.0, 0.75, up)
-				draw_rect(Rect2(x - uw * 0.5, ny + 7.0, uw, 2.0), Color(col, a))
+				draw_rect(Rect2(x - 24, r.end.y - 8, 48, 2), Color(col, a))
 
 # ------------------------------------------------------------------ one side, or half of a free for all
 class Table extends Control:
@@ -505,7 +476,7 @@ class Table extends Control:
 		queue_redraw()
 
 	func row_h() -> float:
-		return minf(66.0, 460.0 / maxi(places, 1))
+		return minf(62.0, 432.0 / maxi(places, 1))
 
 	func tall() -> float:
 		return HEAD + row_h() * places + 10.0
@@ -529,7 +500,7 @@ class Table extends Control:
 		var w := size.x
 		var rh := row_h()
 		UI.fill(self, Rect2(0, 0, w, 2), color)
-		UI.draw_text(self, "head", Vector2(22, 30), title, 24, color)
+		UI.draw_text(self, "head", Vector2(20, 29), title if title != "" else "PLAYERS", 22, color)
 		# the columns, from the right
 		var cash := w - 22.0
 		var died := cash - (112.0 if last != "" else 0.0)
@@ -537,7 +508,11 @@ class Table extends Control:
 		var medals := killed - 62.0
 		for h: Array in [[cash, last], [died, "D"], [killed, "K"], [medals, "MEDALS"]]:
 			UI.draw_text(self, "cond", Vector2(h[0] - 100, 28), h[1], 13, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 100)
-		var big := int(minf(28.0, rh * 0.46))
+		var icon_edge := medals - 70.0
+		var name_edge := icon_edge - (106.0 if show_weapons else 0.0)
+		if show_weapons:
+			UI.draw_text(self, "cond", Vector2(icon_edge - 100, 28), "WEAPON", 13, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 100)
+		var big := int(minf(25.0, rh * 0.45))
 		for i in places:
 			var y := HEAD + i * rh
 			var k := clampf(shown * 2.4 - i * 1.4 / places, 0.0, 1.0)
@@ -547,28 +522,26 @@ class Table extends Control:
 			var row: Dictionary = rows[i]
 			var me: bool = row["id"] == MatchManager.local_id
 			var here: bool = row["alive"]
-			var a := k * (1.0 if here else 0.42)
-			var x := (1.0 - k) * -24.0
+			var a := k * (1.0 if here else 0.56)
 			var base := y + rh * 0.5 + big * 0.36
 			if me:
-				UI.draw_fade(self, Rect2(1, y + 1, w - 2, rh - 1), Color(UI.ACCENT, 0.20 * k), false)
-			UI.fill(self, Rect2(1, y + 1, 4, rh - 1), Color(UI.ACCENT if me else color, a))
+				UI.fill(self, Rect2(1, y + 1, w - 2, rh - 1), Color(UI.ACCENT, 0.10 * k))
+				UI.fill(self, Rect2(1, y + 1, 3, rh - 1), Color(UI.ACCENT, k))
 			var tier := Badges.tier_of_kills(int(row.get("best_streak", 0)))
 			if tier >= 0:
-				Badges.draw_tier(self, tier, Vector2(x + 42, y + rh * 0.5), minf(23.0, rh * 0.42), a)
+				Badges.draw_tier(self, tier, Vector2(36, y + rh * 0.5), minf(23.0, rh * 0.42), a)
 			else:
-				UI.draw_text(self, "num", Vector2(x + 22, base), str(first + i), big - 6, Color(UI.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, 40)
-			var name := str(row["name"])
-			var name_sz := int(minf(23.0, rh * 0.42))
-			UI.draw_text(self, "bold", Vector2(x + 78, base), name, name_sz, Color(UI.ACCENT if me else UI.TEXT, a), HORIZONTAL_ALIGNMENT_LEFT, 236)
-			var after_name := x + 84.0 + minf(UI.text_w("bold", name, name_sz), 236.0)
+				UI.draw_text(self, "num", Vector2(16, base), str(first + i), big - 6, Color(UI.DIM, a), HORIZONTAL_ALIGNMENT_CENTER, 40)
+			var name_sz := int(minf(20.0, rh * 0.42))
+			var name_w := name_edge - 78.0 - (0.0 if here else 26.0)
+			UIData.draw_fit(self, "bold", Vector2(68, base), str(row["name"]), name_sz, Color(UI.ACCENT if me else UI.TEXT, a), name_w)
 			if not here:
-				Icons.draw(self, "skull", Vector2(after_name + 8.0, y + rh * 0.5), rh * 0.30, Color(UI.DANGER, 0.85 * k))
+				Icons.draw(self, "skull", Vector2(name_edge - 26.0, y + rh * 0.5), 16, Color(UI.LOSS, k))
 			if show_weapons:
 				var gun := str(row.get("weapon_id", ""))
 				if Icons.on_sheet(gun):
-					var tall := minf(rh * 0.44, 104.0 / Icons.width(gun, 1.0))
-					Icons.draw(self, gun, Vector2(medals - 72 - Icons.width(gun, tall), y + rh * 0.5), tall, Color(UI.TEXT, 0.72 * a))
+					var tall := minf(rh * 0.44, 92.0 / Icons.width(gun, 1.0))
+					Icons.draw(self, gun, Vector2(icon_edge - Icons.width(gun, tall), y + rh * 0.5), tall, Color(UI.TEXT, 0.72 * a))
 			var n := Badges.count(str(row["id"]))
 			var cells: Array = [[medals, str(n) if n > 0 else "", UI.MUTED], [killed, str(int(row["kills"])), UI.TEXT], [died, str(int(row["deaths"])), UI.MUTED]]
 			match last:
@@ -578,7 +551,7 @@ class Table extends Control:
 				UI.draw_num(self, "num", Vector2(float(c[0]) - 110.0, base), c[1], big, Color(c[2], a), HORIZONTAL_ALIGNMENT_RIGHT, 110)
 			if last == "LIVES":
 				for l in 3:
-					Icons.put(self, "slant", Rect2(cash - 54 + l * 18.0, y + rh * 0.5 - 12, 14, 24), Color(UI.TEXT, a) if l < int(row["lives"]) else HudParts.OFF)
+					UI.fill(self, Rect2(cash - 54 + l * 18.0, y + rh * 0.5 - 9, 14, 18), Color(UI.TEXT, a) if l < int(row["lives"]) else HudParts.OFF)
 
 # ------------------------------------------------------------------ the rounds so far
 class Rounds extends Control:

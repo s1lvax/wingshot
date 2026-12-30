@@ -59,6 +59,7 @@ signal medal_earned(id: String, player: String)       # everyone hears it; `play
 signal profile_saved                                   # this machine only: the local profile was written (AccountManager)
 signal lobby_changed(state: Dictionary)                # `lobby_state`, host and guests alike
 signal team_order_issued(sender_id: String, team: String, order: String)
+signal chat_received(sender_id: String, sender_name: String, team: String, scope: String, text: String)
 signal milestone_reached(tier: int, player: String)   # `tier` is the kills in ONE life: 5, 10 ... 30 (MILESTONES), then 31 for each one more; again in the next life
 ## Feet leaving and meeting the ground, for anything that wants to move with them (arms, bodies). `impact` is the
 ## speed the feet came down at in m/s: about 8 for a plain jump, 14 for a full boost jump. Fired on the machine that
@@ -263,6 +264,8 @@ var grenades: Array[Dictionary] = []
 ## Ground on fire right now, by grenade id: {"cells": PackedVector3Array, "remaining": seconds}. Same on host and client.
 var fires: Dictionary = {}
 var kill_feed: Array[Dictionary] = []
+var chat_log: Array[Dictionary] = []
+var lobby_teams: Dictionary = {} # id -> "attack" | "defense"
 var local_id: String = "p1"
 
 # ---- Ideas round: what the others read (docs/GAME-API.md, "The approved ideas")
@@ -483,6 +486,8 @@ func stop_match() -> void:
 	grenades.clear()
 	fires.clear()
 	kill_feed.clear()
+	chat_log.clear()
+	lobby_teams.clear()
 	reveal_timers.clear()
 	team_orders.clear()
 	team_eco_orders.clear()
@@ -713,6 +718,7 @@ func _new_priv() -> Dictionary:
 		"charge": 0, # ticks the trigger of a charged weapon has been held
 		"bomb_drop_cd": 0.0, "round_buys": [],
 		"pickup_t": 0.0, "pickup_id": -1, "pickup_cd": 0.0,
+		"switched_round": -1,
 		"operators": {}, # side -> who the player is there
 		"loadout_class": {}, "class_due": false, "specs": {}, # the class chosen, whether it still has to be put on, and spec_of()'s sums
 		"level": 0,
@@ -725,7 +731,8 @@ func add_human(id: String, cname: String, peer: int, preferred_team: String = ""
 		clean = clean.replace(ch, "")
 	if clean == "":
 		clean = "Operator"
-	var team := _pick_team(preferred_team)
+	var want_team := preferred_team if preferred_team != "" else str(lobby_teams.get(id, ""))
+	var team := _pick_team(want_team)
 	# The seat of a bot when the side (or the free-for-all) is full
 	var full: bool = (combatants.size() >= int(config["ffa_players"])) if is_ffa() else (team_ids(team).size() >= int(config["max_per_team"]))
 	if full and active:
@@ -835,11 +842,23 @@ func _sync_bots() -> void:
 			i += 1
 		return
 	var human_side := ("defense" if _halftime_swapped else "attack") if config.get("coop", false) else ""
+	var cap: int = int(config["max_per_team"])
 	for team: String in ["attack", "defense"]:
+		var ids := team_ids(team)
+		while ids.size() > cap:
+			var removed := false
+			for j in range(ids.size() - 1, -1, -1):
+				if combatants[ids[j]]["is_bot"]:
+					remove_player(ids[j])
+					ids.remove_at(j)
+					removed = true
+					break
+			if not removed:
+				break
 		if team == human_side and not config.get("coop_friendly_bots", true):
 			continue
 		var have := team_ids(team).size()
-		for i in range(have, int(config["max_per_team"])):
+		for i in range(have, cap):
 			_add_bot(team, i)
 
 func _add_bot(team: String, index: int) -> Dictionary:
@@ -4697,6 +4716,8 @@ func receive_lobby_action(id: String, action: String, args: Array) -> void:
 		set_lobby_ready(id, args[0])
 	elif action == "vote" and kinds == [TYPE_STRING]:
 		vote_lobby_map(id, args[0])
+	elif action == "switch_team" and kinds.is_empty():
+		switch_team(id)
 	elif id != _lobby_leader():
 		return
 	elif action == "config" and kinds == [TYPE_STRING, TYPE_STRING]:
@@ -4721,7 +4742,7 @@ func _tell_lobby() -> void:
 		if not c["is_bot"]:
 			var pv: Dictionary = _priv[c["id"]]
 			lobby_state["players"].append({"id": c["id"], "name": c["name"], "level": pv["level"], "operator": pv["operators"].get("attack", ""),
-				"ready": true, "host": c["id"] == _lobby_leader()})
+				"team": str(c.get("team", "attack")), "ready": true, "host": c["id"] == _lobby_leader()})
 	for id: String in lobby_state["votes"].keys():
 		if not combatants.has(id):
 			lobby_state["votes"].erase(id)
@@ -4732,3 +4753,136 @@ func _close_lobby() -> void:
 	if lobby_state["status"] != "idle":
 		lobby_state.merge({"status": "idle", "votes": {}, "countdown": 0.0, "players": []}, true)
 		lobby_changed.emit(lobby_state)
+
+# ---------------------------------------------------------------------------------------------
+# Safe team switching (S&D) and All / Team text chat
+# ---------------------------------------------------------------------------------------------
+
+func request_switch_team() -> void:
+	if NetManager.is_connected_client:
+		NetManager.send_switch_team()
+	else:
+		switch_team(local_id)
+
+func switch_team(id: String) -> Dictionary:
+	if not authority:
+		return {"ok": false, "msg": "Host only"}
+	var c: Dictionary = combatants.get(id, {})
+	if c.is_empty() or c["is_bot"]:
+		return {"ok": false, "msg": "Unknown player"}
+	var in_lobby := _lobby_open() and str(lobby_state.get("mode", "")) == "snd"
+	var in_match := active and mode == "snd" and phase in ["buy", "live", "bomb_planted", "round_end"]
+	if not in_lobby and not in_match:
+		return {"ok": false, "msg": "Team switch only in S&D"}
+	var cur := str(c["team"])
+	if cur not in ["attack", "defense"]:
+		cur = "attack"
+	var target := "defense" if cur == "attack" else "attack"
+	var cap: int = int(config["max_per_team"])
+	var cur_h := 0
+	var tgt_h := 0
+	for other: Dictionary in combatants.values():
+		if not other["is_bot"]:
+			if other["team"] == cur:
+				cur_h += 1
+			elif other["team"] == target:
+				tgt_h += 1
+	var total_h := cur_h + tgt_h
+	if tgt_h >= cap:
+		return {"ok": false, "msg": "Team is full"}
+	if total_h >= 6 and tgt_h > cur_h:
+		return {"ok": false, "msg": "Teams must stay balanced"}
+	var pv: Dictionary = _priv[id]
+	if in_match and int(pv.get("switched_round", -1)) == round_number:
+		return {"ok": false, "msg": "Already switched this round"}
+	if in_match:
+		pv["switched_round"] = round_number
+		if c["has_bomb"]:
+			c["has_bomb"] = false
+			bomb["status"] = "dropped"
+			bomb["carrier_id"] = ""
+			bomb["pos"] = c["pos"]
+			_emit("bomb_state_changed", [bomb["status"], bomb["pos"], "", 0.0])
+	c["team"] = target
+	lobby_teams[id] = target
+	if in_lobby:
+		_roster_dirty = true
+		_tell_lobby()
+		state_changed.emit()
+		return {"ok": true, "msg": "Switched team"}
+	# Keep both sides at 5v5 by swapping a bot back if the target side overflows
+	if team_ids(target).size() > cap:
+		for bid: String in team_ids(target):
+			var bot: Dictionary = combatants[bid]
+			if bot["is_bot"]:
+				if bot["has_bomb"]:
+					bot["has_bomb"] = false
+					bomb["status"] = "dropped"
+					bomb["carrier_id"] = ""
+					bomb["pos"] = bot["pos"]
+					_emit("bomb_state_changed", [bomb["status"], bomb["pos"], "", 0.0])
+				bot["team"] = cur
+				if phase == "buy":
+					_prepare_for_round(bot, maxi(0, team_ids(cur).size() - 1))
+				break
+	if phase == "buy":
+		c["skin"] = str(pv["operators"].get(target, c["skin"]))
+		_prepare_for_round(c, maxi(0, team_ids(target).size() - 1))
+	else:
+		c["alive"] = false
+		c["respawn_timer"] = 0.0
+	_roster_dirty = true
+	_emit("announcement", ["", "%s switched sides" % c["name"], ""])
+	state_changed.emit()
+	return {"ok": true, "msg": "Switched team"}
+
+static func sanitize_chat(raw: String) -> String:
+	var out := ""
+	for i in raw.length():
+		var code := raw.unicode_at(i)
+		if code >= 32 and code != 127:
+			out += raw[i]
+	return out.strip_edges().left(140)
+
+func send_chat(scope: String, raw_text: String) -> void:
+	var eff := "team" if scope == "team" else "all"
+	var clean := sanitize_chat(raw_text)
+	if clean == "":
+		return
+	if NetManager.is_connected_client:
+		NetManager.send_chat(eff, clean)
+	else:
+		receive_chat_from(local_id, eff, clean)
+
+func receive_chat_from(id: String, scope: String, raw_text: String) -> void:
+	if not authority:
+		return
+	var clean := sanitize_chat(raw_text)
+	if clean == "":
+		return
+	var c: Dictionary = combatants.get(id, {})
+	var sname := str(c.get("name", GameConfig.player_name if id == local_id else "Player"))
+	var team := str(c.get("team", ""))
+	var team_mode := (active and not is_ffa() and mode != "freeplay") or (_lobby_open() and str(lobby_state.get("mode", "")) == "snd")
+	var eff_scope := "team" if (scope == "team" and team_mode and team in ["attack", "defense"]) else "all"
+	var my_team := str(combatants.get(local_id, {}).get("team", ""))
+	if not dedicated and (eff_scope == "all" or my_team == team):
+		receive_chat_client(id, sname, team, eff_scope, clean)
+	if NetManager.is_hosting:
+		if eff_scope == "all":
+			NetManager.broadcast_chat(id, sname, team, eff_scope, clean)
+		else:
+			for peer: int in NetManager.connected_peers.keys():
+				if peer == 1:
+					continue
+				if str(combatants.get("p%d" % peer, {}).get("team", "")) == team:
+					NetManager.send_chat_to(peer, id, sname, team, eff_scope, clean)
+
+func receive_chat_client(sender_id: String, sender_name: String, team: String, scope: String, text: String) -> void:
+	var clean := sanitize_chat(text)
+	if clean == "":
+		return
+	chat_log.append({"id": sender_id, "name": sender_name, "team": team, "scope": scope, "text": clean, "at": Time.get_ticks_msec()})
+	while chat_log.size() > 40:
+		chat_log.pop_front()
+	chat_received.emit(sender_id, sender_name, team, scope, clean)

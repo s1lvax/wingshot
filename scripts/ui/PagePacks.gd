@@ -5,10 +5,11 @@ extends Control
 ## Prestige Vault takes its time, and so does anything Mythic: the light goes through all the colours of the tier, holds its
 ## breath before that card and breaks when it turns.
 
-const LEFT := 420.0
+const LEFT := 380.0
+const GALLERIES := {"case": "Supply cases", "skin": "Mythic skins", "trail": "Trails", "kill": "Kill FX", "reticle": "Reticles", "banner": "Banners"}
 const CARD := Vector2(244, 350)
 const CARD_GAP := 26.0
-const CARD_TOP := 46.0
+const CARD_TOP := 34.0
 const CHARGE := 1.5 # seconds: the case shakes and lights up
 const LID := 0.6    # it opens
 const RISE := 0.55  # a card comes out
@@ -34,9 +35,20 @@ var _turns := PackedFloat32Array() # when each card turns over
 var _heard := {} # what has sounded in this show
 var _jumped := false # skipping to its end
 var _next := Next.new()
-var _prestige := Tile.new("Prestige", true)
-var _sure := 0.0 # seconds left to press Prestige again
-var _name := PageLoadout.Title.new()
+var _tabs := {}
+var _cases := Control.new()
+var _gallery := Control.new()
+var _choices := UI.vbox(6)
+var _art := MythicArt.new()
+var _scope := PageLoadout.ScopeView.new()
+var _sample := SkinPic.new()
+var _label := UI.label("", "h1")
+var _apply_art := Tile.new("Equip", true)
+var _all := Tile.new("Equip all")
+var _weapon: Stepper
+var _kind := "case"
+var _selected := ""
+var _name := UI.label("", "h1")
 var _odds := Odds.new()
 var _rays := Rays.new()
 var _go := Tile.new("Open", true)
@@ -50,8 +62,24 @@ static func waiting() -> int:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var left := UI.vbox(8)
-	add_child(left)
+	var head := UI.hbox(26)
+	add_child(head)
+	head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	head.offset_top = 34
+	head.offset_bottom = 110
+	head.add_child(UI.label("Vault", "h1"))
+	head.add_child(UI.spacer(0, true))
+	for kind: String in GALLERIES:
+		var tab := Tile.SubTab.new(GALLERIES[kind])
+		tab.pressed.connect(select.bind(kind))
+		head.add_child(tab)
+		_tabs[kind] = tab
+	for section: Control in [_cases, _gallery]:
+		add_child(section)
+		UI.inset(section, 0, 144, 0, 38)
+	_build_gallery()
+	var left := UI.vbox(4)
+	_cases.add_child(left)
 	left.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	left.offset_right = LEFT
 	for t: String in UIData.pack_tiers():
@@ -65,22 +93,19 @@ func _ready() -> void:
 		tiles[t] = b
 	_next.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(_next)
-	_prestige.custom_minimum_size.y = 72
-	_prestige.add_theme_font_size_override("font_size", 34)
-	_prestige.pressed.connect(_on_prestige)
-	left.add_child(_prestige)
 	var right := Control.new()
 	right.mouse_filter = Control.MOUSE_FILTER_STOP
 	right.gui_input.connect(_on_input)
-	add_child(right)
+	_cases.add_child(right)
 	UI.full(right)
-	right.offset_left = LEFT + 20
+	right.offset_left = LEFT + 72
 	for c: Control in [_name, theatre, _rays, _odds]:
 		right.add_child(c)
-	for c: Control in [_name, theatre, _rays]:
+	for c: Control in [theatre, _rays]:
 		c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		c.offset_bottom = -96
-	_name.offset_top = 14
+	_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_odds.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_odds.offset_top = -154
 	_odds.offset_bottom = -100
@@ -95,12 +120,13 @@ func _ready() -> void:
 		right.add_child(e)
 		equips.append(e)
 	right.resized.connect(func() -> void: _lay(right.size))
-	_go.add_theme_font_override("font", UI.font("stencil"))
-	_go.add_theme_font_size_override("font_size", 42)
+	_go.add_theme_font_size_override("font_size", 28)
 	_go.pressed.connect(_on_go)
 	right.add_child(_go)
-	_go.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_go.offset_top = -78
+	_go.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_go.offset_left = -192
+	_go.offset_right = 192
+	_go.offset_top = -62
 	_reset()
 	UI.only_when_shown(self)
 	visibility_changed.connect(func() -> void:
@@ -115,6 +141,7 @@ func _lay(room: Vector2) -> void:
 	_apply()
 
 func open() -> void:
+	select("case")
 	_reset()
 	var first := "field"
 	for t: String in tiles:
@@ -131,14 +158,11 @@ func open() -> void:
 	Motion.enter(_go, 0.12, Vector2(0, 18))
 	_next.play_in(0.12)
 	(tiles[first] as Control).grab_focus.call_deferred()
-	_sure = 0.0
-	_prestige.text = "PRESTIGE"
 
 func refresh() -> void:
 	for t: String in tiles:
 		(tiles[t] as PackTile).count = UIData.pack_count(t)
 		(tiles[t] as PackTile).chosen = t == tier
-	_prestige.visible = UIData.can_prestige()
 	_next.queue_redraw()
 	var n := UIData.pack_count(tier)
 	_go.disabled = phase != "show" and n <= 0 and phase != "done"
@@ -152,7 +176,7 @@ func show_tier(t: String) -> void:
 		_reset()
 	tier = t
 	theatre.put(t)
-	_name.show_text(str(UIData.pack_tiers()[t]["name"]).to_upper().trim_suffix(" PACK"))
+	_name.text = UIData.pack_tiers()[t]["name"]
 	_odds.weights = UIData.pack_tiers()[t].get("weights", {})
 	refresh()
 
@@ -247,10 +271,8 @@ func skip() -> void:
 	_finish()
 
 func _process(delta: float) -> void:
-	if _sure > 0.0:
-		_sure -= delta
-		if _sure <= 0.0:
-			_prestige.text = "PRESTIGE"
+	if not _cases.visible:
+		return
 	if phase == "show":
 		advance(delta)
 	if is_visible_in_tree() and theatre != null:
@@ -380,19 +402,110 @@ func equip(i: int) -> void:
 	UIData.sound(["ui_operator_select"], -8.0)
 	_finish()
 
-func _on_prestige() -> void:
-	if _sure <= 0.0:
-		_sure = 3.0
-		_prestige.text = "CONFIRM"
+func _build_gallery() -> void:
+	_gallery.hide()
+	_gallery.add_child(_choices)
+	_choices.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	_choices.offset_right = LEFT
+	var room := Control.new()
+	_gallery.add_child(room)
+	UI.inset(room, LEFT + 72, 0, 0, 0)
+	room.add_child(_label)
+	for control: Control in [_sample, _art, _scope]:
+		room.add_child(control)
+		UI.inset(control, 36, 92, 36, 104)
+	var actions := UI.hbox(12)
+	room.add_child(actions)
+	actions.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	actions.offset_top = -56
+	_weapon = Stepper.make("Weapon", WeaponDB.WEAPONS.keys().map(func(id: String) -> Array: return [id, UI.weapon_name(id)]), "peregrine")
+	_weapon.picked.connect(func(id: String) -> void:
+		_sample.weapon = id
+		_highlight(_selected))
+	_weapon.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(_weapon)
+	var space := UI.spacer(0, true)
+	actions.add_child(space)
+	space.name = "Spacer"
+	for btn: Tile in [_all, _apply_art]:
+		actions.add_child(btn)
+		btn.custom_minimum_size.x = 202
+		btn.pressed.connect(_equip_art.bind(btn == _all))
+
+func select(kind: String) -> void:
+	if phase == "show":
+		skip()
+	if _kind != kind and phase == "done":
+		_reset()
+		refresh()
+	_kind = kind
+	for key: String in _tabs:
+		_tabs[key].chosen = key == kind
+	_cases.visible = kind == "case"
+	_gallery.visible = not _cases.visible
+	if _cases.visible:
 		return
-	_sure = 0.0
-	_prestige.text = "PRESTIGE"
-	UIData.prestige_up()
-	UIData.sound(["prestige", "clutch"], -4.0)
-	_next.play_in(0.12)
-	tier = ""
-	show_tier("vault")
-	(tiles["vault"] as Control).grab_focus()
+	for old in _choices.get_children():
+		_choices.remove_child(old)
+		old.queue_free()
+	_sample.weapon = UIData.class_now()["primary"]
+	_weapon.set_value(_sample.weapon)
+	var ids := UIData.skins().keys().filter(UIData.universal) if kind == "skin" else (MythicCatalog.TABLES[kind] as Dictionary).keys()
+	for id: String in ids:
+		var pick := NavItem.new(MythicCatalog.about(kind, id)["name"], true, LEFT)
+		pick.name = id
+		pick.custom_minimum_size.y = 90
+		pick.focus_entered.connect(_highlight.bind(id))
+		pick.pressed.connect(_highlight.bind(id))
+		pick.value = "" if UIData.mythic_open(kind, id) else "LOCKED"
+		_choices.add_child(pick)
+	_highlight(ids[0])
+
+func _highlight(id: String) -> void:
+	_selected = id
+	var skin := _kind == "skin"
+	for choice: NavItem in _choices.get_children():
+		choice.chosen = choice.name == id
+	_label.text = MythicCatalog.about(_kind, id)["name"]
+	_art.show_art(_kind, id)
+	_scope.visible = _kind == "reticle"
+	_sample.visible = skin
+	_weapon.visible = skin
+	_weapon.get_parent().get_node("Spacer").visible = not skin
+	_all.visible = skin
+	if skin:
+		_sample.skin = id
+	elif _scope.visible:
+		_scope.reticle = id
+	var locked := not UIData.mythic_open(_kind, id)
+	var active := is_on({"kind": _kind, "id": id, "weapon_id": _sample.weapon})
+	_all.disabled = locked or active
+	_all.text = "ALL EQUIPPED" if active else "EQUIP ALL %d" % WeaponDB.WEAPONS.size()
+	_apply_art.disabled = locked or (skin and UIData.skin(_sample.weapon) == id)
+	if locked:
+		_apply_art.text = "LOCKED"
+	elif skin:
+		_apply_art.text = "EQUIPPED" if _apply_art.disabled else "EQUIP"
+	elif _scope.visible:
+		_apply_art.text = "RESET ALL SCOPES" if active else "EQUIP ALL SCOPES"
+	else:
+		_apply_art.text = "REMOVE" if active else "EQUIP"
+
+func _equip_art(all_weapons: bool) -> void:
+	if not UIData.mythic_open(_kind, _selected):
+		return
+	match _kind:
+		"skin":
+			if all_weapons:
+				UIData.wear_all(_selected)
+			else:
+				UIData.wear(_sample.weapon, _selected)
+		"reticle":
+			var active := scopes().all(func(id: String) -> bool: return UIPrefs.reticle(id) == _selected)
+			UIPrefs.set_reticles(scopes(), "mildot" if active else _selected)
+		_:
+			UIData.wear_mythic(_kind, "" if UIData.mythic_on(_kind) == _selected else _selected)
+	_highlight(_selected)
 
 func _on_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -414,22 +527,24 @@ class PackTile extends Tile:
 	func _init(p_tier: String) -> void:
 		super()
 		tier = p_tier
-		custom_minimum_size.y = 102
+		custom_minimum_size.y = 104
+		glass.hide()
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	func _draw() -> void:
 		var on := has_focus() or chosen
-		var a := 1.0 if count > 0 else 0.45
+		UI.rail(self, size, chosen, has_focus())
+		var a := 1.0 if count > 0 else 0.55
 		var h := size.y
 		var name := str(UIData.pack_tiers()[tier]["name"]).to_upper().trim_suffix(" PACK")
 		var short := PagePacks.short(tier) # (PRESTIGE stands small over VAULT)
 		var ink := Color(UI.TEXT, a if on else a * 0.85)
 		var y := h * 0.5 + 10
-		Glyphs.draw_pack(self, tier, Rect2(14, 8, 150, h - 16), (1.15 if on else 0.95) * (1.0 if count > 0 else 0.5))
+		Glyphs.draw_pack(self, tier, Rect2(14, 8, 124, h - 16), (1.15 if on else 0.95) * (1.0 if count > 0 else 0.5))
 		if short != name:
 			y += 8
-			UI.draw_text(self, "cond", Vector2(181, y - 29), name.trim_suffix(" " + short), 14, Color(UIData.rarity_color("mythic"), a))
-		UIData.draw_fit(self, "head", Vector2(180, y), short, 30, ink, 132)
-		UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 20), str(count), 56, Color(UI.TEXT, 1.0 if count > 0 else 0.3), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24)
+			UI.draw_text(self, "cond", Vector2(154, y - 29), name.trim_suffix(" " + short), 14, Color(UIData.rarity_color("mythic"), a))
+		UIData.draw_fit(self, "head", Vector2(154, y), short, 28, ink, 132)
+		UI.draw_num(self, "digit", Vector2(0, h * 0.5 + 16), str(count), 42, Color(UI.TEXT, 1.0 if count > 0 else 0.3), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 24)
 		if chosen:
 			draw_rect(Rect2(0, 0, 4, h), UI.ACCENT)
 
@@ -603,7 +718,7 @@ class Reward extends Control:
 		queue_redraw()
 	func _sheet(col: Color, grow: float = 0.0) -> PackedVector2Array:
 		var s := size
-		const CUT := 22.0
+		const CUT := 12.0
 		var pts := PackedVector2Array([Vector2(-grow, -grow), Vector2(s.x + grow, -grow), Vector2(s.x + grow, s.y - CUT), Vector2(s.x - CUT, s.y + grow), Vector2(-grow, s.y + grow)])
 		if col.a > 0.0:
 			draw_colored_polygon(pts, col)
@@ -622,7 +737,7 @@ class Reward extends Control:
 		var ink := UIData.rarity_color(rarity)
 		var strong := minf(PagePacks._rank(item) / 3.0, 1.0)
 		Icons.put(self, "glow", Rect2(-w * 0.35, -h * 0.25, w * 1.7, h * 1.5), Color(ink, 0.16 + 0.30 * strong))
-		var edge := _sheet(Color(0.036, 0.041, 0.049, 0.98))
+		var edge := _sheet(Color("#11191ffa"))
 		var grand := PagePacks.mythic(PagePacks._rank(item))
 		draw_rect(Rect2(1, 1, w - 2, h * 0.58), Color(ink, 0.10 + 0.08 * strong) if not grand else Color(PagePacks.PRISM[1], 0.10))
 		UI.draw_fade_up(self, Rect2(1, h * 0.22, w - 2, h * 0.36), Color(0.036, 0.041, 0.049, 0.9))

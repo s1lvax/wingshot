@@ -202,7 +202,7 @@ static func slot_of(wid: String) -> String:
 
 ## Its name as short as a card needs it.
 static func gun_name(wid: String) -> String:
-	return UI.weapon_name(wid).trim_suffix(" KNIFE")
+	return UI.weapon_name(wid)
 
 static func part_name(aid: String) -> String:
 	return "NONE" if aid == "" else str(ATTACHMENTS.get(aid, attachments()[aid])["name"]).to_upper()
@@ -322,15 +322,9 @@ static func take_off(wid: String) -> void:
 	if worn is Dictionary and worn.erase(wid):
 		MatchManager.save_profile()
 
-## A weapon from the side. The butterfly's pictures lie with the interface's own.
+## All menu and match silhouettes come from the same regenerated icon set.
 static func pic(wid: String, skin_id: String = "carbon") -> Texture2D:
-	var fin := skin_id if skin_id in WeaponDB.FINISHES else "carbon"
-	if wid == "butterfly":
-		for f: String in ["butterfly_" + fin, "butterfly"]:
-			var t := UI.icon("res://assets/ui/weapons/%s.png" % f)
-			if t != null:
-				return t
-	return UI.weapon_pic(wid, fin)
+	return UI.weapon_pic(wid, skin_id if skin_id in WeaponDB.FINISHES else "carbon")
 
 ## The numbers of a weapon with what is on it and what its owner knows.
 static func spec(wid: String, attach: Dictionary = {}, with_perks: Array = []) -> Dictionary:
@@ -357,9 +351,9 @@ const NUMBERS := [ # key, label, less is better, how it is written, for a blade 
 const ROOM := 1.45 # the scale of a bar reaches this far beyond the arsenal's own best and worst: what parts can do to it
 
 ## A weapon as a class carries it against the bare one: [{label, value, gain, share, bare, better}]. Longer is always better.
-static func stats(wid: String, attach: Dictionary = {}, with_perks: Array = []) -> Array:
+static func stats(wid: String, attach: Dictionary = {}, with_perks: Array = [], reference: Dictionary = {}) -> Array:
 	var now := spec(wid, attach, with_perks)
-	var bare := spec(wid)
+	var bare := spec(wid) if reference.is_empty() else reference
 	var slot := slot_of(wid)
 	var out: Array = []
 	for n: Array in NUMBERS:

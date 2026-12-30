@@ -19,6 +19,7 @@ var _menu_orbit_angle: float = 0.0
 var _paused: bool = false
 var _arriving: bool = false # joined: the match is running, its loading picture is still coming up
 var _buy_open: bool = false
+var _chat_open: bool = false
 var _actors: Dictionary = {}       # id -> BotController
 var _nade_nodes: Dictionary = {}   # grenade id -> MeshInstance3D
 var _nade_mesh: SphereMesh
@@ -95,6 +96,13 @@ func _ready() -> void:
 	ui.resume_requested.connect(_toggle_pause)
 	ui.quit_to_menu_requested.connect(_return_to_lobby)
 	ui.change_sniper_requested.connect(_on_change_sniper)
+	ui.chat_typing_changed.connect(func(on: bool) -> void:
+		_chat_open = on
+		player.input_locked = _paused or _buy_open or _chat_open
+		if on:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		elif not _paused and not _buy_open:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	ui.operator_changed.connect(func(_side: String, _id: String) -> void: NetManager.tell_look())
 	if ui.has_signal("shrike_finish_changed"):
 		ui.connect("shrike_finish_changed", func(_f: String) -> void: player.refresh_weapon_view())
@@ -436,6 +444,8 @@ func _draw_grenades() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _server_only or not MatchManager.active or _arriving:
 		return
+	if _chat_open:
+		return
 	if event.is_action_pressed("pause"):
 		if _buy_open:
 			_set_buy_open(false)
@@ -448,6 +458,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		ui.set_scoreboard_visible(true)
 	elif event.is_action_released("scoreboard"):
 		ui.set_scoreboard_visible(false)
+	elif not _paused and not _buy_open:
+		if event.is_action_pressed("chat_team"):
+			ui.open_chat("team")
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("chat_all"):
+			ui.open_chat("all")
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode in [KEY_ENTER, KEY_KP_ENTER]:
+			ui.open_chat("team" if (event as InputEventKey).shift_pressed else "all")
+			get_viewport().set_input_as_handled()
 
 ## Play: starts a match here (offline or as host). A client's match comes from its host instead.
 func _on_deploy(mode: String, map_id: String) -> void:
@@ -532,15 +552,15 @@ func _on_connection_lost(_reason: String) -> void:
 
 func _toggle_pause() -> void:
 	_paused = not _paused
-	player.input_locked = _paused or _buy_open
+	player.input_locked = _paused or _buy_open or _chat_open
 	ui.set_pause_visible(_paused)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _paused else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_paused or _chat_open) else Input.MOUSE_MODE_CAPTURED
 
 func _set_buy_open(open: bool) -> void:
 	_buy_open = open
-	player.input_locked = _paused or _buy_open
+	player.input_locked = _paused or _buy_open or _chat_open
 	ui.set_buy_menu_visible(_buy_open)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _buy_open else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_buy_open or _chat_open) else Input.MOUSE_MODE_CAPTURED
 
 func _return_to_lobby() -> void:
 	if NetManager.is_hosting or NetManager.is_connected_client:

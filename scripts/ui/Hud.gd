@@ -22,6 +22,8 @@ var call_out: HudParts.Call
 var prompt: HudParts.Prompt
 var eyes: HudParts.Eyes
 var orders: HudParts.Orders
+var team_cash: HudParts.TeamCash
+var chat: ChatBox
 var countdown := HudParts.Countdown.new()
 var letterbox := HudParts.Letterbox.new()
 var _riding := false # the bullet cam has the picture
@@ -65,7 +67,6 @@ var away := false:
 				_held = []
 		else:
 			orders.open = false
-var covered_only := false # the shop closes: the display was on all the time, so it comes back without starting again
 ## The seconds before a free for all have the screen: the display comes on as the match does.
 var counting := false:
 	set(v):
@@ -91,11 +92,8 @@ var _callout_acc := 0.0
 var _hurt_at := -1000 # ms
 var _heard := 0 # pictures of the match the host has sent so far
 var _silence := 0.0
-var _rig: Control # everything the suit's display shows, moved as one
+var _rig: Control # instruments anchored to the viewport
 var _upper: Control # and what of it the scoreboard takes the place of
-var _lag := Vector2.ZERO
-var _jolt := Vector2.ZERO
-var _faced := Vector2.ZERO # yaw and pitch a frame ago
 
 const HALF_BEAT := 1.0 / 60.0 # the instruments repaint 30 times a second, half of them on each half beat
 var _beat := 0.0
@@ -134,29 +132,33 @@ func _ready() -> void:
 	_add_full(_upper)
 	_upper.reparent(_rig, false)
 	top = HudParts.Top.new()
-	_place(top, Control.PRESET_CENTER_TOP, Vector2(-320, 14), Vector2(640, 62))
+	_place(top, Control.PRESET_CENTER_TOP, Vector2(-252, 18), Vector2(504, 58))
 	radar = HudParts.Radar.new()
-	_place(radar, Control.PRESET_TOP_LEFT, Vector2(28, 28), Vector2(212, 212))
+	_place(radar, Control.PRESET_TOP_LEFT, Vector2(28, 28), Vector2(184, 184))
 	feed = HudParts.Feed.new()
-	_place(feed, Control.PRESET_TOP_RIGHT, Vector2(-468, 28), Vector2(440, 170))
+	_place(feed, Control.PRESET_TOP_RIGHT, Vector2(-448, 32), Vector2(420, 150))
 	vitals = HudParts.Vitals.new()
-	_place(vitals, Control.PRESET_BOTTOM_LEFT, Vector2(28, -178), Vector2(340, 150))
+	_place(vitals, Control.PRESET_BOTTOM_LEFT, Vector2(28, -164), Vector2(268, 136))
 	weapon = HudParts.Weapon.new()
-	_place(weapon, Control.PRESET_BOTTOM_RIGHT, Vector2(-428, -308), Vector2(400, 280))
+	_place(weapon, Control.PRESET_BOTTOM_RIGHT, Vector2(-380, -182), Vector2(352, 154))
 	thruster = HudParts.Thruster.new()
-	_place(thruster, Control.PRESET_CENTER_BOTTOM, Vector2(-190, -56), Vector2(380, 24))
+	_place(thruster, Control.PRESET_CENTER_BOTTOM, Vector2(-106, -46), Vector2(212, 24))
 	eyes = HudParts.Eyes.new()
 	_place(eyes, Control.PRESET_CENTER_BOTTOM, Vector2(-400, -124), Vector2(800, 92))
 	call_out = HudParts.Call.new()
-	_place(call_out, Control.PRESET_CENTER_TOP, Vector2(-500, 214), Vector2(1000, 90)) # under the slot for medals and milestones
+	_place(call_out, Control.PRESET_CENTER_TOP, Vector2(-400, 212), Vector2(800, 70)) # under the slot for medals and milestones
 	prompt = HudParts.Prompt.new()
 	_place(prompt, Control.PRESET_CENTER_BOTTOM, Vector2(-300, -152), Vector2(600, 64))
 	orders = HudParts.Orders.new()
 	add_child(orders)
 	UI.full(orders)
-	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, call_out, prompt, orders]:
+	team_cash = HudParts.TeamCash.new()
+	_place(team_cash, Control.PRESET_TOP_LEFT, Vector2(28, 250), Vector2(236, 136))
+	chat = ChatBox.new(false)
+	_place(chat, Control.PRESET_BOTTOM_LEFT, Vector2(28, -396), Vector2(440, 210))
+	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, call_out, prompt, orders, team_cash, chat]:
 		c.reparent(_rig if c in [vitals, weapon] else _upper, false)
-	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, markers, orders]:
+	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, markers, orders, team_cash]:
 		c.visible = false
 
 	resized.connect(_fit_markers, CONNECT_DEFERRED) # after the panels have moved
@@ -203,10 +205,8 @@ func _ready() -> void:
 
 ## The panels the site markers slide round: minimap with its words, health and cash, score, streaks, weapon.
 func _fit_markers() -> void:
-	var w := weapon.get_rect()
 	markers.solid.clear()
-	for r: Rect2 in [radar.get_rect().grow_side(SIDE_BOTTOM, 34), vitals.get_rect(), top.get_rect(),
-			Rect2(w.end.x - 160, w.position.y, 160, w.size.y), Rect2(w.position.x, w.end.y - 130, w.size.x, 130)]:
+	for r: Rect2 in [radar.get_rect().grow_side(SIDE_BOTTOM, 50), vitals.get_rect(), top.get_rect(), weapon.get_rect()]:
 		markers.solid.append(r.grow_individual(24, 35, 24, 22)) # the metres hang under a marker, so more above a panel
 
 func _add_full(c: Control) -> void:
@@ -298,52 +298,22 @@ func _power() -> void:
 				on.append(orders)
 		elif watching:
 			on += [radar, vitals, weapon, eyes]
-	var delay := 0.0
-	for p: Array in [[radar, Vector2(-26, -12)], [top, Vector2(0, -22)], [feed, Vector2(26, 0)], [vitals, Vector2(-26, 12)], [weapon, Vector2(26, 12)],
-			[thruster, Vector2(0, 16)], [eyes, Vector2(0, 16)], [markers, Vector2.ZERO], [orders, Vector2(-20, 0)]]:
-		var c: Control = p[0]
-		if (c in on) == _lit.get(c, false):
+	for c: Control in [radar, top, feed, vitals, weapon, thruster, eyes, markers, orders]:
+		var lit := c in on
+		if lit == _lit.get(c, false):
 			continue
-		_lit[c] = c in on
-		if _lit[c]:
-			_boot(c, p[1], delay)
-			delay += 0.04
+		_lit[c] = lit
+		# Keep live values legible on spawn and when switching spectator targets.
+		if lit:
+			c.show()
+			Motion.to(c, "modulate:a", 1.0, 0.10)
 		else:
-			_die(c, p[1])
+			var tw := Motion.tween(c, "modulate:a")
+			tw.tween_property(c, "modulate:a", 0.0, 0.09)
+			tw.tween_callback(c.hide)
 	prompt.modulate.a = 1.0 if not _dead and not away else 0.0
 	if _dead or away:
 		_low.visible = false
-
-## A block of the suit's display comes on: it flickers and slides in from its corner, the minimap opens from its
-## middle, the numbers run up. A third of a second in all.
-func _boot(c: Control, from: Vector2, delay: float) -> void:
-	c.visible = true
-	if Motion.still() or covered_only:
-		c.offset_transform_position = Vector2.ZERO
-		Motion.to(c, "modulate:a", 1.0, 0.1)
-		return
-	var tw := Motion.tween(c, "modulate:a")
-	c.offset_transform_enabled = true
-	c.offset_transform_position = from
-	Motion.to(c, "offset_transform_position", Vector2.ZERO, 0.24, delay)
-	c.modulate.a = 0.0
-	tw.tween_interval(delay)
-	for a: Array in [[0.75, 0.04], [0.2, 0.05], [1.0, 0.09]]:
-		tw.tween_property(c, "modulate:a", a[0], a[1])
-	if c in [radar, vitals, weapon]:
-		var k := "build" if c == radar else "boot"
-		c.set(k, 0.0)
-		Motion.tween(c, k).tween_property(c, k, 1.0, 0.34).set_delay(0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-## And goes off the same way, faster.
-func _die(c: Control, to: Vector2) -> void:
-	var tw := Motion.tween(c, "modulate:a")
-	if not Motion.still():
-		Motion.to(c, "offset_transform_position", to * 0.6, 0.16)
-		tw.tween_property(c, "modulate:a", 0.25, 0.03)
-		tw.tween_property(c, "modulate:a", 0.8, 0.03)
-	tw.tween_property(c, "modulate:a", 0.0, 0.09)
-	tw.tween_callback(func() -> void: c.visible = false)
 
 ## The last points and medals stay over the greying picture; this ends them too.
 func quiet() -> void:
@@ -413,7 +383,6 @@ func flash(intensity: float) -> void:
 func damage(from_pos: Variant = null, through_cover: bool = false) -> void:
 	_hurt_a = 0.55
 	_hurt_at = Time.get_ticks_msec()
-	_jolt = Vector2.from_angle(randf() * TAU) * 9.0
 	if from_pos is Vector3:
 		center.damage_from(from_pos, through_cover)
 
@@ -454,6 +423,9 @@ func _read_state() -> void:
 		damage()
 	_last_hp = hp
 	var snd := MatchManager.mode == "snd"
+	team_cash.visible = snd and MatchManager.phase == "buy" and not away and not covered
+	if team_cash.visible:
+		team_cash.sync()
 	vitals.set_state(hp, int(s.get("armor", 0)), -1 if UI.freeplay() else int(s["money"]), not UI.solo(),
 		snd and MatchManager.bomb_state == "carried" and MatchManager.bomb_carrier_id == MatchManager.local_id, snd and s["has_kit"], int(me.get("lives", 3)) if UI.oitc() else -1)
 	center.set_breath(float(me.get("breath", -1.0)), str(me.get("breath_state", "")) == "recovering")
@@ -614,15 +586,6 @@ func _handle_order_event(event: InputEvent) -> bool:
 			orders.open = false
 			_consume_input()
 			return true
-	if event is InputEventKey and event.pressed and not event.echo:
-		var kc := (event as InputEventKey).physical_keycode if (event as InputEventKey).physical_keycode != 0 else (event as InputEventKey).keycode
-		if kc == KEY_V:
-			if orders.open:
-				orders.open = false
-			else:
-				orders.begin_wheel(false)
-			_consume_input()
-			return true
 	if not orders.open:
 		return false
 	if event is InputEventMouseMotion:
@@ -679,7 +642,6 @@ func _process(delta: float) -> void:
 			if oid != "":
 				MatchManager.issue_team_order(MatchManager.local_id, oid)
 			orders.open = false
-	_sway(delta)
 	if markers.visible:
 		markers.track()
 	_perf_acc += delta
@@ -698,7 +660,6 @@ func _process(delta: float) -> void:
 		_listen(_since)
 		top.refresh()
 		vitals.tick(_since)
-		weapon.tick(_since)
 		feed.tick(_since)
 		_callout_acc += _since
 		_since = 0.0
@@ -716,28 +677,6 @@ func _listen(delta: float) -> void:
 	_silence = _silence + delta if NetManager.is_connected_client and NetManager.snapshots_received == _heard else 0.0
 	_heard = NetManager.snapshots_received
 	top.lost = _silence > 1.0
-
-## The display is worn, not printed on the screen: it hangs back a few pixels when you turn, jolts when you are hit
-## and when a streak comes ready.
-func _sway(delta: float) -> void:
-	if Motion.still() or cam == null or not is_instance_valid(cam):
-		_rig.position = Vector2.ZERO
-		return
-	var fwd := -cam.global_transform.basis.z
-	var turned := wrapf(atan2(fwd.x, -fwd.z) - _faced.x, -PI, PI)
-	var tipped := asin(clampf(fwd.y, -1.0, 1.0)) - _faced.y
-	_faced = Vector2(atan2(fwd.x, -fwd.z), asin(clampf(fwd.y, -1.0, 1.0)))
-	var pull := Vector2(-turned, tipped) / maxf(delta, 0.001) * 2.2
-	_lag = _lag.lerp(pull.limit_length(9.0), 1.0 - exp(-9.0 * delta))
-	_jolt = _jolt.lerp(Vector2.ZERO, 1.0 - exp(-14.0 * delta))
-	var to := _lag + _jolt
-	var fresh := weapon.fresh()
-	if fresh < 0.16: # a streak is ready: the display jumps sideways, like a bad line
-		to.x += [16.0, -12.0, 8.0, -4.0][int(fresh / 0.04)]
-	if to.length() < 0.3:
-		to = Vector2.ZERO
-	if to != _rig.position:
-		_rig.position = to
 
 func _update_perf() -> void:
 	if _perf_label == null:

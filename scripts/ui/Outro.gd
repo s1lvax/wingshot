@@ -12,7 +12,6 @@ var frame := KillFrame.new()
 var _mat := ShaderMaterial.new()
 var _grey := 0.0
 var _dark := 0.0
-var _tear := 0.0
 var _cam_in := -1.0 # seconds until your own killcam starts; under 0 = none is coming
 var _shutting := false
 
@@ -45,7 +44,6 @@ func _ready() -> void:
 	MatchManager.playback_ended.connect(func(kind: String) -> void:
 		if kind == "killcam":
 			_shutting = false
-			_tear = 0.5
 			frame.part(0.0)
 			if hud != null:
 				hud.away = MatchManager.phase == "round_end"
@@ -65,7 +63,6 @@ func _on_playback(kind: String, _id: String) -> void:
 	var pb: Dictionary = MatchManager.playback
 	_cam_in = -1.0
 	_shutting = false
-	_tear = 1.0
 	frame.frame(pb, kind == "final", pb["duration"], pb["hit_t"])
 	frame.part(1.0)
 	if hud != null:
@@ -88,7 +85,6 @@ func _on_step(step: String, _seconds: float, info: Dictionary) -> void:
 			hud.away = true
 			board.close()
 		"result":
-			_tear = 0.6
 			hud.quiet()
 			board.result(info)
 		"replay":
@@ -119,10 +115,10 @@ func _process(delta: float) -> void:
 	var quick := delta * 4.0
 	match step:
 		"fade":
-			_grey = maxf(_grey, smoothstep(0.0, 1.0, float(o["t"]) / float(o["seconds"])))
+			_grey = maxf(_grey, smoothstep(0.0, 1.0, float(o["t"]) / maxf(float(o["seconds"]), 0.001)))
 		"result":
 			_grey = 1.0
-			_dark = move_toward(_dark, 0.30, quick)
+			_dark = move_toward(_dark, 0.20, quick)
 			if left < KillFrame.SHUT and o["info"].get("replay", false) and not _shutting:
 				_shut(o["info"], true)
 		"replay":
@@ -133,17 +129,14 @@ func _process(delta: float) -> void:
 				frame.shut()
 		"board":
 			_grey = 1.0
-			_dark = 1.0 if left < 0.12 else move_toward(_dark, 0.66, quick)
+			_dark = 1.0 if left < 0.12 else move_toward(_dark, 0.52, quick)
 			if left < 0.12:
 				board.leave()
 		_:
 			_grey = move_toward(_grey, 0.0, quick)
 			_dark = move_toward(_dark, 0.0, quick)
-	_tear = maxf(0.0, _tear - delta * 3.5)
 	var pb: Dictionary = MatchManager.playback
 	if pb["active"]:
-		if frame.lands(pb["t"]):
-			_tear = 0.4
 		frame.follow(pb["t"], delta)
 		if pb["kind"] == "killcam" and pb["duration"] - pb["t"] < KillFrame.SHUT * maxf(0.2, float(pb["speed"])) and not _shutting:
 			_shutting = true
@@ -165,9 +158,9 @@ func _process(delta: float) -> void:
 		frame.dismiss()
 		if hud != null:
 			hud.away = false
-	visible = _grey + _dark + _tear > 0.0
-	for k: Array in [[&"grey", _grey], [&"dark", _dark], [&"tear", 0.0 if Motion.still() else _tear]]:
-		_mat.set_shader_parameter(k[0], k[1])
+	visible = _grey + _dark > 0.0
+	_mat.set_shader_parameter(&"grey", _grey)
+	_mat.set_shader_parameter(&"dark", _dark)
 	_mat.set_shader_parameter(&"ui_scale", UI.scale)
 	if step == "" and not visible and not pb["active"] and _cam_in < 0.0 and frame.bars <= 0.0:
 		set_process(false)
@@ -181,7 +174,6 @@ func _shut(info: Dictionary, is_final: bool) -> void:
 func clear() -> void:
 	_grey = 0.0
 	_dark = 0.0
-	_tear = 0.0
 	_cam_in = -1.0
 	_shutting = false
 	Motion.stop(frame, "bars")

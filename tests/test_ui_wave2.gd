@@ -133,8 +133,8 @@ func test_every_screen_fits_in_both_windows() -> void:
 		var m := _menu()
 		var said := "%dx%d" % [at.x, at.y]
 		await _settle()
-		_fits(m._plate, win, said + " home, account")
-		for id: String in ["play", "loadout", "packs", "career", "multiplayer", "settings", "credits", "lobby"]:
+		_fits(m._frame, win, said + " home, account")
+		for id: String in ["play", "loadout", "operators", "packs", "career", "lobby"]:
 			m.open_view(id)
 			await _settle()
 			_fits(m._pages[id], _area(m), "%s %s" % [said, id])
@@ -147,6 +147,26 @@ func test_every_screen_fits_in_both_windows() -> void:
 				_fits(m.play, _area(m), "%s play freeplay" % said)
 				m.play._online_btn.pressed.emit()
 				await _settle()
+			if id == "packs":
+				for group: String in PagePacks.GALLERIES:
+					m.packs.select(group)
+					await _settle(0.04)
+					_fits(m.packs, _area(m), said + " vault " + group)
+			if id == "career":
+				for section: String in PageCareer.SECTIONS:
+					m.career.select(section)
+					await _settle(0.04)
+					_fits(m.career, _area(m), said + " career " + section)
+		for drawer: String in MainMenu.DRAWERS:
+			m.open_view(drawer)
+			await _settle()
+			_fits(m._overlay, win, said + " drawer " + drawer)
+			if drawer == "settings":
+				for i in SettingsPanel.SECTIONS.size():
+					m.settings.show_section(i)
+					await _settle(0.04)
+					_fits(m._overlay, win, said + " settings " + SettingsPanel.SECTIONS[i])
+			m.back()
 		_fits(m._chip.get_parent(), win, said + " tabs")
 		m.lobby.state = LobbyRoom.read(_crowd(), MatchManager.local_id)
 		m.lobby._roster.state = m.lobby.state
@@ -158,7 +178,7 @@ func test_every_screen_fits_in_both_windows() -> void:
 		_fits(m.loadout, _area(m), said + " skin grid")
 		_fits(m._frame, win, said + " loadout tabs")
 		for c in m.loadout.skins:
-			ok(UI.text_w("cond", c.objective, 15) <= c.size.x - 28, c.id + " objective fits at full size")
+			ok(UI.text_w("cond", c.objective, 15) <= m.loadout._skin_line.size.x * 0.5, c.id + " objective fits at full size")
 		m.loadout._parts_tab.pressed.emit()
 		for id: String in ["fagulha", "butterfly"]: # no scope; no parts
 			m.loadout._show(id)
@@ -185,22 +205,25 @@ func test_every_loadout_view_fits_in_both_windows() -> void:
 			_fits(page, _area(m), "%dx%d loadout, %s" % [at.x, at.y, what])
 			eq(page.slots.keys().filter(func(s: String) -> bool: return page.slots[s].chosen), [open], what + ": the open card of the rail")
 			eq(page._shown, weapon, what + ": on the stage")
-			var trays: Array = page._shelves.values() + [page._parts_row, page._skin_grid, page._deck]
+			var trays: Array = page._shelves.values() + [page._parts_row, page._skin_grid, page._reticle_box, page._deck]
 			eq(trays.filter(func(t: Control) -> bool: return t.is_visible_in_tree()), [under], what + ": one tray and no other")
-			eq(page.stage.is_visible_in_tree(), under != page._deck, what + ": the stage")
+			eq(page.stage.is_visible_in_tree(), true, what + ": the stage")
 		var kit := UIData.class_now().duplicate(true)
 		var gun: String = kit["primary"]
 		await shows.call("primary weapons", gun, "primary", page._shelves["primary"])
 		page._parts_tab.pressed.emit()
 		await shows.call("attachments", gun, "primary", page._parts_row)
-		ok(page._reticle_box.visible, "a scoped rifle has a reticle")
+		ok(page._optic_tab.visible, "a scoped rifle has a reticle")
+		page._optic_tab.pressed.emit()
+		await shows.call("reticles", gun, "primary", page._reticle_box)
+		eq(page._reticles.size(), 7, "standard and mythic reticles")
 		page._skins_tab.pressed.emit()
 		await shows.call("skins", gun, "primary", page._skin_grid)
 		page.slots["secondary"].pressed.emit()
 		await shows.call("secondary weapons", kit["secondary"], "secondary", page._shelves["secondary"])
 		page._parts_tab.pressed.emit()
 		await shows.call("secondary attachments", kit["secondary"], "secondary", page._parts_row)
-		ok(not page._reticle_box.visible, "a sidearm has none")
+		ok(not page._optic_tab.visible and not page._reticle_box.visible, "a sidearm has none")
 		page.slots["melee"].pressed.emit()
 		await shows.call("blades", kit["melee"], "melee", page._shelves["melee"])
 		eq([page._guns_tab.text, page._parts_tab.visible], ["BLADES", false], "a blade has no attachments")
@@ -359,7 +382,7 @@ func test_the_account_window() -> void:
 	a.brings = _career()
 	a.login("Tia_Alzira", "correct horse")
 	await _settle()
-	eq([m._card.id, is_same(m._career, MatchManager.profile)], ["packs", true], "home shows the career that has come, and still its card")
+	eq([m._view, is_same(m._career, MatchManager.profile)], ["play", true], "Play stays home with the career that came")
 	_close()
 	_without_account(a)
 
@@ -430,7 +453,7 @@ func test_mandatory_account_gate() -> void:
 		w.submit()
 		await _settle()
 		ok(not w.visible, "signed in: it goes")
-		eq([m._view, m._nav["play"].has_focus(), is_same(m._career, MatchManager.profile)], ["", true, true], "and leaves the menu, with the career that came")
+		eq([m._view, m.play._go.has_focus(), is_same(m._career, MatchManager.profile)], ["play", true, true], "and leaves the menu, with the career that came")
 		m.open_view("lobby")
 		await _settle()
 		eq(m._view, "lobby", "every page opens now")
@@ -478,55 +501,66 @@ func test_primary_and_secondary_navigation() -> void:
 	_open()
 	var m := _menu()
 	await _settle()
-	eq(m._tabs.keys(), ["play", "loadout", "packs", "career", "settings"], "five primary tabs")
-	eq(m._nav.keys(), m._tabs.keys() + ["quit"], "home has the same five destinations")
-	for pair in [["play", "multiplayer"], ["loadout", "operators"], ["settings", "credits"]]:
-		m.open_view(pair[0])
-		ok(m._sections[pair[1]].is_visible_in_tree(), "section available from " + pair[0])
-		m._sections[pair[1]].pressed.emit()
+	eq(m._tabs.keys(), ["play", "loadout", "operators", "packs", "career"], "five primary tabs")
+	eq([m._view, m._tabs["packs"].text], ["play", "VAULT"], "Play is home and cases live in Vault")
+	for id: String in m._tabs:
+		m._tabs[id].pressed.emit()
 		await _settle()
-		eq([m._view, m._tabs[pair[0]].on, m._sections[pair[1]].chosen], [pair[1], true, true], "secondary route")
-		m.back()
-		eq(m._view, pair[0], "back to parent")
-		m.open_view(pair[1])
-		m.open_home()
-		await _settle()
-		ok(m._nav[pair[0]].has_focus(), "home focuses parent of " + pair[1])
+		ok(m._tabs[id].chosen, "tab follows " + id)
+		eq(m._pages.keys().filter(func(k: String) -> bool: return m._pages[k].is_visible_in_tree()), [id], "one page")
+	m.open_home()
+	m.play._lobby.grab_focus()
+	m.play._lobby.pressed.emit()
+	await _settle()
+	eq([m._drawer, m._view], ["multiplayer", "play"], "directory above Play")
+	_press_escape()
+	await _settle()
+	ok(m.play._lobby.has_focus(), "focus returns to Lobby")
+	m._settings.grab_focus()
+	m._settings.pressed.emit()
+	await _settle()
+	ok(m.settings.is_ancestor_of(_view.gui_get_focus_owner()), "settings owns focus")
+	_press_escape()
+	await _settle()
+	ok(m._settings.has_focus(), "focus returns to Settings")
+	_press_escape()
+	eq(m._drawer, "quit", "Escape offers native quit")
+	m.back()
 	m.open_view("lobby")
-	ok(m._tabs["play"].on, "lobby belongs to play")
+	ok(m._tabs["play"].chosen, "lobby belongs to play")
 	m.lobby.loadout.emit()
 	m.open_view("operators")
 	m.back()
-	m.back()
 	eq(m._view, "lobby", "operators preserves lobby return")
 	m.back()
-	eq(m._view, "multiplayer", "lobby returns to servers")
+	eq(m._view, "play", "leave returns to Play")
 	_close()
 
-func test_play_online_hides_map_picker_and_solo_shows_it() -> void:
+func test_play_online_intel_is_separate_from_solo_and_votes() -> void:
 	_open()
 	var m := _menu()
-	m.open_view("play")
 	await _settle()
-	ok(m.play.is_online(), "online by default")
-	eq([m.play._map_row.visible, m.play._level.visible, m.play._go.text], [false, false, "FIND LOBBY"], "online hides map picker and bot level")
-	m.play._solo_btn.pressed.emit()
-	await _settle()
-	eq([m.play.is_online(), m.play._map_row.visible, m.play._level.visible, m.play._go.text], [false, true, true, "DEPLOY"], "solo shows map picker and bot level")
-	m.open_home()
-	await _settle()
-	eq(m._card.go.text, "DEPLOY", "home card follows solo")
-	m.open_view("play")
-	await _settle()
-	m.play._modes["freeplay"].pressed.emit()
-	await _settle()
-	eq([m.play.is_online(), m.play._map_row.visible, m.play._kind.visible, m.play._go.text], [false, true, true, "DEPLOY"], "free play shows map picker and targets")
-	m.play._online_btn.pressed.emit()
-	await _settle()
-	eq([m.play.is_online(), m.play.mode != "freeplay", m.play._map_row.visible, m.play._go.text], [true, true, false, "FIND LOBBY"], "returning to online restores competitive mode and hides map picker")
-	m.open_home()
-	await _settle()
-	eq(m._card.go.text, "FIND LOBBY", "home card follows online")
+	var page := m.play
+	ok(page.is_online(), "online by default")
+	eq([page._map_row.visible, page._level.visible, page._go.text], [true, false, "QUICK JOIN"], "rotation previews and mode only")
+	var before := page.map_id
+	page._maps["aftermath"].pressed.emit()
+	eq([page.intel, page.preview_id(), page.map_id, MatchManager.lobby_state["votes"]], [true, "aftermath", before, {}], "intel does not pick or vote")
+	m.back()
+	ok(not page.intel, "Escape closes intel first")
+	page._solo_btn.pressed.emit()
+	page._maps["aftermath"].pressed.emit()
+	eq([page.is_online(), page.map_id, page._level.visible, page._go.text], [false, "aftermath", true, "DEPLOY"], "solo map and difficulty")
+	page._modes["freeplay"].pressed.emit()
+	eq([page.is_online(), page._map_row.visible, page._kind.visible, page._go.text], [false, true, true, "DEPLOY"], "free play shows map picker and targets")
+	page._online_btn.pressed.emit()
+	eq([page.is_online(), page.mode, page._go.text], [true, "snd", "QUICK JOIN"], "competitive mode restored")
+	page._modes["ffa"].pressed.emit()
+	var requested := []
+	page.find_lobby.connect(func(mode: String, map_id: String) -> void: requested.append([mode, map_id]))
+	page._go.pressed.emit()
+	eq(requested, [["ffa", ""]], "Quick Join sends only the selected mode")
+	eq([m._view, m.lobby.state["votes"]], ["lobby", {}], "votes only begin in room")
 	_close()
 
 func test_pointer_motion_leaves_the_menu_and_map_still() -> void:
@@ -535,7 +569,7 @@ func test_pointer_motion_leaves_the_menu_and_map_still() -> void:
 	var m := _menu()
 	await _settle(0.5)
 	var sheen: Variant = UI.surface("glass").get_shader_parameter("look")
-	for id in ["", "play"]:
+	for id in ["play", "operators"]:
 		if id != "":
 			m.open_view(id)
 			await _settle(0.6)
@@ -545,8 +579,11 @@ func test_pointer_motion_leaves_the_menu_and_map_still() -> void:
 			_view.push_input(move)
 			await _settle()
 			eq(m._flat.position, Vector2.ZERO, "flat menu position")
-			ok(m.view.stage.still, "the backstage camera does not track the pointer")
-			eq(m.view.stage._look, Vector2.ZERO, "no camera offset")
+			if id == "operators":
+				ok(m.view.stage.still, "the backstage camera does not track the pointer")
+				eq(m.view.stage._look, Vector2.ZERO, "no camera offset")
+			else:
+				ok(m.view.stage == null, "Play uses static map art")
 			ok(not m.play._hero.is_processing(), "map does not pan each frame")
 			eq(UI.surface("glass").get_shader_parameter("look"), sheen, "fixed glass sheen")
 	_close()
@@ -813,7 +850,7 @@ func test_parts_change_the_numbers() -> void:
 	for p in page.parts:
 		if p.id == "ext_mag":
 			page._try(p)
-	eq([page.numbers.rows[0]["better"], str(page._notes._spec["mag_size"])], [1, page.numbers.rows[0]["value"]], "the magazine on the picture is the one in the numbers")
+	eq([page.numbers.rows[0]["better"], str(page.numbers.spec["mag_size"])], [1, page.numbers.rows[0]["value"]], "the magazine on the picture is the one in the numbers")
 	_close()
 
 # ---------- packs ----------
@@ -828,10 +865,6 @@ func test_a_pack_opens() -> void:
 	await _settle()
 	page.set_process(false) # the clock of the show is turned by hand
 	eq([PagePacks.waiting(), page.tier, page.phase], [16, "apex", "idle"], "what lies there")
-	page._on_prestige()
-	eq(page._prestige.text, "CONFIRM", "prestige asks once more")
-	page.open()
-	eq([page._prestige.text, page._sure], ["PRESTIGE", 0.0], "and asks again whoever comes back later")
 	page.play(GOT)
 	eq([page.phase, page.tier], ["show", "tactical"], "it begins")
 	between(page.theatre.lid, -0.001, 0.001, "shut")
@@ -979,7 +1012,6 @@ func test_a_lobby_closes_behind_who_leaves_it() -> void:
 	m.open_view("operators")
 	await _settle()
 	m.back()
-	m.back()
 	await _settle()
 	eq([m._view, MatchManager.lobby_state["status"]], ["lobby", "countdown"], "to the loadout and back: it goes on")
 	m.open_view("career")
@@ -1022,7 +1054,7 @@ func test_a_guest_only_votes() -> void:
 	NetManager.is_connected_client = false
 	_close()
 
-func test_snd_tab_scoreboard_hides_enemy_weapons_and_marks_bots() -> void:
+func test_snd_tab_scoreboard_hides_enemy_weapons_and_shows_all_players_equally() -> void:
 	_open()
 	var board := Scoreboard.new()
 	_root.add_child(board)
@@ -1033,7 +1065,9 @@ func test_snd_tab_scoreboard_hides_enemy_weapons_and_marks_bots() -> void:
 	var atk_show: bool = board._tables[0].show_weapons
 	var def_show: bool = board._tables[1].show_weapons
 	eq([atk_show, def_show], [my_team == "attack", my_team == "defense"], "S&D Tab hides opposing team weapons only")
-	ok(board._tables[0].rows.any(func(r: Dictionary) -> bool: return bool(r.get("is_bot", false))), "S&D rows include bot flag for BOT badge")
+	ok(board._tables[0].rows.any(func(r: Dictionary) -> bool: return bool(r.get("is_bot", false))), "the fixture includes computer-controlled players")
+	var source := FileAccess.get_file_as_string("res://scripts/ui/Scoreboard.gd")
+	ok(not source.contains("is_bot") and not source.contains('"BOT"'), "no scoreboard path can label or style bots separately")
 	board.open_end("attack")
 	await _settle()
 	board._turn(false)
@@ -1096,7 +1130,12 @@ func test_hud_team_orders_and_teammate_markers() -> void:
 	ok(InputMap.has_action("team_orders"), "team_orders action registered")
 	eq(UI.action_key("team_orders"), "MMB", "team_orders defaults to middle mouse button")
 	hud._handle_order_event(ev_v)
-	ok(hud.orders.open and not hud.orders.hold_mode, "V toggles S&D team orders wheel")
+	ok(not hud.orders.open, "unbound V no longer forces team orders wheel")
+	var mmb_open := InputEventMouseButton.new()
+	mmb_open.button_index = MOUSE_BUTTON_MIDDLE
+	mmb_open.pressed = true
+	hud._handle_order_event(mmb_open)
+	ok(hud.orders.open and hud.orders.hold_mode, "MMB opens S&D team orders wheel")
 	var ev_1 := InputEventKey.new()
 	ev_1.physical_keycode = KEY_1
 	ev_1.keycode = KEY_1
@@ -1165,4 +1204,23 @@ func test_normal_killcam_shows_hitmarker_and_final_does_not() -> void:
 	hud._on_playback_event("player_hit", ["victim", "killer", 120, "head", Vector3.FORWARD, true, "harrier"])
 	eq(hud.center._hit_t, 0.0, "final cinematic killcam does not draw normal hitmarker")
 	MatchManager.playback = old_pb
+	_close()
+
+func test_career_rechecks_prestige_and_finds_the_account() -> void:
+	_open()
+	var page := PageCareer.new()
+	_root.add_child(page)
+	UI.full(page)
+	page.select("Prestige")
+	page._on_prestige()
+	ok(page._prestige.disabled and page._sure == 0, "locked below 60")
+	UIData.profile()["xp"] = _xp_at(60)
+	page.select("Prestige")
+	page._on_prestige()
+	eq(page._prestige.text, "CONFIRM", "prestige asks once more")
+	UIData.profile()["xp"] = 0
+	page._on_prestige()
+	eq(UIData.level()["prestige"], 0, "level rechecked before a prestige")
+	page.open()
+	eq(page._sure, 0, "no confirmation carries over")
 	_close()

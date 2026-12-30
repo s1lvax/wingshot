@@ -7,12 +7,11 @@ signal resume
 signal leave
 signal change_sniper
 
-const EDGE := 64.0
+const EDGE := UI.EDGE
 
 var _front := Control.new()
-var _title := UI.label("Paused", "title")
+var _title := UI.label("Paused", "h1")
 var _update_note := UI.label("", "cap", UI.ACCENT)
-var _slab := Slab.new()
 var _items: Dictionary = {}
 var _card := MatchCard.new()
 var _settings := SettingsPanel.new()
@@ -35,24 +34,22 @@ func _ready() -> void:
 	add_child(_front)
 	_front.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UI.full(_front)
-	_front.add_child(_slab)
 	var list := UI.vbox(2)
 	_front.add_child(list)
-	list.position = Vector2(EDGE, 190)
-	for n: Array in [["resume", "Resume", func() -> void: resume.emit()], ["update", "Update & Restart", func() -> void: Boot.update_and_restart()], ["settings", "Settings", _open_settings], ["sniper", "Change Loadout", func() -> void: change_sniper.emit()], ["respawn", "Respawn", _respawn], ["leave", "Leave", _twice.bind("leave")], ["quit", "Quit", _twice.bind("quit")]]:
-		var b := NavItem.new(n[1], n[0] != "quit")
+	list.position = Vector2(EDGE, 152)
+	for n: Array in [["resume", "Resume", func() -> void: resume.emit()], ["update", "Update & Restart", func() -> void: Boot.update_and_restart()], ["switch_team", "Switch Team", _switch_team], ["settings", "Settings", _open_settings], ["sniper", "Change Loadout", func() -> void: change_sniper.emit()], ["respawn", "Respawn", _respawn], ["leave", "Leave", _twice.bind("leave")], ["quit", "Quit", _twice.bind("quit")]]:
+		var b := NavItem.new(n[1], true, 462.0)
 		b.pressed.connect(n[2])
-		b.focus_entered.connect(func() -> void: _slab.go(b))
 		list.add_child(b)
 		_items[n[0]] = b
 	for id: String in ["leave", "quit"]:
 		(_items[id] as NavItem).focus_exited.connect(_ask.bind(""))
 	_front.add_child(_card)
 	_card.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	_card.offset_left = -EDGE - 800
+	_card.offset_left = -EDGE - 894
 	_card.offset_right = -EDGE
-	_card.offset_top = 64
-	_card.offset_bottom = -74
+	_card.offset_top = 126
+	_card.offset_bottom = -96
 	add_child(_settings)
 	UI.full(_settings)
 	_settings.offset_left = EDGE
@@ -74,6 +71,7 @@ func open() -> void:
 	if has_upd:
 		_update_note.text = "UPDATE %s READY · RESTART AFTER MATCH" % Boot.latest_version
 	(_items["sniper"] as NavItem).visible = UI.ffa_loadout() and MatchManager.phase in ["buy", "live"]
+	(_items["switch_team"] as NavItem).visible = MatchManager.mode == "snd" and MatchManager.phase in ["buy", "live", "bomb_planted", "round_end"]
 	(_items["respawn"] as NavItem).visible = UI.freeplay()
 	Motion.enter(self, 0.0, Vector2.ZERO)
 	_show_front("resume")
@@ -92,12 +90,10 @@ func _show_front(focus: String) -> void:
 	_card.play_in()
 	await get_tree().process_frame # the list has its places after a layout pass
 	if is_visible_in_tree() and _front.visible:
-		_slab.go(_items[focus], true)
 		(_items[focus] as NavItem).grab_focus()
-		_slab.land()
 
 func _open_settings() -> void:
-	Motion.leave(_front, Vector2(-46, 0))
+	_front.hide()
 	_title.text = "SETTINGS"
 	Motion.enter(_title, 0.0, Vector2(-26, 0))
 	Motion.enter(_settings, 0.04, Vector2(0, 16))
@@ -113,6 +109,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _respawn() -> void:
 	MatchManager.freeplay_reset(MatchManager.local_id, "spawn")
+	resume.emit()
+
+func _switch_team() -> void:
+	MatchManager.request_switch_team()
 	resume.emit()
 
 func _twice(id: String) -> void:
@@ -161,7 +161,7 @@ class MatchCard extends Control:
 		var me: Dictionary = MatchManager.combatants[MatchManager.local_id]
 		var map := UIMap.of(MatchManager.map_id)
 		var w := size.x
-		UI.draw_text(self, "stencil", Vector2(26, 78), Motion.scramble(map.title.to_upper(), _t * 1.6), 72, UI.TEXT)
+		UI.draw_text(self, "stencil", Vector2(26, 78), map.title.to_upper(), 60, UI.TEXT)
 		var pos: Vector3 = me["pos"]
 		var mode := UI.mode_name(MatchManager.mode).to_upper()
 		UI.draw_text(self, "cond", Vector2(28, 108), mode, 17, UI.MUTED)
@@ -178,14 +178,12 @@ class MatchCard extends Control:
 		var k := minf(box.size.x / ps.x, box.size.y / ps.y)
 		var r := Rect2(box.get_center() - ps * k * 0.5, ps * k)
 		var shown := clampf(_t * 1.4 - 0.2, 0.0, 1.0)
-		draw_texture_rect_region(map.plan, Rect2(r.position, Vector2(r.size.x, r.size.y * shown)), Rect2(0, 0, ps.x, ps.y * shown), Color(1.0, 0.98, 0.93, 0.75))
-		if shown < 1.0:
-			draw_rect(Rect2(r.position.x, r.position.y + r.size.y * shown, r.size.x, 2), Color(UI.ACCENT, 0.9))
+		draw_texture_rect(map.plan, r, false, Color(UI.TEXT, 0.84 * shown))
 		if MatchManager.mode == "snd":
 			for s: Dictionary in map.sites:
 				var c := r.position + map.to_plan(s["center"]) * k
 				draw_rect(Rect2(c - Vector2(14, 14), Vector2(28, 28)), Color(UI.INK, 0.85 * _t))
-				UI.draw_ticks(self, Rect2(c - Vector2(14, 14), Vector2(28, 28)), Color(UI.TEXT, _t), 7.0, 1.5)
+				UI.outline(self, Rect2(c - Vector2(14, 14), Vector2(28, 28)), Color(UI.TEXT, _t))
 				UI.draw_text(self, "head", Vector2(c.x - 14, c.y + 9), str(s["id"]), 24, Color(UI.TEXT, _t), HORIZONTAL_ALIGNMENT_CENTER, 28)
 		var at := r.position + map.to_plan(pos) * k
 		var fwd := Vector2(-sin(float(me["yaw"])), -cos(float(me["yaw"])))
@@ -210,7 +208,7 @@ class MatchCard extends Control:
 		var step := minf((size.y - 160.0) / 4.0, 128.0)
 		for i in rows.size():
 			UI.draw_text(self, "cond", Vector2(x + 24, y + 32), rows[i][0], 15, rows[i][2] if i < 2 and MatchManager.mode == "snd" else UI.MUTED)
-			UI.draw_num(self, "digit", Vector2(x + 22, y + 104), rows[i][1], 82, rows[i][2])
+			UI.draw_num(self, "digit", Vector2(x + 22, y + 94), rows[i][1], 62, rows[i][2])
 			y += step
 			if i < rows.size() - 1:
 				draw_rect(Rect2(x, y, col - 1, UI.hair), UI.LINE)

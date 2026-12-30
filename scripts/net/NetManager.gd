@@ -26,7 +26,7 @@ const BANLIST_RELOAD_SEC := 15.0
 const RATE_STRIKE_LIMIT := 5
 const RATE_STRIKE_WINDOW_SEC := 10.0
 const LOOK_KEYS: Array[String] = ["attack", "defense", "finishes", "mythic", "level", "class"]
-const LOBBY_ACTIONS: Array[String] = ["ready", "vote", "start", "config"]
+const LOBBY_ACTIONS: Array[String] = ["ready", "vote", "start", "config", "switch_team"]
 
 var is_hosting: bool = false
 var is_connected_client: bool = false
@@ -345,6 +345,28 @@ func _team_order(order: String) -> void:
 	if is_hosting and _rate_ok(peer, "team_order", 6, 5.0) and order in MatchManager.TEAM_ORDER_IDS:
 		MatchManager.issue_team_order("p%d" % peer, order)
 
+@rpc("any_peer", "call_remote", "reliable")
+func _switch_team() -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if is_hosting and _rate_ok(peer, "switch_team", 4, 5.0):
+		MatchManager.switch_team("p%d" % peer)
+
+@rpc("any_peer", "call_remote", "reliable")
+func _chat_req(scope: String, text: String) -> void:
+	var peer := multiplayer.get_remote_sender_id()
+	if is_hosting and _rate_ok(peer, "chat", 5, 5.0) and scope in ["all", "team"]:
+		MatchManager.receive_chat_from("p%d" % peer, scope, text)
+
+func broadcast_chat(sender_id: String, sender_name: String, team: String, scope: String, text: String) -> void:
+	var live := multiplayer.get_peers()
+	for peer: int in connected_peers.keys():
+		if peer != 1 and live.has(peer):
+			_chat_msg.rpc_id(peer, sender_id, sender_name, team, scope, text)
+
+func send_chat_to(peer: int, sender_id: String, sender_name: String, team: String, scope: String, text: String) -> void:
+	if connected_peers.has(peer) and multiplayer.get_peers().has(peer):
+		_chat_msg.rpc_id(peer, sender_id, sender_name, team, scope, text)
+
 ## Host: the lobby as it stands now, to every guest.
 func tell_lobby(state: Dictionary) -> void:
 	if is_hosting:
@@ -389,7 +411,14 @@ func send_event(peer: int, sig: String, args: Array) -> void:
 func _on_connected_ok() -> void:
 	_steady(1)
 	connection_status_changed.emit("Connected")
-	_hello.rpc_id(1, GameConfig.player_name, "", GameConfig.look())
+	var acct := get_node_or_null("/root/AccountManager")
+	var pname: String = GameConfig.player_name
+	if acct != null and acct.has_method("is_logged_in") and bool(acct.call("is_logged_in")):
+		var u := str(acct.call("current_username")).strip_edges()
+		if u != "":
+			pname = u
+			GameConfig.player_name = u
+	_hello.rpc_id(1, pname, "", GameConfig.look())
 
 ## Another operator or finish was chosen while connected (waiting in the host's lobby, mostly).
 func tell_look() -> void:
@@ -472,3 +501,16 @@ func send_respawn() -> void:
 func send_team_order(order: String) -> void:
 	if is_connected_client and order in MatchManager.TEAM_ORDER_IDS and multiplayer.get_peers().has(1):
 		_team_order.rpc_id(1, order)
+
+func send_switch_team() -> void:
+	if is_connected_client and multiplayer.get_peers().has(1):
+		_switch_team.rpc_id(1)
+
+func send_chat(scope: String, text: String) -> void:
+	if is_connected_client and scope in ["all", "team"] and multiplayer.get_peers().has(1):
+		_chat_req.rpc_id(1, scope, text)
+
+@rpc("authority", "call_remote", "reliable")
+func _chat_msg(sender_id: String, sender_name: String, team: String, scope: String, text: String) -> void:
+	if is_connected_client and not MatchManager.authority:
+		MatchManager.receive_chat_client(sender_id, sender_name, team, scope, text)

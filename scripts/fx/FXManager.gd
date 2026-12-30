@@ -1984,14 +1984,14 @@ func _update_streaks(delta: float) -> void:
 		var rise := smoothstep(0.0, 1.2, age) * (1.0 - smoothstep(life - 1.0, life, age))
 		match s["id"]:
 			"kite":
-				# circles high over where it was called, banking into the turn
+				# circles high over the arena center, never dipping to street level or marking the caller's ground position
 				var a := age * 0.9
-				node.global_position = base + Vector3(cos(a) * 16.0, 4.0 + 24.0 * rise, sin(a) * 16.0)
+				node.global_position = Vector3(cos(a) * 20.0, maxf(base.y, 0.0) + 28.0 + 6.0 * rise, sin(a) * 20.0)
 				node.rotation = Vector3(0.0, -a, 0.35)
 				s["pulse"] += delta
 				if s["pulse"] > 1.5:
 					s["pulse"] = 0.0
-					_ring(base + Vector3(0, 0.25, 0), 34.0)
+					_ring(node.global_position, 18.0)
 			"eyrie":
 				node.global_position = base + Vector3(0, 2.2 + 9.0 * rise + sin(age * 2.0) * 0.15, 0)
 				node.rotation.y = age * 1.4
@@ -2000,12 +2000,12 @@ func _update_streaks(delta: float) -> void:
 					s["pulse"] = 0.0
 					_ring(node.global_position, 16.0)
 			"emp":
-				node.global_position = base + Vector3(0, 3.0 + 18.0 * rise + sin(age * 2.4) * 0.2, 0)
+				node.global_position = Vector3(base.x, maxf(base.y, 0.0) + 20.0 + 8.0 * rise + sin(age * 2.4) * 0.2, base.z)
 				node.rotation.y = age * 2.2
 				s["pulse"] += delta
 				if s["pulse"] > 1.8:
 					s["pulse"] = 0.0
-					_ring(base + Vector3(0, 0.3, 0), 42.0)
+					_ring(node.global_position, 22.0)
 			_:
 				node.global_position = base + Vector3(0, 2.4 + 0.2 * sin(age * 3.0), 0)
 				node.rotation.y = age * 3.0

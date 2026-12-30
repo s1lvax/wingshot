@@ -1,18 +1,16 @@
 class_name BuyMenu
 extends Control
-## The shop, over the game gone out of focus: the loadout's table of weapons with a price on every card, and the one in
-## focus large and in the round, measured against the gun you carry. One press buys, by number key or click: the card
-## kicks, the thing flies to its place in the strip along the bottom, and the money runs down.
+## Five category rows. The selected kit, price, comparison and remaining time stay in place.
 
 signal buy_requested(item_id: String)
 signal close_requested
 signal finish_changed(finish: String)
 
-const EDGE := 64.0
-const LEFT := 476.0
-const HEAD := 132.0 # where the cards start
+const EDGE := UI.EDGE
+const LEFT := 720.0
+const HEAD := 116.0 # where the cards start
 const FOOT := 104.0 # and end, from the bottom
-const STAGE_H := 424.0
+const STAGE_H := 410.0
 const GAP := 8
 const CARRY := {"molly": "mollies", "flash": "flashes", "smoke": "smokes"} # how many: WeaponDB.GRENADE_CAPS
 
@@ -29,8 +27,7 @@ var _strip := Strip.new()
 var _hints: Control
 var _ffa_hints: Control
 var _right: Control
-var _title: PageLoadout.Title
-var _notes: PageLoadout.Notes
+var _title := UI.label("", "h1")
 var _emblem: TextureRect # large, for what has no model
 var _low: Control
 var _finish_box: Control
@@ -43,6 +40,7 @@ var _why_icon: TextureRect
 var _eco_bar: Control
 var _eco_btns: Dictionary = {}
 var _full_util_btn: Button
+var _team_eco: HudParts.TeamCash
 var _sell_mode := false
 var _ghost: TextureRect # the thing on its way to its slot
 var _shown := ""
@@ -59,25 +57,25 @@ func _ready() -> void:
 	_head.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_head.offset_left = EDGE
 	_head.offset_right = -EDGE
-	_head.offset_top = 26
-	_head.offset_bottom = 116
+	_head.offset_top = 8
+	_head.offset_bottom = UI.TOP
 	_build_list()
 	_build_right()
 	_eco_bar = UI.hbox(6)
 	_eco_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_eco_bar)
 	_eco_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_eco_bar.offset_left = EDGE + LEFT + 28
-	_eco_bar.offset_top = 114
-	_eco_bar.offset_right = EDGE + LEFT + 28 + 258
-	_eco_bar.offset_bottom = 136
+	_eco_bar.offset_left = EDGE + 380
+	_eco_bar.offset_top = 32
+	_eco_bar.offset_right = EDGE + 638
+	_eco_bar.offset_bottom = 70
 	for pair: Array in [["eco", "ECO"], ["half_buy", "HALF"], ["full_buy", "FULL"]]:
 		var eb := Button.new()
 		eb.text = pair[1]
-		eb.custom_minimum_size = Vector2(78, 22)
+		eb.custom_minimum_size = Vector2(82, 38)
 		eb.focus_mode = Control.FOCUS_NONE
 		eb.add_theme_font_override("font", UI.font("cond"))
-		eb.add_theme_font_size_override("font_size", 12)
+		eb.add_theme_font_size_override("font_size", 15)
 		eb.pressed.connect(func() -> void:
 			MatchManager.issue_team_order(MatchManager.local_id, pair[0])
 			refresh())
@@ -86,18 +84,18 @@ func _ready() -> void:
 	_eco_bar.visible = false
 	_full_util_btn = Button.new()
 	_full_util_btn.text = "FULL UTIL"
-	_full_util_btn.custom_minimum_size = Vector2(158, 22)
+	_full_util_btn.custom_minimum_size = Vector2(158, 38)
 	_full_util_btn.focus_mode = Control.FOCUS_NONE
 	_full_util_btn.add_theme_font_override("font", UI.font("cond"))
-	_full_util_btn.add_theme_font_size_override("font_size", 12)
+	_full_util_btn.add_theme_font_size_override("font_size", 15)
 	_full_util_btn.pressed.connect(func() -> void: buy_requested.emit("full_util"))
 	add_child(_full_util_btn)
 	_full_util_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_full_util_btn.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_full_util_btn.offset_right = -EDGE
-	_full_util_btn.offset_left = -EDGE - 158
-	_full_util_btn.offset_top = 114
-	_full_util_btn.offset_bottom = 136
+	_full_util_btn.offset_right = -EDGE - 276
+	_full_util_btn.offset_left = -EDGE - 434
+	_full_util_btn.offset_top = 32
+	_full_util_btn.offset_bottom = 70
 	_full_util_btn.visible = false
 	add_child(_strip)
 	_strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -105,7 +103,7 @@ func _ready() -> void:
 	_strip.offset_right = -EDGE
 	_strip.offset_top = -84
 	_strip.offset_bottom = -20
-	_hints = UI.key_hints(["1-4", "Buy", UI.action_key("buy_menu"), "Close"])
+	_hints = UI.key_hints(["1-4", "Rifles", "RMB", "Sell", UI.action_key("buy_menu"), "Close"])
 	add_child(_hints)
 	_hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_hints.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -157,16 +155,18 @@ func _build_list() -> void:
 		(pair if cat[0] in ["melee", "streaks"] else list).add_child(box)
 		box.add_child(UI.header("Gear" if cat[0] == "utility" else cat[1]))
 		var grid := GridContainer.new()
-		grid.columns = 2 if ids.size() == 4 and cat[0] != "utility" else ids.size()
+		grid.columns = ids.size()
 		grid.add_theme_constant_override("h_separation", GAP)
 		grid.add_theme_constant_override("v_separation", GAP)
 		box.add_child(grid)
 		_groups.append([cat[0], pair if cat[0] == "melee" else box, grid])
 		for id: String in ids:
 			var c := Card.new(id)
-			if cat[0] == "sniper" or id == "defuse_kit": # the others with a click: 4, 5 and 6 are the throw keys in a round
+			if cat[0] == "sniper" or id == "defuse_kit":
 				c.key = key
 				key += 1
+			elif cat[0] == "precision":
+				c.key = 6 + grid.get_child_count()
 			c.focus_entered.connect(func() -> void: _want = id)
 			c.focus_exited.connect(func() -> void: _want = _shown)
 			c.pressed.connect(_buy.bind(id))
@@ -198,18 +198,24 @@ func _build_right() -> void:
 	_right.offset_top = HEAD - 4
 	_right.offset_right = -EDGE
 	_right.offset_bottom = -FOOT
-	_title = PageLoadout.Title.new()
+	_right.add_child(_title)
+	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_team_eco = HudParts.TeamCash.new()
+	_right.add_child(_team_eco)
+	_team_eco.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	_team_eco.offset_left = 0
+	_team_eco.offset_top = 56
+	_team_eco.offset_right = 232
+	_team_eco.offset_bottom = 190
+	_team_eco.visible = false
 	stage = Stage3D.new()
 	_emblem = _picture()
-	_notes = PageLoadout.Notes.new()
-	_notes.stage = stage
-	_notes.tag = ["", UI.TEXT, "", UI.TEXT] # the price is on the card and on the button
-	for c: Control in [_title, _emblem, stage, _notes]:
+	for c: Control in [_emblem, stage]:
 		_right.add_child(c)
 		c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-		c.offset_top = 14.0 if c == _title else 10.0
+		c.offset_top = 74.0
 		c.offset_bottom = STAGE_H
-	_title.offset_right = -154 # leave the zoom callout clear
 	_emblem.offset_top = 110
 	_emblem.offset_bottom = STAGE_H - 40
 	_low = UI.hbox(24)
@@ -228,7 +234,9 @@ func _build_right() -> void:
 	for f: String in WeaponDB.FINISHES:
 		var b := PageLoadout.FinishCard.new(f)
 		b.focus_entered.connect(func() -> void: _stand(_shown, f))
-		b.focus_exited.connect(func() -> void: _stand(_shown, UIData.skin(_shown)))
+		b.focus_exited.connect(func() -> void:
+			if WeaponDB.WEAPONS.has(_shown):
+				_stand(_shown, UIData.skin(_shown)))
 		b.pressed.connect(_pick_finish.bind(b))
 		row.add_child(b)
 		_finishes.append(b)
@@ -250,7 +258,7 @@ func _build_right() -> void:
 	_why = UI.label("", "h2")
 	why.add_child(_why)
 	var box := Glass.make(18, 0.80, 18.0)
-	box.custom_minimum_size.x = 380
+	box.custom_minimum_size.x = 348
 	_low.add_child(box)
 	_stats = PageLoadout.Stats.new()
 	box.add_child(_stats)
@@ -289,13 +297,8 @@ func open() -> void:
 				pick = id
 	_show(pick)
 	Motion.enter(_head, 0.0, Vector2(0, -18))
-	var i := 0
-	for id: String in cards:
-		if cards[id].is_visible_in_tree():
-			Motion.enter(cards[id], 0.012 * i, Vector2(-26, 0))
-			i += 1
-	Motion.enter(_low, 0.08, Vector2(0, 20))
-	Motion.enter(_strip, 0.10, Vector2(0, 20))
+	Motion.enter(_low, 0.0, Vector2.ZERO)
+	Motion.enter(_strip, 0.0, Vector2.ZERO)
 	(cards[pick] as Card).grab_focus.call_deferred()
 
 ## Drawn a few times behind the loading picture: the first press of the key then opens it as fast as every other one.
@@ -381,11 +384,14 @@ func refresh() -> void:
 	key.append_array([profile.get("xp", 0), profile.get("prestige", 0), profile.get("unlock_all", false)])
 	if key == _key:
 		return
-	_head.put(int(me.get("money", 0)), _key.is_empty())
+	_head.put(int(me.get("money", 0)))
 	_key = key
 	_head.pays = _pays(me)
 	var show_eco := MatchManager.mode == "snd" and MatchManager.phase == "buy"
 	_eco_bar.visible = show_eco
+	_team_eco.visible = show_eco
+	if show_eco:
+		_team_eco.sync()
 	if show_eco:
 		var cur_eco := str(MatchManager.team_eco_orders.get(me.get("team", ""), {}).get("order", ""))
 		for oid: String in _eco_btns:
@@ -470,17 +476,17 @@ func _show(id: String) -> void:
 		_emblem.texture = Icons.get_icon(id.replace("streak_", "streak-"))
 		_emblem.modulate = Color(UI.TEXT, 0.92)
 		Motion.pop(_emblem, 1.15)
-	_title.show_weapon(id)
-	_notes.show_weapon(id)
-	_finish_box.modulate.a = 1.0 if gun else 0.0
+	_title.text = UI.weapon_name(id)
+	_finish_box.visible = gun
 	for f in _finishes:
 		if gun:
 			f.weapon = id
 		f.focus_mode = Control.FOCUS_ALL if gun else Control.FOCUS_NONE
 	# against the gun in your hands, a blade against the other one
 	var slots := UI.slots(HudParts.local())
-	var mine: String = slots[2] if UI.category(id) == "melee" else slots.filter(func(s: String) -> bool: return s != "")[0]
-	_stats.show_rows(_rows(id), _rows(mine) if gun and mine != id else [])
+	var slot: int = {"sidearm": 1, "melee": 2}.get(UI.category(id), 0)
+	var mine: String = slots[slot]
+	_stats.show_rows(_rows(id), _rows(mine) if gun and mine != "" and mine != id else [])
 	_verdict()
 
 static func _rows(id: String) -> Array:
@@ -557,9 +563,8 @@ func _show_ffa_class(idx: int) -> void:
 	stage.visible = true
 	_emblem.visible = false
 	_stand(gun, UIData.skin(gun))
-	_title.show_weapon(gun)
-	_notes.show_weapon(gun)
-	_finish_box.modulate.a = 0.0
+	_title.text = UI.weapon_name(gun)
+	_finish_box.hide()
 	for f in _finishes:
 		f.focus_mode = Control.FOCUS_NONE
 	var on_parts := UIData.parts(c, "primary")
@@ -588,11 +593,6 @@ func _buy(id: String) -> void:
 		return
 	if _blocked(id, HudParts.local()) != "":
 		_refuse(id)
-		return
-	if UI.ffa_loadout() and _have(id, HudParts.local()) > 0:
-		AudioManager.play_2d("buy_ok", -6.0)
-		if MatchManager.phase == "live":
-			close_requested.emit()
 		return
 	buy_requested.emit(id)
 
@@ -773,21 +773,10 @@ class Card extends Tile:
 		return p if p != null else Icons.get_icon(id.replace("streak_", "streak-"))
 
 	func _draw() -> void:
-		var small := size.x < 170.0
-		var narrow := size.x < 120.0 # (four or more in a line)
-		var lit := 1.3 if has_focus() else (1.1 if chosen else 0.86)
-		if why != "" and not chosen and why != "FULL":
-			lit *= 0.45
-		lit += kick * 0.8
-		var box := Rect2(12, 12, size.x - 24, size.y - (46 if small else 52))
-		if size.y < 90.0: # a low card gives its margins to the picture
-			box = Rect2(12, 7, size.x - 24, size.y - (36 if small else 42))
-		if id in UI.THROWABLES and size.y < 130.0 and not narrow: # tall things on a low card: between the name and the price
-			box = Rect2(12, 7, size.x - 24, size.y - 26)
-		box = box.grow(kick * 9.0)
-		box.position.x += kick * 26.0
-		if not WeaponDB.WEAPONS.has(id) and not id in UI.THROWABLES:
-			box = box.grow(-minf(box.size.y * 0.12, 12.0))
+		var short := why.ends_with("SHORT")
+		var blocked := not why.is_empty() and not chosen
+		var lit := (0.48 if blocked else (1.20 if has_focus() else 0.94)) + kick * 0.50
+		var box := Rect2(14, 25, size.x - 28, size.y - 51).grow(kick * 3.0)
 		if _pic != null:
 			_pic.position = box.position
 			_pic.size = box.size
@@ -795,30 +784,25 @@ class Card extends Tile:
 		else:
 			PageLoadout.draw_fit(self, pic(), box, Color(lit, lit, lit))
 		if key > 0:
-			draw_rect(Rect2(12, 12, 22, 22), Color(0.03, 0.034, 0.04, 0.8))
-			UI.outline(self, Rect2(12, 12, 22, 22), UI.ACCENT if has_focus() else UI.LINE_HI)
-			UI.draw_text(self, "cond", Vector2(12, 28), str(key), 15, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 22)
-		var y := size.y - 14.0
-		UI.draw_text(self, "head", Vector2(14, y), "KIT" if id == "defuse_kit" else UIData.gun_name(id), 16 if narrow else (18 if small else 25), UI.TEXT if (chosen or has_focus() or why == "") else Color(UI.TEXT, 0.6))
-		if most > 1: # how many you hold
-			for i in most:
-				var r := Rect2(size.x - 14 - (most - i) * 13.0, 14, 9, 9)
-				if i < have:
-					draw_rect(r, UI.TEXT)
-				else:
-					UI.outline(self, r, UI.LINE_HI)
+			UI.outline(self, Rect2(9, 7, 20, 19), UI.ACCENT if has_focus() else UI.LINE_HI)
+			UI.draw_text(self, "cond", Vector2(9, 21), str(key), 14, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 20)
+		elif most > 1:
+			UI.draw_text(self, "cond", Vector2(10, 21), "%d / %d" % [have, most], 14, UI.MUTED)
+		var tag := ""
+		var tint := UI.ACCENT
 		if locked:
-			PageLoadout.draw_lock(self, why)
-		elif chosen:
-			draw_rect(Rect2(0, 0, 4, size.y), UI.ACCENT)
-			draw_chosen(24)
-			if MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(HudParts.local(), id):
-				UI.draw_text(self, "cond", Vector2(0, size.y - 12), "RMB SELL", 10 if narrow else 11, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
-		elif UI.price(id) > 0 and not UI.freeplay() and not UI.ffa_loadout():
-			var at := Vector2(0, y - (18.0 if small and WeaponDB.WEAPONS.has(id) else 0.0)) # (a gun's name leaves it no room on a small card)
-			UI.draw_text(self, "num", at, UI.money(UI.price(id)), 15 if narrow else (17 if small else 25), UI.DANGER if why.ends_with("SHORT") else (UI.DIM if why != "" else UI.ACCENT), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 14)
-			if MatchManager.mode == "snd" and MatchManager.phase == "buy" and MatchManager.can_sell(HudParts.local(), id):
-				UI.draw_text(self, "cond", Vector2(14, 24 if key > 0 else 18), "RMB SELL", 10, UI.ACCENT)
+			tag = why
+			tint = UI.MUTED
+		elif chosen or why == "FULL":
+			draw_rect(Rect2(0, 0, 3, size.y), UI.ACCENT)
+			tag = "EQUIPPED" if chosen else "FULL"
+			tint = UI.TEXT
+		elif not UI.freeplay():
+			tag = UI.money(UI.price(id)) if UI.price(id) > 0 else "FREE"
+			tint = UI.LOSS if short else UI.ACCENT
+		if tag != "":
+			UIData.draw_fit(self, "cond" if locked or chosen else "num", Vector2(36, 22), tag, 18, tint, size.x - 46, HORIZONTAL_ALIGNMENT_RIGHT)
+		UIData.draw_fit(self, "head", Vector2(10, size.y - 8), UIData.gun_name(id), 20, UI.MUTED if blocked else UI.TEXT, size.x - 20)
 
 # ------------------------------------------------------------------ the amber button
 class Go extends Tile:
@@ -836,64 +820,41 @@ class Go extends Tile:
 class Head extends Control:
 	var pays: Array = []
 	var short := 0.0 # just refused for want of money: it shows red
-	var _money := 0.0 # as written, on its way to _to
-	var _to := 0
-	var _spent := 0
-	var _age := 9.0
+	var _money := 0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func put(v: int, at_once: bool) -> void:
-		if at_once or Motion.still():
-			_money = v
-			_age = 9.0
-		elif v < _to:
-			_spent = _to - v
-			_age = 0.0
-		_to = v
+	func put(v: int) -> void:
+		_money = v
+		queue_redraw()
 
 	func tick(delta: float) -> void:
-		_age += delta
 		short = maxf(0.0, short - delta * 2.5)
-		_money = lerpf(_money, _to, 1.0 - exp(-14.0 * delta)) if absf(_money - _to) > 4.0 else float(_to)
-		queue_redraw()
+		if MatchManager.phase == "buy" or short > 0.0:
+			queue_redraw()
 
 	func _draw() -> void:
 		var w := size.x
-		var line := 86.0
-		UI.draw_text(self, "stencil", Vector2(-3, 66), "LOADOUT" if UI.ffa_loadout() else "BUY", 84, UI.TEXT)
-		draw_rect(Rect2(0, line, w, UI.hair), UI.LINE_HI)
-		if UI.ffa_loadout():
-			if MatchManager.phase == "buy":
-				var ft: float = MatchManager.phase_timer
-				var fhot := ft <= 5.0
-				UI.draw_num(self, "digit", Vector2(UI.text_w("stencil", "LOADOUT", 84) + 26, 66), UI.clock(ft), 84, UI.DANGER if fhot else Color(UI.TEXT, 0.5))
-				var fshare := clampf(ft / maxf(1.0, float(MatchManager.config.get("ffa_prep_time", 15.0))), 0.0, 1.0)
-				draw_rect(Rect2(0, line - 1, w * fshare, 3), UI.DANGER if fhot else UI.ACCENT)
-				UI.draw_text(self, "digit", Vector2(0, 66), "STARTING", 64, UI.DANGER if fhot else UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
-			else:
-				UI.draw_text(self, "digit", Vector2(0, 66), "FREE FOR ALL", 64, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
+		var loadout := UI.ffa_loadout()
+		var label := "LOADOUT" if loadout else "BUY"
+		UI.draw_text(self, "stencil", Vector2(0, 64), label, 58, UI.TEXT)
+		draw_rect(Rect2(0, size.y - UI.hair, w, UI.hair), UI.LINE_HI)
+		if not UI.freeplay() and MatchManager.phase == "buy":
+			var t: float = MatchManager.phase_timer
+			var total := float(MatchManager.config.get("ffa_prep_time" if loadout else "buy_time", 15.0))
+			var share := clampf(t / maxf(total, 1.0), 0.0, 1.0)
+			var col := UI.DANGER if t <= 5.0 else UI.TEXT
+			UI.draw_num(self, "num", Vector2(UI.text_w("stencil", label, 58) + 32, 63), UI.clock(t), 52, col)
+			draw_rect(Rect2(0, size.y - 2, w * share, 2), UI.DANGER if t <= 5.0 else UI.ACCENT)
+		if loadout or UI.freeplay():
+			UI.draw_text(self, "head", Vector2(0, 58), UI.mode_name(MatchManager.mode).to_upper(), 36, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
 			return
-		if UI.freeplay():
-			UI.draw_text(self, "digit", Vector2(0, 66), "FREE", 84, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
-			return
-		var t: float = MatchManager.phase_timer if MatchManager.phase == "buy" else 0.0
-		var hot := t <= 5.0
-		UI.draw_num(self, "digit", Vector2(UI.text_w("stencil", "BUY", 84) + 26, 66), UI.clock(t), 84, UI.DANGER if hot else Color(UI.TEXT, 0.5))
-		var share := clampf(t / float(MatchManager.config["buy_time"]), 0.0, 1.0)
-		draw_rect(Rect2(0, line - 1, w * share, 3), UI.DANGER if hot else UI.ACCENT)
-		var txt := UI.money(roundi(_money))
-		var kick := 1.0 - clampf(_age / 0.3, 0.0, 1.0)
-		UI.draw_num(self, "digit", Vector2(0, 66), txt, 84, UI.ACCENT.lerp(UI.DANGER, short).lerp(Color.WHITE, kick * 0.7), HORIZONTAL_ALIGNMENT_RIGHT, w)
-		var x := w - maxf(UI.num_w("digit", txt, 84), UI.num_w("digit", "$0,000", 84)) - 48.0
-		if _age < 0.9: # what has just gone out, falling away under it
-			var a := clampf((0.9 - _age) / 0.35, 0.0, 1.0)
-			UI.draw_num(self, "num", Vector2(0, line + 32.0 + _age * 10.0), "-" + UI.money(_spent), 30, Color(UI.DANGER, a), HORIZONTAL_ALIGNMENT_RIGHT, w)
-		for i in range(pays.size() - 1, -1, -1):
-			UI.draw_text(self, "num", Vector2(x - 120, 46), "+" + UI.money(int(pays[i][1])), 26, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 120)
-			UI.draw_text(self, "cond", Vector2(x - 120, 65), pays[i][0], 14, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 120)
-			x -= 116.0
+		UI.draw_num(self, "digit", Vector2(0, 64), UI.money(_money), 58, UI.ACCENT.lerp(UI.DANGER, short), HORIZONTAL_ALIGNMENT_RIGHT, w)
+		for i in pays.size():
+			var x := 676.0 + i * 106.0
+			UI.draw_text(self, "cond", Vector2(x, 35), pays[i][0], 13, UI.MUTED)
+			UI.draw_text(self, "num", Vector2(x, 60), "+" + UI.money(int(pays[i][1])), 22, UI.TEXT)
 
 # ------------------------------------------------------------------ what you carry: slots 1, 2 and 3, then the gear
 class Strip extends Control:
