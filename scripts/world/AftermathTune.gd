@@ -7,15 +7,15 @@ extends RefCounted
 # glow nor the fog volumes, so the cold has to come from the sun, the fill and the grade. Players must stand out from
 # what is behind them, so check the plaza, the foot of the escalator and the platform again after a change.
 const LOOK := {
-	"sun_bearing": 222.0, "sun_elevation": 38.0, "sun_color": Color(0.86, 0.92, 1.0), "sun_energy": 2.3,
-	"sun_angle": 1.4, "sun_disc": 0.8, "sun_glow": 0.35,
+	"sun_bearing": 222.0, "sun_elevation": 38.0, "sun_color": Color(0.86, 0.92, 1.0), "sun_energy": 3.1,
+	"sun_angle": 0.8, "sun_disc": 0.8, "sun_glow": 0.35,
 	"zenith": Color(0.33, 0.40, 0.47), "horizon": Color(0.62, 0.67, 0.71), "haze": Color(0.66, 0.71, 0.75),
 	"ground": Color(0.21, 0.23, 0.24), "haze_height": 0.18, "sky_energy": 1.06,
 	"cloud_cover": 0.72, "cloud_lit": Color(0.80, 0.84, 0.88), "cloud_dark": Color(0.46, 0.50, 0.55),
 	"ridges": 1.0, "ridge_color": Color(0.24, 0.29, 0.32),
-	"ambient": 1.16, "fill": Color(0.74, 0.83, 0.92), "fog_color": Color(0.62, 0.68, 0.73), "fog_density": 0.0040, "fog_sun": 0.12,
-	"vol_density": 0.0020, "vol_albedo": Color(0.82, 0.88, 0.93), "vol_sun": 0.25, # (six and five times as thick in the station: more hides the players)
-	"exposure": 1.06, "white": 5.5, "glow": 0.30,
+	"ambient": 0.86, "bounce": 1.32, "fill": Color(0.74, 0.83, 0.92), "fog_color": Color(0.62, 0.68, 0.73), "fog_density": 0.0040, "fog_sun": 0.12,
+	"vol_density": 0.0020, "vol_albedo": Color(0.82, 0.88, 0.93), "vol_sun": 0.32, # (six and five times as thick in the station: more hides the players)
+	"exposure": 1.12, "white": 5.5, "glow": 0.30,
 	"grade": {"contrast": 1.10, "saturation": 0.94, "greens": -0.38, "shadow_tint": Color(0.36, 0.49, 0.60),
 		"highlight_tint": Color(0.94, 0.98, 1.0), "tint_amount": 0.34, "vignette": 0.22},
 	"dust": Color(0.82, 0.87, 0.92), "birds": 12, "wetness": 0.42,
@@ -45,8 +45,8 @@ const SIGN_CLEAR := 1.2                           # metres in front of a route s
 # --- wear above ground. The trims of the wall runs stay bright: they show where one can run --------------------
 # Soot and damp in the paving itself, by the start of the floor's name. Multiplies, so white leaves it as it is.
 const FLOOR_TINT := {"a_roof_": Color(0.50, 0.53, 0.56), "overpass_": Color(0.56, 0.59, 0.62), "north_retaining": Color(0.80, 0.84, 0.88),
-	"plaza_": Color(0.84, 0.88, 0.92), "street_": Color(0.84, 0.88, 0.93), "garage_": Color(0.52, 0.55, 0.58)}
-const GARAGE_WALL := Color(0.50, 0.53, 0.55)      # the same for the garage's own walls and piers
+	"plaza_": Color(0.84, 0.88, 0.92), "street_": Color(0.84, 0.88, 0.93), "garage_": Color(0.64, 0.67, 0.70)}
+const GARAGE_WALL := Color(0.62, 0.65, 0.68)      # the same for the garage's own walls and piers
 const OCHRE_WORN := Color("#a8823f")              # bays, bands and parapets of the parking level
 const LINE_FADE := Vector2(0.52, 0.95)            # brightness of the worst and of the best kept piece of a line
 const LINE_LOST := 0.17                           # share of the pieces that are gone
@@ -73,8 +73,8 @@ const WORK_LAMP_LENS := 6.0                       # the glass one looks into
 const WORK_LAMP_SPILL := 1.3                      # the ground round the tripod
 const GARAGE_TUBE := Color(1.4, 1.9, 2.0)
 const GARAGE_LIGHT := Color("#bbd3e0")
-const GARAGE_REACH := 6.5
-const GARAGE_ENERGY := 2.0
+const GARAGE_REACH := 8.2
+const GARAGE_ENERGY := 2.8
 
 # --- metro: light ----------------------------------------------------------------------------------------------
 const TUBE_GLASS := Color(1.7, 2.1, 2.0)
@@ -85,8 +85,8 @@ const TUBE_REACH := 7.8
 # foot of the escalator, the platform and both sides of the train again after a change.
 const TUBE_ENERGY := {
 	Vector2(12.4, 27): 2.6, Vector2(12.4, 32): 4.6,                              # west; the second is over the foot of the escalator
-	Vector2(20.7, 20.8): 0.0, Vector2(20.7, 27): 2.6, Vector2(20.7, 32): 0.0,    # over the site
-	Vector2(29.8, 20.8): 2.2, Vector2(29.8, 27): 2.2, Vector2(29.8, 32): 2.2,    # along the train
+	Vector2(20.7, 20.8): 0.0, Vector2(20.7, 27): 3.0, Vector2(20.7, 32): 0.0,    # over the site
+	Vector2(29.8, 20.8): 2.2, Vector2(29.8, 27): 2.7, Vector2(29.8, 32): 2.2,    # along the train
 	Vector2(24.4, 13.2): 2.2, Vector2(14.5, 12): 0.0,                            # north
 	Vector2(39.8, 21): 5.0,                                                      # the passage behind the train
 }

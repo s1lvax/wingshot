@@ -201,13 +201,11 @@ func _build_right() -> void:
 	_right.add_child(_title)
 	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_team_eco = HudParts.TeamCash.new()
+	_team_eco = HudParts.TeamCash.new(true)
 	_right.add_child(_team_eco)
-	_team_eco.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_team_eco.offset_left = 0
-	_team_eco.offset_top = 56
-	_team_eco.offset_right = 232
-	_team_eco.offset_bottom = 190
+	_team_eco.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_team_eco.offset_top = 74
+	_team_eco.offset_bottom = 74 + HudParts.TeamCash.STRIP
 	_team_eco.visible = false
 	stage = Stage3D.new()
 	_emblem = _picture()
@@ -216,7 +214,7 @@ func _build_right() -> void:
 		c.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		c.offset_top = 74.0
 		c.offset_bottom = STAGE_H
-	_emblem.offset_top = 110
+	_emblem.offset_top = 132
 	_emblem.offset_bottom = STAGE_H - 40
 	_low = UI.hbox(24)
 	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -248,7 +246,7 @@ func _build_right() -> void:
 		else:
 			_buy(_shown))
 	picks.add_child(_go)
-	_no = Glass.make(16, 0.8, 14.0)
+	_no = Glass.make(14, 0.8, 14.0)
 	_no.custom_minimum_size.y = 66
 	picks.add_child(_no)
 	var why := UI.hbox(12)
@@ -848,7 +846,7 @@ class Head extends Control:
 			UI.draw_num(self, "num", Vector2(UI.text_w("stencil", label, 58) + 32, 63), UI.clock(t), 52, col)
 			draw_rect(Rect2(0, size.y - 2, w * share, 2), UI.DANGER if t <= 5.0 else UI.ACCENT)
 		if loadout or UI.freeplay():
-			UI.draw_text(self, "head", Vector2(0, 58), UI.mode_name(MatchManager.mode).to_upper(), 36, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
+			UI.draw_text(self, "head", Vector2(0, 58), "TUTORIAL" if MatchManager.tutorial else UI.mode_name(MatchManager.mode).to_upper(), 36, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, w)
 			return
 		UI.draw_num(self, "digit", Vector2(0, 64), UI.money(_money), 58, UI.ACCENT.lerp(UI.DANGER, short), HORIZONTAL_ALIGNMENT_RIGHT, w)
 		for i in pays.size():

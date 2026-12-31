@@ -1433,7 +1433,8 @@ func _step_air(delta: float) -> void:
 			continue
 		var size: float = maxf(0.02, float(r["size"]) * (1.0 - (1.0 - x) ** 3))
 		r["node"].global_transform = (r["at"] as Transform3D).scaled_local(Vector3(size, size, 1.0))
-		r["node"].set_instance_shader_parameter(&"strength", (1.0 - x) * float(r["strength"]))
+		if not MatchManager.dedicated:
+			r["node"].set_instance_shader_parameter(&"strength", (1.0 - x) * float(r["strength"]))
 	var on := 1.0 if act != HIT else maxf(0.0, 1.0 - (_u - MUZZLE_SEC - _fly) * 6.0)
 	_key.light_energy = 0.14 * on * smoothstep(0.1, 0.6, _u) * float(_out())
 	_glow.light_energy = 0.22 * on * (0.0 if _make()[0] == "bolt" else 1.0)

@@ -32,6 +32,10 @@ var _jolt_at := Spring3.new(9.0, 0.75)           # ViewmodelRig's
 var _jolt_turn := Spring3.new(9.0, 0.75)
 var _ads: float = 0.0
 var _rising: float = 0.0
+var _burn: float = 0.0
+var _wall: float = 0.0
+var _lit: bool = false
+var _on_wall: bool = false
 
 ## `far`: how much of the move is done, 0..1. `rounds`: what the magazine holds. `charge`: how far the trigger has charged it.
 func play(gun: AvatarKit.Gun, move: String, far: float, rounds: int, ads: float, charge: float, dt: float) -> void:
@@ -88,6 +92,24 @@ func play(gun: AvatarKit.Gun, move: String, far: float, rounds: int, ads: float,
 		if not aim.is_empty():
 			arc = (_angles(aim["out"], ads).lerp(_angles(aim["in"], ads), _rising)) * (PI / 180.0)
 	_work_parts()
+
+## What the body goes through knocks the weapon about as well. `burn`: the jets, 0..1, rising as they light; `wall`: -1..1, the
+## wall it runs along. At the eye it stays where it is aimed.
+func feels(burn: float, wall: float, ads: float) -> void:
+	var lit := burn > _burn or burn >= 1.0
+	var on := absf(wall) > absf(_wall) or absf(wall) >= 1.0
+	var free := 1.0 - ads
+	if lit != _lit:      # the push comes from below: the arms sink, then float up as it goes out
+		_jolt_at.punch((Vector3(0, -3.2, 1.4) if lit else Vector3(0, 2.2, -0.6)) * free)
+		_jolt_turn.punch((Vector3(-6.0, 0, 3.0) if lit else Vector3(4.0, 0, -1.5)) * free)
+	if on != _on_wall:
+		var side := signf(wall if wall != 0.0 else _wall)
+		_jolt_at.punch((Vector3(-1.6 * side, -1.8, 0.8) if on else Vector3(-2.2 * side, 1.6, 0.0)) * free)
+		_jolt_turn.punch((Vector3(-3.0, 0, 4.0 * side) if on else Vector3(3.5, 0, -4.0 * side)) * free)
+	_lit = lit
+	_on_wall = on
+	_burn = burn
+	_wall = wall
 
 ## Whether it is twirled now; then `spin` is how. `starts`: it has only just left the holster, so whatever is left of the
 ## twirl by the clock is stretched to whole turns.

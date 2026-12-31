@@ -7,6 +7,7 @@ extends Node3D
 ##   --join ADDRESS --port N [--name X] [--autoplay]      join a host (autoplay: a bot holds the keys, for tests)
 ##   --host --port N [--mode ..]                           host and play
 ##   --freeplay                                            straight into free play (offline)
+##   --tutorial                                            straight into the training course (offline)
 ##   --sound-log (prints every sound event)   --net-log   --quit-on-match-end   --quit-after SECONDS   --bench SECONDS   --verify-shots DIR
 
 var map_builder: MapBuilder
@@ -14,11 +15,16 @@ var fx_manager: FXManager
 var player: PlayerController
 var bots_root: Node3D
 var ui: GameUI
+var course: TutorialFlow # none on a server
 var menu_camera: Camera3D
 var _menu_orbit_angle: float = 0.0
 var _paused: bool = false
 var _arriving: bool = false # joined: the match is running, its loading picture is still coming up
-var _buy_open: bool = false
+var _buy_open: bool = false:
+	set(v):
+		_buy_open = v
+		if course != null:
+			course.buy_open = v
 var _chat_open: bool = false
 var _actors: Dictionary = {}       # id -> BotController
 var _nade_nodes: Dictionary = {}   # grenade id -> MeshInstance3D
@@ -89,6 +95,20 @@ func _ready() -> void:
 	ui.name = "GameUI"
 	add_child(ui)
 
+	course = TutorialFlow.new()
+	course.name = "TutorialFlow"
+	add_child(course)
+	var course_ui := TutorialOverlay.new()
+	course_ui.name = "TutorialOverlay"
+	course_ui.flow = course
+	course_ui.main = self
+	add_child(course_ui)
+	course_ui.leave.connect(_return_to_lobby)
+	course.finished.connect(_on_course_finished)
+	course.stage_started.connect(func(_i: int) -> void:
+		if _buy_open:
+			_set_buy_open(false))
+
 	ui.before_match = player.viewmodel.warm_up.bind(true)
 	ui.before_play = map_builder.draw_ahead
 	ui.deploy_requested.connect(_on_deploy)
@@ -98,10 +118,10 @@ func _ready() -> void:
 	ui.change_sniper_requested.connect(_on_change_sniper)
 	ui.chat_typing_changed.connect(func(on: bool) -> void:
 		_chat_open = on
-		player.input_locked = _paused or _buy_open or _chat_open
+		_lock_input()
 		if on:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		elif not _paused and not _buy_open:
+		elif not _paused and not _buy_open and not course.complete():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED)
 	ui.operator_changed.connect(func(_side: String, _id: String) -> void: NetManager.tell_look())
 	if ui.has_signal("shrike_finish_changed"):
@@ -160,6 +180,8 @@ func _ready() -> void:
 		_on_deploy("freeplay", _arg("--map", "ribeira"))
 		if "--autoplay" in _args:
 			_start_autoplay()
+	elif "--tutorial" in _args:
+		_on_deploy("tutorial", "ribeira")
 	elif "--bench" in _args:
 		_run_bench(float(_arg("--bench", "20")))
 	elif "--join" in _args:
@@ -446,7 +468,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _chat_open:
 		return
-	if event.is_action_pressed("pause"):
+	if course.complete():
+		if event.is_action_pressed("pause"):
+			_return_to_lobby()
+		return
+	if course.running() and not _paused and event is InputEventKey and event.pressed and not event.echo and event.keycode in [KEY_F8, KEY_F9]:
+		if event.keycode == KEY_F8:
+			course.skip()
+		else:
+			course.restart()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("pause"):
 		if _buy_open:
 			_set_buy_open(false)
 		else:
@@ -550,15 +582,26 @@ func _on_connection_lost(_reason: String) -> void:
 	if not _server_only:
 		_return_to_lobby()
 
+func _lock_input() -> void:
+	player.input_locked = _paused or _buy_open or _chat_open or course.complete()
+
+## The course's last word has the screen: its two buttons need the mouse.
+func _on_course_finished(_xp: int) -> void:
+	if _paused: # (opened in the moment before)
+		_toggle_pause()
+	_lock_input()
+	ui.hud_root.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _toggle_pause() -> void:
 	_paused = not _paused
-	player.input_locked = _paused or _buy_open or _chat_open
+	_lock_input()
 	ui.set_pause_visible(_paused)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_paused or _chat_open) else Input.MOUSE_MODE_CAPTURED
 
 func _set_buy_open(open: bool) -> void:
 	_buy_open = open
-	player.input_locked = _paused or _buy_open or _chat_open
+	_lock_input()
 	ui.set_buy_menu_visible(_buy_open)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if (_buy_open or _chat_open) else Input.MOUSE_MODE_CAPTURED
 

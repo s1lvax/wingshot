@@ -28,27 +28,27 @@ func _ready() -> void:
 			(view.stage as PostStage).turn(event.relative))
 	var sides := UI.hbox(25)
 	add_child(sides)
-	sides.position = Vector2(14, 36)
+	sides.position = Vector2(0, 36)
 	for side: String in UI.OPERATORS:
 		var tab := Tile.SubTab.new(UI.team_name(side))
 		sides.add_child(tab)
 		tab.pressed.connect(func() -> void: _show(UIPrefs.operators[side]))
 		_sides[side] = tab
 	add_child(_file)
-	_file.position = Vector2(14, 116)
+	_file.position = Vector2(0, 116)
 	_file.size = Vector2(FILE, 344)
 	add_child(_quote)
-	_quote.position = Vector2(14, 552)
+	_quote.position = Vector2(0, 552)
 	_quote.size = Vector2(FILE, 32)
 	_quote.clip_text = true
 	_voice.caption = _quote
 	add_child(_voice)
-	_voice.position = Vector2(14, 481)
+	_voice.position = Vector2(0, 481)
 	_voice.size = Vector2(288, 54)
 	_voice.pressed.connect(toggle_voice)
 	var standard := UI.label("Operator skin   /   Standard", "cap")
 	add_child(standard)
-	standard.position = Vector2(331, 502)
+	standard.position = Vector2(317, 502)
 	var strip := UI.hbox(18)
 	add_child(strip)
 	strip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -141,7 +141,7 @@ class Card extends Tile:
 		var lit := 1.12 if on else (0.95 if chosen else 0.55)
 		var r := Rect2(0, 0, 98, size.y)
 		PagePlay.draw_cover(self, UI.icon("res://assets/icons/op-%s.jpg" % id), r, Color(lit, lit, lit), Vector2(0.5, 0.2))
-		UI.draw_text(self, "cond", Vector2(118, 34), side.to_upper(), 14, col)
+		UI.draw_text(self, "cond", Vector2(118, 34), UI.team_name(side), 14, col)
 		UI.draw_text(self, "head", Vector2(118, 70), UIMap.operator_callsign(id), 30, UI.TEXT if on or chosen else UI.MUTED)
 		if chosen:
 			draw_rect(Rect2(0, size.y - 3, size.x, 3), col)
@@ -174,7 +174,7 @@ class File extends Control:
 		UI.draw_text(self, "cond", Vector2(20, 11), header_txt, 16, col)
 		var title := str(_who.get("callsign", "")).to_upper()
 		UIData.draw_fit(self, "stencil", Vector2(0, 121), title, 112, UI.TEXT, size.x)
-		var identity := "%s     /     %s     /     %s" % [_who.get("name", ""), _who.get("age", ""), _who.get("from", "")]
+		var identity := "%s     /     %s     /     %s" % [_who.get("name", ""), int(_who.get("age", 0)), _who.get("from", "")]
 		UIData.draw_fit(self, "bold", Vector2(2, 168), identity, 20, UI.TEXT, size.x - 6)
 		draw_rect(Rect2(0, 192, size.x * _t, UI.hair), UI.LINE_HI)
 		var bio := str((_who.get("bio", {}) as Dictionary).get(lang, (_who.get("bio", {}) as Dictionary).get("en", "")))

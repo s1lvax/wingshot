@@ -60,7 +60,7 @@ class Top extends Control:
 			_teams(cx)
 		UI.fill(self, Rect2(cx - HALF, 0, HALF * 2.0, TALL), HudParts.SHADE)
 		if UI.freeplay():
-			UI.draw_text(self, "head", Vector2(cx - HALF, 38), "FREE PLAY", 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0)
+			UI.draw_text(self, "head", Vector2(cx - HALF, 38), "TUTORIAL" if MatchManager.tutorial else "FREE PLAY", 24, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, HALF * 2.0)
 			return
 		var txt := ("%.1f" % maxf(0.0, t)) if bomb and t < 10.0 else UI.clock(t)
 		var zone := HudParts.zone_clock()
@@ -176,9 +176,10 @@ class Radar extends Control:
 	func follow(p_origin: Vector3, p_heading: float) -> void:
 		origin = p_origin
 		heading = p_heading
-		if map != null:
-			_plan.set_instance_shader_parameter(&"at", map.to_plan(origin) / UIMap.PX_PER_M)
-		_plan.set_instance_shader_parameter(&"turn", deg_to_rad(heading))
+		if not MatchManager.dedicated:
+			if map != null:
+				_plan.set_instance_shader_parameter(&"at", map.to_plan(origin) / UIMap.PX_PER_M)
+			_plan.set_instance_shader_parameter(&"turn", deg_to_rad(heading))
 		queue_redraw()
 
 	func _to_local(world: Vector3, c: Vector2, ppm: float) -> Vector2:
@@ -251,11 +252,11 @@ class Radar extends Control:
 		Icons.draw(self, "arrow", c - Vector2(7, 0), 14, UI.TEXT)
 		# under it: where you stand, and once, what to do
 		var y := size.y + 20.0
-		UI.draw_fade(self, Rect2(0, y - 18, size.x, 24), Color(HudParts.SHADE, 0.72), false)
+		UI.fill(self, Rect2(0, y - 18, size.x, 24), Color(HudParts.SHADE, 0.66)) # (even: the degrees at its end need it as much)
 		if callout != "":
 			UI.fill(self, Rect2(0, y - 12, 3, 13), UI.TEXT)
-			UI.draw_text_sh(self, "cond", Vector2(10, y), callout, 15, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, size.x - 48)
-		UI.draw_text_sh(self, "cond", Vector2(size.x - 40, y), "%03d" % posmod(roundi(heading), 360), 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 40)
+			UI.draw_text_sh(self, "cond", Vector2(10, y), callout, 15, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, size.x - 54)
+		UI.draw_text_sh(self, "cond", Vector2(size.x - 46, y), "%03d" % posmod(roundi(heading), 360), 15, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 40)
 		if objective != "" and objective_a > 0.0:
 			UI.draw_fade(self, Rect2(0, y + 6, size.x, 24), Color(HudParts.SHADE, 0.92 * objective_a), false)
 			UI.fill(self, Rect2(0, y + 11, 3, 14), Color(UI.ACCENT, objective_a))
@@ -494,23 +495,46 @@ class Weapon extends Control:
 			UI.draw_text_sh(self, "cond", Vector2(0, y + 6), message, 16, UI.ACCENT_HI, HORIZONTAL_ALIGNMENT_RIGHT, right)
 
 # ------------------------------------------------------------------ exo: two thrusts, two cells
+## Burning is hot amber with a white tip, filling is white behind an amber edge, the last half a thrust is red, and a full
+## tank goes quiet. A still picture tells them apart; the glow, the sweep and the flash only add to that.
 class Thruster extends Control:
+	const GAP := 8.0
+	const DRY := 0.25 # of the tank: half a thrust, MoveSim.THRUST_TIME / 2 seconds of burn
+	const REFILL := 50.0 / MoveSim.BOOST_REGEN_GROUND # seconds a cell takes on the ground, and the sweep with it
 	var ratio := 1.0
 	var recharging := false
 	var unlimited := false
 	var emp_left := 0.0
-	var _drawn := -1.0
-	var _flag := false
-	var _infinite := false
-	var _emp_drawn := -1
+	var _shown := 1.0 # the fill on screen: it glides between two readings
+	var _heat := 0.0 # 1 while it burns
+	var _filled := [0.0, 0.0] # a cell that has just come full flashes
+	var _sweep := 0.0
+	var _key := []
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func set_state(p_ratio: float, p_recharging: bool, p_unlimited: bool, p_emp_left: float = 0.0) -> void:
-		ratio = p_ratio; recharging = p_recharging; unlimited = p_unlimited; emp_left = maxf(0.0, p_emp_left)
-		var emp_s := ceili(emp_left)
-		if p_unlimited != _infinite or absf(ratio - _drawn) > 0.004 or recharging != _flag or emp_s != _emp_drawn:
+		ratio = clampf(p_ratio, 0.0, 1.0); recharging = p_recharging; unlimited = p_unlimited; emp_left = maxf(0.0, p_emp_left)
+
+	func burning() -> bool:
+		return ratio < 0.995 and not recharging and not unlimited and emp_left <= 0.0
+
+	func filling() -> bool:
+		return ratio < 0.995 and recharging and not unlimited and emp_left <= 0.0
+
+	## Every frame; it repaints only while something in it moves.
+	func tick(delta: float) -> void:
+		var was := _shown
+		_shown = lerpf(ratio, _shown, exp(-delta * 28.0)) if absf(ratio - _shown) > 0.002 else ratio
+		for i in 2:
+			var top_at := 0.5 * (i + 1) - 0.003
+			_filled[i] = 1.0 if was < top_at and _shown >= top_at else move_toward(_filled[i], 0.0, delta * 3.5)
+		_heat = move_toward(_heat, 1.0 if burning() else 0.0, delta * (14.0 if burning() else 5.0))
+		_sweep = fmod(_sweep + delta / REFILL, 1.0) if filling() and not Motion.still() else 0.0
+		var key := [snappedf(_shown, 0.002), snappedf(_heat, 0.05), _filled[0], _filled[1], snappedf(_sweep, 0.02), recharging, unlimited, ceili(emp_left)]
+		if key != _key:
+			_key = key
 			queue_redraw()
 
 	func _draw() -> void:
@@ -519,22 +543,37 @@ class Thruster extends Control:
 		UI.ink_end()
 
 	func _paint() -> void:
-		_drawn = ratio
-		_flag = recharging
-		_emp_drawn = ceili(emp_left)
-		_infinite = unlimited
-		var wide := size.x * 0.5 - 4.0
+		var wide := (size.x - GAP) * 0.5
 		var jammed := emp_left > 0.0
-		var col := UI.ACCENT if recharging or unlimited else UI.TEXT
+		var low := 0.0 if unlimited or jammed else 1.0 - smoothstep(DRY * 0.7, DRY * 1.3, _shown)
+		var hot := 0.6 if unlimited else _heat
+		var col := UI.ACCENT if unlimited else UI.TEXT.lerp(UI.ACCENT_HI, _heat).lerp(UI.DANGER, low * 0.9)
 		if jammed:
-			UI.draw_text_sh(self, "cond", Vector2(0, 0), "EMP  %ds" % _emp_drawn, 15, UI.DANGER, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			UI.draw_text_sh(self, "cond", Vector2(0, 0), "EMP  %ds" % ceili(emp_left), 15, UI.DANGER, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		for i in 2:
-			var x := i * (wide + 8.0)
-			var fill := 1.0 if unlimited else clampf(ratio * 2.0 - i, 0.0, 1.0)
-			UI.fill(self, Rect2(x - 1, 8, wide + 2, 8), HudParts.SHADE)
-			UI.fill(self, Rect2(x, 9, wide, 6), Color(UI.DANGER, 0.5) if jammed else HudParts.OFF)
-			if not jammed:
-				UI.fill(self, Rect2(x, 9, wide * fill, 6), Color(col, 0.68 if ratio >= 0.995 else 1.0))
+			var bar := Rect2(i * (wide + GAP), 9, wide, 6)
+			var fill := 1.0 if unlimited else clampf(_shown * 2.0 - i, 0.0, 1.0)
+			var lit := Rect2(bar.position, Vector2(wide * fill, 6))
+			if hot > 0.0 and fill > 0.0 and not jammed:
+				Icons.put(self, "glow", lit.grow_individual(12, 13, 12, 13), Color(col, 0.75 * hot))
+			UI.fill(self, bar.grow(1.5), HudParts.SHADE)
+			UI.fill(self, bar, Color(UI.DANGER, 0.5) if jammed else HudParts.OFF.lerp(Color(UI.DANGER, 0.42), low))
+			if jammed:
+				continue
+			UI.fill(self, lit, Color(col, 0.72 if _shown >= 0.995 and not unlimited else 1.0))
+			if fill > 0.0 and fill < 1.0:
+				if filling():
+					var tail := minf(30.0, lit.size.x)
+					UI.draw_fade(self, Rect2(lit.end.x - tail, 9, tail, 6), Color(UI.ACCENT, 0.9), true)
+					var head := (lit.size.x + 30.0) * _sweep
+					var from := clampf(head - 30.0, 0.0, lit.size.x)
+					if _sweep > 0.0 and head > from:
+						UI.draw_fade(self, Rect2(bar.position.x + from, 9, minf(head, lit.size.x) - from, 6), Color(1, 1, 1, 0.8), true)
+					UI.fill(self, Rect2(lit.end.x - 2, 7.5, 2, 9), UI.ACCENT_HI)
+				elif _heat > 0.0:
+					UI.fill(self, Rect2(lit.end.x - 3, 6.5, 3, 11), Color(1, 1, 1, _heat))
+			if _filled[i] > 0.0:
+				UI.fill(self, bar.grow(1.5), Color(1, 1, 1, 0.8 * _filled[i]))
 
 # ------------------------------------------------------------------ crosshair, hit marker, what the kill paid and earned, where a hit came from
 class Center extends Control:
@@ -550,6 +589,7 @@ class Center extends Control:
 	var _still := false
 	var _kind := ""
 	var _hit_head := false
+	var _hit_kill := false
 	var _hit_wall := false
 	var _hollow_t := 0.0
 	var breath := -1.0 # air left 0..1 while scoped; under 0 = the match does not say
@@ -563,9 +603,10 @@ class Center extends Control:
 		var same := _hit_t > 0.0 and _hit_len - _hit_t < 0.06
 		_hit_head = headshot or (same and _hit_head)
 		_hit_wall = wallbang or (same and _hit_wall)
-		_hit_len = 0.45 if (killed or _hit_head) else 0.22
+		_hit_kill = killed or (same and _hit_kill)
+		_hit_len = 0.45 if (_hit_kill or _hit_head) else 0.22
 		_hit_t = _hit_len
-		_hit_col = UI.DANGER if (killed or _hit_head) else UI.TEXT
+		_hit_col = UI.DANGER if _hit_kill else (UI.ACCENT if _hit_head else UI.TEXT) # red is a kill, and only that
 
 	func damage_from(world_pos: Vector3, hollow: bool = false) -> void:
 		_arcs.append({"pos": world_pos, "age": 0.0, "hollow": hollow or _hollow_t > 0.0})
@@ -751,6 +792,7 @@ class Center extends Control:
 				Badges.draw_medal(self, m[0], c + Vector2(0, drop_y(age)), 40.0 * fall(age), a * clampf(age / 0.05, 0.0, 1.0))
 				glint(self, "medal_" + str(m[0]), c, 40.0, age, a)
 				var k := _underline(c, age, a, tint)
+				UI.draw_strip(self, Rect2(x, c.y + 56.0, EACH, 23.0), 0.75 * a * k) # (the name has to be read on a bright sky too)
 				UI.draw_text_sh(self, "cond", Vector2(x, c.y + 72.0 + 6.0 * (1.0 - k)), Badges.medal_name(m[0]).to_upper(), 16, Color(UI.TEXT, a * k), HORIZONTAL_ALIGNMENT_CENTER, EACH)
 			x += EACH
 		if _medals.is_empty() and _tier_t > 0.0 and _tier >= 0:
@@ -921,48 +963,84 @@ class Countdown extends Control:
 		UI.draw_text_sh(self, "cond", Vector2(0, c.y + 106), "FIRST TO %d KILLS  ·  %s FOR LOADOUT" % [int(MatchManager.config["ffa_kills"]), UI.action_key("buy_menu")], 17, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 # ------------------------------------------------------------------ what the use key does here, and how far it is
+## A key and what it does; or, while the hands are busy, a plate with the job, the seconds left and how far it is.
 class Prompt extends Control:
-	const CELLS := 24
+	const WIDE := 440.0
+	const TALL := 62.0
+	const CELLS := 28
 	var _key := ""
 	var _word := ""
 	var _share := -1.0 # under 0 = nothing is running
 	var _left := 0.0
+	var _icon := ""
+	var _chip := ""
+	var _tight := false # the clock runs out before the job is done, or nearly
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		visible = false
 
-	func set_state(key: String, word: String, share: float = -1.0, left: float = 0.0) -> void:
-		if key == _key and word == _word and share == _share:
+	func set_state(key: String, word: String, share: float = -1.0, left: float = 0.0, icon: String = "", chip: String = "", tight: bool = false) -> void:
+		if key == _key and word == _word and share == _share and chip == _chip and tight == _tight:
 			return
 		_key = key
 		_word = word
 		_share = share
 		_left = left
+		_icon = icon
+		_chip = chip
+		_tight = tight
 		visible = word != ""
 		queue_redraw()
 
 	func _draw() -> void:
 		UI.ink_begin(self)
-		_paint()
+		if _share >= 0.0:
+			_paint_job(size.x * 0.5)
+		else:
+			_paint_key(size.x * 0.5)
 		UI.ink_end()
 
-	func _paint() -> void:
-		var cx := size.x * 0.5
+	func _paint_key(cx: float) -> void:
 		var cap := maxf(28.0, UI.text_w("cond", _key, 17) + 14.0) if _key != "" else 0.0
-		var time := "%.1f" % _left if _share >= 0.0 else ""
-		var w := cap + (12.0 if cap > 0.0 else 0.0) + UI.text_w("head", _word, 28) + (UI.num_w("num", time, 28) + 16.0 if time != "" else 0.0)
-		UI.draw_strip(self, Rect2(cx - w * 0.5 - 90, 0, w + 180, 60 if _share >= 0.0 else 42), 1.0)
+		var w := cap + (12.0 if cap > 0.0 else 0.0) + UI.text_w("head", _word, 28)
+		UI.draw_strip(self, Rect2(cx - w * 0.5 - 90, 0, w + 180, 42), 1.0)
 		var x := cx - w * 0.5
 		if cap > 0.0:
 			UI.fill(self, Rect2(x, 7, cap, 28), UI.ACCENT)
 			UI.draw_text(self, "cond", Vector2(x, 27), _key, 17, UI.ON_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, cap)
 			x += cap + 12.0
 		UI.draw_text(self, "head", Vector2(x, 31), _word, 28, UI.TEXT)
-		if _share >= 0.0:
-			UI.draw_num(self, "num", Vector2(cx + w * 0.5 - 100, 31), time, 28, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, 100)
-			for i in CELLS:
-				Icons.put(self, "slant", Rect2(cx - CELLS * 6.5 + i * 13.0, 42, 12, 12), UI.ACCENT if i < _share * CELLS else HudParts.OFF)
+
+	func _paint_job(cx: float) -> void:
+		var r := Rect2(cx - WIDE * 0.5, 0, WIDE, TALL)
+		var beat := 0.0 if Motion.still() else 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * TAU * (1.8 if _tight else 0.9))
+		var ink := UI.DANGER.lerp(Color(1.0, 0.56, 0.52), beat * 0.6) if _tight else UI.ACCENT.lerp(UI.ACCENT_HI, beat)
+		UI.fill(self, r, Color(HudParts.SHADE, 0.93))
+		UI.outline(self, r, Color(ink, 0.35))
+		UI.draw_ticks(self, r.grow(-1.0), ink, 10.0, 2.0)
+		var x := r.position.x + 16.0
+		if _icon != "":
+			UI.fill(self, Rect2(r.position, Vector2(TALL, TALL)), ink)
+			var tall := minf(28.0, 40.0 / Icons.width(_icon, 1.0))
+			Icons.draw(self, _icon, r.position + Vector2((TALL - Icons.width(_icon, tall)) * 0.5, TALL * 0.5), tall, UI.ON_ACCENT)
+			x += TALL - 2.0
+		var end := r.end.x - 16.0
+		var chip_w := UI.text_w("cond", _chip, 14) + 14.0 if _chip != "" else 0.0
+		var room := end - x - 66.0 - (chip_w + 12.0 if _chip != "" else 0.0)
+		var fits := UIData.fit("head", _word, 28, room)
+		UI.draw_text(self, "head", Vector2(x, 31), _word, fits, UI.TEXT)
+		if _chip != "":
+			var at := x + UI.text_w("head", _word, fits) + 12.0
+			UI.fill(self, Rect2(at, 11, chip_w, 21), UI.TEXT)
+			UI.draw_text(self, "cond", Vector2(at, 26.5), _chip, 14, UI.ON_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, chip_w)
+		UI.draw_num(self, "num", Vector2(end - 80.0, 32), "%.1f" % _left, 30, ink, HORIZONTAL_ALIGNMENT_RIGHT, 80)
+		var cw := (end - x + 3.0) / CELLS
+		var full := clampf(_share, 0.0, 1.0) * CELLS
+		for i in CELLS:
+			UI.fill(self, Rect2(x + i * cw, 42, cw - 3.0, 9), HudParts.OFF)
+			if full > i:
+				UI.fill(self, Rect2(x + i * cw, 42, (cw - 3.0) * minf(full - i, 1.0), 9), ink)
 
 # ------------------------------------------------------------------ whose eyes these are
 class Eyes extends Control:
@@ -986,7 +1064,7 @@ class Eyes extends Control:
 		var cx := size.x * 0.5
 		var w := UI.text_w("stencil", _who, 48)
 		UI.draw_strip(self, Rect2(cx - w * 0.5 - 130, 0, w + 260, 92), 1.0)
-		UI.draw_text(self, "cond", Vector2(cx - 200, 21), "SPECTATING", 14, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 400)
+		UI.draw_text(self, "cond", Vector2(cx - 200, 17), "SPECTATING", 14, UI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 400)
 		UI.draw_text(self, "stencil", Vector2(cx - 400, 62), _who, 48, _ink, HORIZONTAL_ALIGNMENT_CENTER, 800)
 		if _more:
 			var cap := UI.text_w("cond", "ANY KEY", 13) + 14.0
@@ -1070,6 +1148,7 @@ class Markers extends Control:
 	var cam: Camera3D
 	var map: UIMap
 	var faded := false
+	var hushed := false # the scoreboard is open: none of them shows through it
 	var solid: Array[Rect2] = [] # the panels markers keep clear of, already grown by a marker's own size; Hud fills it
 	var _marks: Array[Mark] = []
 	var _mates: Array[MateMark] = []
@@ -1118,13 +1197,16 @@ class Markers extends Control:
 		m.set_state(label, col, int(dist), tip)
 		m.position = at
 		m.modulate.a = 0.45 if faded else 1.0
+		if label != "!": # a site gives way to the sights
+			m.modulate.a *= lerpf(0.35, 1.0, smoothstep(50.0, 130.0, at.distance_to(size * 0.5)))
 		m.visible = true
 		return true
 
 	## Every frame, so the markers stay on their places however fast you turn.
 	func track() -> void:
 		var n := 0
-		if cam != null and is_instance_valid(cam) and map != null and MatchManager.mode == "snd" and MatchManager.phase != "round_end":
+		var on := cam != null and is_instance_valid(cam) and not hushed
+		if on and map != null and MatchManager.mode == "snd" and MatchManager.phase != "round_end":
 			var bomb: String = MatchManager.bomb_state
 			if bomb != "planted":
 				for s: Dictionary in map.sites:
@@ -1134,7 +1216,7 @@ class Markers extends Control:
 		for i in range(n, _marks.size()):
 			_marks[i].visible = false
 		var m := 0
-		if cam != null and is_instance_valid(cam) and not UI.solo() and MatchManager.phase != "round_end":
+		if on and not UI.solo() and MatchManager.phase != "round_end":
 			var me := HudParts.local()
 			var my_team: String = me.get("team", "")
 			var vp_size := get_viewport_rect().size
@@ -1243,6 +1325,8 @@ class Feed extends Control:
 			var total := kw + iw + vw + 40.0
 			var x := size.x - total
 			UI.fill(self, Rect2(x, y, total, ROW_H - 3), Color(HudParts.SHADE, 0.84 * a))
+			if killer == me or victim == me:
+				UI.draw_fade(self, Rect2(x, y, total, ROW_H - 3), Color(UI.ACCENT if killer == me else UI.DANGER, 0.20 * a), true)
 			if killer == me or victim == me:
 				UI.fill(self, Rect2(size.x - 3, y, 3, ROW_H - 3), Color(UI.ACCENT if killer == me else UI.DANGER, a))
 			x += 10.0
@@ -1478,15 +1562,24 @@ class Orders extends Control:
 
 # ------------------------------------------------------------------ teammate economy (S&D buy phase)
 class TeamCash extends Control:
+	const HEAD := 25.0
+	const ROW := 23.0
+	const STRIP := 48.0
+	var strip := false # side by side in one row, for the shop
 	var _rows: Array[Dictionary] = []
 
-	func _init() -> void:
+	func _init(p_strip: bool = false) -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		strip = p_strip
+
+	func tall() -> float:
+		return 0.0 if _rows.is_empty() else (STRIP if strip else HEAD + _rows.size() * ROW + 5.0)
 
 	func sync() -> void:
+		var was := _rows
 		var me := HudParts.local()
 		var team := str(me.get("team", ""))
-		_rows.clear()
+		_rows = []
 		if MatchManager.mode == "snd" and team in ["attack", "defense"]:
 			for c: Dictionary in MatchManager.combatants.values():
 				if str(c.get("team", "")) == team:
@@ -1496,21 +1589,46 @@ class TeamCash extends Control:
 				if a["id"] == MatchManager.local_id: return true
 				if b["id"] == MatchManager.local_id: return false
 				return int(a["money"]) > int(b["money"]))
-		queue_redraw()
+		if _rows != was:
+			queue_redraw()
 
 	func _draw() -> void:
 		if _rows.is_empty():
 			return
-		var row_h := 22.0
-		var h := 20.0 + _rows.size() * row_h
-		draw_rect(Rect2(0, 0, size.x, h), Color(0.018, 0.021, 0.026, 0.68))
-		draw_rect(Rect2(0, 0, size.x, 1), UI.LINE_HI)
-		UI.draw_text(self, "cond", Vector2(8, 15), "TEAM ECONOMY", 11, UI.MUTED)
+		UI.ink_begin(self)
+		if strip:
+			_paint_strip()
+		else:
+			_paint_list()
+		UI.ink_end()
+
+	## Name, gun, cash: three columns that stand under each other whatever the name.
+	func _paint_list() -> void:
+		UI.fill(self, Rect2(0, 0, size.x, tall()), Color(HudParts.SHADE, 0.80))
+		UI.fill(self, Rect2(0, 0, size.x, UI.hair), UI.LINE_HI)
+		UI.draw_text(self, "cond", Vector2(10, 17), "TEAM ECONOMY", 13, UI.MUTED)
 		for i in _rows.size():
-			var r: Dictionary = _rows[i]
-			var y := 20.0 + i * row_h + 15.0
-			var is_me: bool = r["id"] == MatchManager.local_id
-			var cash_txt := UI.money(int(r["money"]))
-			var cw := UI.text_w("num", cash_txt, 14)
-			UIData.draw_fit(self, "bold", Vector2(8, y), str(r["name"]), 13, UI.ACCENT if is_me else UI.TEXT, maxf(40.0, size.x - cw - 24.0))
-			UI.draw_text(self, "num", Vector2(0, y), cash_txt, 14, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 8.0)
+			var mine: bool = _rows[i]["id"] == MatchManager.local_id
+			var y := HEAD + i * ROW
+			if mine:
+				UI.fill(self, Rect2(0, y, size.x, ROW), Color(UI.ACCENT, 0.12))
+				UI.fill(self, Rect2(0, y, 3, ROW), UI.ACCENT)
+			UI.draw_text(self, "bold", Vector2(10, y + 16.5), UI.cut("bold", _rows[i]["name"], 14, size.x - 132.0), 14, UI.ACCENT if mine else UI.TEXT)
+			_gun(_rows[i]["weapon"], Vector2(size.x - 72.0, y + ROW * 0.5), 38.0)
+			UI.draw_num(self, "num", Vector2(size.x - 70.0, y + 17.0), UI.money(_rows[i]["money"]), 16, UI.ACCENT, HORIZONTAL_ALIGNMENT_RIGHT, 60.0)
+
+	func _paint_strip() -> void:
+		var w := (size.x + 4.0) / _rows.size()
+		for i in _rows.size():
+			var mine: bool = _rows[i]["id"] == MatchManager.local_id
+			var r := Rect2(i * w, 0, w - 4.0, STRIP)
+			UI.fill(self, r, Color(HudParts.SHADE, 0.72))
+			UI.fill(self, Rect2(r.position, Vector2(r.size.x, 2 if mine else UI.hair)), UI.ACCENT if mine else UI.LINE_HI)
+			UI.draw_text(self, "bold", Vector2(r.position.x + 9, 18), UI.cut("bold", _rows[i]["name"], 14, r.size.x - 18.0), 14, UI.ACCENT if mine else UI.TEXT)
+			UI.draw_num(self, "num", Vector2(r.position.x + 9, 40), UI.money(_rows[i]["money"]), 19, UI.ACCENT)
+			_gun(_rows[i]["weapon"], Vector2(r.end.x - 9.0, 33), 44.0)
+
+	func _gun(id: String, right: Vector2, wide: float) -> void:
+		if Icons.on_sheet(id):
+			var h := minf(14.0, wide / Icons.width(id, 1.0))
+			Icons.draw(self, id, right - Vector2(Icons.width(id, h), 0), h, UI.MUTED)

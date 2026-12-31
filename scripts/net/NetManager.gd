@@ -367,11 +367,20 @@ func send_chat_to(peer: int, sender_id: String, sender_name: String, team: Strin
 	if connected_peers.has(peer) and multiplayer.get_peers().has(peer):
 		_chat_msg.rpc_id(peer, sender_id, sender_name, team, scope, text)
 
+func _peer_ready(peer: int) -> bool:
+	if not multiplayer.get_peers().has(peer):
+		return false
+	if multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		var ep := (multiplayer.multiplayer_peer as ENetMultiplayerPeer).get_peer(peer)
+		return ep != null and ep.get_state() == ENetPacketPeer.STATE_CONNECTED
+	return true
+
 ## Host: the lobby as it stands now, to every guest.
 func tell_lobby(state: Dictionary) -> void:
 	if is_hosting:
 		for peer: int in multiplayer.get_peers():
-			_lobby.rpc_id(peer, state)
+			if _peer_ready(peer):
+				_lobby.rpc_id(peer, state)
 
 func _physics_process(_delta: float) -> void:
 	if not is_hosting or connected_peers.is_empty():
@@ -383,27 +392,28 @@ func _physics_process(_delta: float) -> void:
 	if remote == 0:
 		return
 	if MatchManager.take_roster_dirty():
-		_roster.rpc(MatchManager.build_roster())
+		var roster := MatchManager.build_roster()
+		for peer: int in connected_peers.keys():
+			if peer != 1 and _peer_ready(peer):
+				_roster.rpc_id(peer, roster)
 	var t: int = MatchManager.tick
 	if t == _last_sent_tick or t % SNAPSHOT_EVERY != 0 or not MatchManager.active:
 		return
 	_last_sent_tick = t
 	var snap: Array = MatchManager.build_snapshot()
-	var live := multiplayer.get_peers()
 	for peer: int in connected_peers.keys():
-		if peer == 1 or not live.has(peer):
+		if peer == 1 or not _peer_ready(peer):
 			continue
 		_snap.rpc_id(peer, snap, MatchManager.build_owner_state("p%d" % peer))
 		snapshots_sent += 1
 
 func broadcast_event(sig: String, args: Array, except_peer: int = 0) -> void:
-	var live := multiplayer.get_peers()
 	for peer: int in connected_peers.keys():
-		if peer != 1 and peer != except_peer and live.has(peer):
+		if peer != 1 and peer != except_peer and _peer_ready(peer):
 			_event.rpc_id(peer, sig, args)
 
 func send_event(peer: int, sig: String, args: Array) -> void:
-	if connected_peers.has(peer) and multiplayer.get_peers().has(peer):
+	if connected_peers.has(peer) and _peer_ready(peer):
 		_event.rpc_id(peer, sig, args)
 
 # ---- Client side ----

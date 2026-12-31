@@ -209,7 +209,7 @@ func test_a_round_that_ends_puts_the_thrusters_out() -> void:
 		am.track(T)
 	ok(mm.combatants["b"]["thrusting"] and _burning() == ["thrust:b"], "burning as the round ends")
 	mm._end_round("defense", "Time ran out", 0, "time")
-	for i in 20:
+	for i in 48:
 		_step()
 		am.track(T)
 	eq(mm.phase, "round_end", "the round is over")

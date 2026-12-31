@@ -1048,9 +1048,10 @@ func kill_effect(victim_id: String, killer_id: String) -> void:
 		i = 0 # (four at once: the first makes room)
 	_fall_age[i] = 0.0
 	_falls[i].global_transform = Transform3D(Basis.IDENTITY, MatchManager.get_view_pos(victim_id) + Vector3(0, 1.05, 0))
-	for key: String in ["ink", "hot", "style"]:
-		_falls[i].set_instance_shader_parameter(key, how["color" if key == "ink" else key])
-	_falls[i].set_instance_shader_parameter(&"at", Vector3.ZERO)
+	if not MatchManager.dedicated:
+		for key: String in ["ink", "hot", "style"]:
+			_falls[i].set_instance_shader_parameter(key, how["color" if key == "ink" else key])
+		_falls[i].set_instance_shader_parameter(&"at", Vector3.ZERO)
 	_falls[i].visible = true
 	light(_falls[i].global_position, how["color"], 1.6, 3.2, 0.3)
 
@@ -1063,7 +1064,8 @@ func _update_falls(delta: float) -> void:
 		var k := _fall_age[i] / FALL_SEC
 		_falls[i].visible = k < 1.0
 		# (one picture of it that fades, for a player who wants nothing to move by itself)
-		_falls[i].set_instance_shader_parameter(&"at", Vector3(k, _fall_age[i], 1.0) if not GameConfig.static_cosmetics else Vector3(0.38, 0.0, 1.0 - k))
+		if not MatchManager.dedicated:
+			_falls[i].set_instance_shader_parameter(&"at", Vector3(k, _fall_age[i], 1.0) if not GameConfig.static_cosmetics else Vector3(0.38, 0.0, 1.0 - k))
 
 # ------------------------------------------------------------------ the bomb
 
@@ -1280,7 +1282,8 @@ func _process(delta: float) -> void:
 			else:
 				var sz := _ring_size[i] * (1.0 - pow(1.0 - k, 2.5))
 				_rings[i].scale = Vector3(sz, 1.0, sz)
-				_rings[i].set_instance_shader_parameter(&"strength", 1.0 - k)
+				if not MatchManager.dedicated:
+					_rings[i].set_instance_shader_parameter(&"strength", 1.0 - k)
 	_update_falls(delta)
 	_follow_playback()
 	_follow_match()
@@ -1822,7 +1825,8 @@ func _update_fires(delta: float) -> void:
 			fl.light_energy = strength * (3.0 + 1.1 * sin(_clock * 21.0) * sin(_clock * 6.7) + 0.6 * sin(_clock * 13.3) + randf_range(-0.25, 0.25))
 			_fire_heat[slot].global_position = centre + Vector3(0, 1.5, 0)
 			_fire_heat[slot].scale = Vector3(4.0 + 3.0 * strength, 3.6, 1.0)
-			_fire_heat[slot].set_instance_shader_parameter(&"strength", strength)
+			if not MatchManager.dedicated:
+				_fire_heat[slot].set_instance_shader_parameter(&"strength", strength)
 	if changed:
 		_fire_rebuild()
 

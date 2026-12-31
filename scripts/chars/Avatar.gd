@@ -271,7 +271,7 @@ func set_skin(p_skin: String) -> void:
 
 func set_team(p_team: String) -> void:
 	team = p_team
-	if _mesh != null:
+	if _mesh != null and not MatchManager.dedicated:
 		_mesh.set_instance_shader_parameter(&"team_color", TEAM_COLORS.get(team, TEAM_COLORS["ffa"]))
 
 ## Draws the body's outline through walls (Tracker). `color` is how the viewer should see this player.
@@ -279,7 +279,8 @@ func set_revealed(on: bool, color: Color = Color("#ff5b45")) -> void:
 	if _mesh == null:
 		return
 	_reveal_on = on
-	_mesh.set_instance_shader_parameter(&"reveal_color", color)
+	if not MatchManager.dedicated:
+		_mesh.set_instance_shader_parameter(&"reveal_color", color)
 	_sync_overlay()
 
 ## Glaz-style thermal highlight (M95 .50): draws over smoke puffs, occluded by solid walls.
@@ -287,7 +288,8 @@ func set_thermal(strength: float) -> void:
 	if _mesh == null:
 		return
 	_thermal_amt = clampf(strength, 0.0, 1.0)
-	_mesh.set_instance_shader_parameter(&"thermal_strength", _thermal_amt)
+	if not MatchManager.dedicated:
+		_mesh.set_instance_shader_parameter(&"thermal_strength", _thermal_amt)
 	_sync_overlay()
 
 func _sync_overlay() -> void:
@@ -310,7 +312,7 @@ static func _over(shader: Shader, above: int = 0) -> ShaderMaterial:
 ## more. So in the first frames of a match, behind the loading picture, its first body is drawn wherever it stands, and on it, too faint to see, what
 ## can come over it: the thermal sight and the outline through walls. All eight are made alike, so one does for them all.
 func _warm_up() -> void:
-	if first_person or _showcase or not is_visible_in_tree() or get_viewport().disable_3d:
+	if first_person or _showcase or MatchManager.dedicated or not is_visible_in_tree() or get_viewport().disable_3d:
 		return
 	if not _warmed:
 		_warmed = true
@@ -750,7 +752,7 @@ func _apply(s: AvatarState) -> void:
 	_jet_power = move_toward(_jet_power, 1.0 if s.thrusting else 0.0, dt * (14.0 if s.thrusting else 5.0))
 	if _jets != null:
 		_jets.visible = _jet_power > 0.02 and not first_person
-		if _jets.visible:
+		if _jets.visible and not MatchManager.dedicated:
 			for j: GeometryInstance3D in _jets.get_children():
 				j.set_instance_shader_parameter(&"power", _jet_power * randf_range(0.85, 1.1))
 	if fx != null:
@@ -921,7 +923,8 @@ func _update_glint(dt: float, view: Camera3D) -> void:
 	_glint_now = move_toward(_glint_now, want, dt * 6.0)
 	if _glint != null:
 		_glint.visible = _glint_now > 0.004
-		_glint.set_instance_shader_parameter(&"amount", _glint_now)
+		if not MatchManager.dedicated:
+			_glint.set_instance_shader_parameter(&"amount", _glint_now)
 
 func _process(delta: float) -> void:
 	if _showcase:
@@ -933,6 +936,11 @@ func _process(delta: float) -> void:
 	if _dead and _ragdoll.active and not _ragdoll.asleep and is_inside_tree():
 		if _arms.held and _ragdoll.age >= _lets_go:
 			_drop_weapon(_ragdoll.velocity(AvatarRagdoll.P.WRIST_R) * 0.7)
+	if _nade_type == "molly" and is_instance_valid(_arms.nade) and _molly_rag_mat != null and not MatchManager.dedicated:
+		var frame := Engine.get_process_frames()
+		if frame != _molly_rag_frame:
+			_molly_rag_frame = frame
+			_molly_rag_mat.set_shader_parameter("now", Time.get_ticks_msec() * 0.001)
 		_ragdoll.step(delta, get_world_3d().direct_space_state)
 		if _ragdoll.asleep:
 			# What a skeleton modifier sets lasts for its own frame only. Switched off, the skeleton is drawn once more in
@@ -1036,6 +1044,27 @@ func throw_grenade(type: String = "flash") -> void:
 		_arms.throw_at = 0.0
 		_hold_nade(type)
 
+static var _molly_rag_mat: ShaderMaterial
+static var _molly_rag_frame := -1
+
+static func _get_molly_rag_mat() -> ShaderMaterial:
+	if _molly_rag_mat != null:
+		return _molly_rag_mat
+	var fn := FastNoiseLite.new()
+	fn.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	fn.frequency = 0.028
+	fn.fractal_octaves = 3
+	var noise := NoiseTexture2D.new()
+	noise.width = 128
+	noise.height = 128
+	noise.seamless = true
+	noise.noise = fn
+	_molly_rag_mat = ShaderMaterial.new()
+	_molly_rag_mat.shader = load("res://shaders/fx_flame.gdshader")
+	_molly_rag_mat.set_shader_parameter("noise_tex", noise)
+	_molly_rag_mat.set_shader_parameter("bright", UtilityTunables.FLAME_BRIGHT)
+	return _molly_rag_mat
+
 func _hold_nade(type: String) -> void:
 	if type == _nade_type:
 		return
@@ -1048,6 +1077,37 @@ func _hold_nade(type: String) -> void:
 		_arms.nade = (load(path) as PackedScene).instantiate()
 		_skeleton.add_child(_arms.nade)
 		_arms.nade.visible = not _eyes
+		if type == "molly" and not MatchManager.dedicated:
+			var now := Time.get_ticks_msec() * 0.001
+			var mat := _get_molly_rag_mat()
+			mat.set_shader_parameter("now", now)
+			var quad := QuadMesh.new()
+			quad.material = mat
+			var sheet := MultiMesh.new()
+			sheet.transform_format = MultiMesh.TRANSFORM_3D
+			sheet.use_custom_data = true
+			sheet.mesh = quad
+			sheet.instance_count = 1
+			sheet.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3(0.062, 0.115, 1.0)), Vector3.ZERO))
+			sheet.set_instance_custom_data(0, Color(0.37, now - 0.14, now + 60000.0, 0.0))
+			var flame := MultiMeshInstance3D.new()
+			flame.name = "RagFlame"
+			flame.multimesh = sheet
+			flame.position = UtilityTunables.RAG_AT
+			flame.extra_cull_margin = 1.0
+			flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flame.visible = not _eyes
+			_arms.nade.add_child(flame)
+			if GameConfig.graphics_quality in ["high", "ultra"]:
+				var glow := OmniLight3D.new()
+				glow.name = "RagGlow"
+				glow.position = UtilityTunables.RAG_AT + Vector3(-0.024, 0.022, 0.0)
+				glow.light_color = Color(1.0, 0.50, 0.16)
+				glow.omni_range = 0.7
+				glow.light_energy = 0.45
+				glow.shadow_enabled = false
+				glow.visible = not _eyes
+				_arms.nade.add_child(glow)
 
 ## The bomb it sets down.
 func _hold_bomb(on: bool) -> void:
@@ -1424,7 +1484,7 @@ func _after_pose() -> void:
 	_move_hit_shapes()
 	if not _arms.moves.out.is_empty():
 		_drop_things()
-	if _mesh != null and not (_dead and _ragdoll.asleep):
+	if _mesh != null and not (_dead and _ragdoll.asleep) and not MatchManager.dedicated:
 		# the shader presses the pack flat against the back: it needs to know where the back is, alive or fallen
 		var cg := _skeleton.get_bone_global_pose(_pose._b[&"UpperChest"]) if _dead else Transform3D(_pose.gb[AvatarPose.UPPER], _pose.gp[AvatarPose.UPPER])
 		_mesh.set_instance_shader_parameter(&"chest_pos", cg.origin)

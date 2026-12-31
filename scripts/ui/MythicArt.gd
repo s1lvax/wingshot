@@ -34,7 +34,7 @@ func show_art(p_kind: String, p_id: String = "") -> void:
 	_tell()
 
 func _tell() -> void:
-	if not visible:
+	if not visible or MatchManager.dedicated:
 		return
 	var it := MythicCatalog.about(kind, id)
 	set_instance_shader_parameter(&"what", Vector4(KINDS[kind], it.get("style", 1), at, zoom))

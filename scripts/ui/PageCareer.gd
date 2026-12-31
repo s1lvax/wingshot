@@ -37,6 +37,7 @@ func _ready() -> void:
 	head.add_child(UI.spacer(0, true))
 	for title: String in SECTIONS:
 		var tab := Tile.SubTab.new(title)
+		tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER # its line stays under its word, however tall the row is
 		head.add_child(tab)
 		tab.pressed.connect(select.bind(title))
 		_tabs[title] = tab
@@ -162,6 +163,7 @@ func _build_friends() -> void:
 	_friends.add_child(bar)
 	_friend.max_length = 18
 	_friend.placeholder_text = "Username"
+	UI.dress_field(_friend, 18, 16)
 	_friend.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_friend.text_submitted.connect(func(_value: String) -> void: _add_friend())
 	bar.add_child(_friend)
@@ -390,13 +392,14 @@ class Medals extends Sheet:
 		var ids: Array = Badges.MEDALS.keys()
 		var cols := ceili(ids.size() / 2.0)
 		var cw := size.x / cols
-		var rh := (size.y - 72.0) / 3.0
+		const PAD := 14.0
+		var rh := (size.y - 72.0 - PAD) / 3.0
 		for i in ids.size():
-			_one(Vector2(cw * (i % cols), rh * (i / cols)), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
-		draw_rect(Rect2(0, rh * 2 + 12, size.x, UI.hair), UI.LINE)
-		UI.draw_text(self, "cond", Vector2(20, rh * 2 + 42), "IN ONE LIFE", 15, UI.MUTED)
+			_one(Vector2(cw * (i % cols), PAD + rh * (i / cols)), cw, rh, i, int(medals.get(ids[i], 0)), Badges.medal_name(ids[i]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_medal(self, ids[i], c, s, a))
+		draw_rect(Rect2(0, PAD + rh * 2 + 12, size.x, UI.hair), UI.LINE)
+		UI.draw_text(self, "cond", Vector2(20, PAD + rh * 2 + 42), "IN ONE LIFE", 15, UI.MUTED)
 		for i in Badges.TIERS.size():
-			_one(Vector2(cw * i, rh * 2 + 59), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
+			_one(Vector2(cw * i, PAD + rh * 2 + 59), cw, rh, i + 4, int(tiers.get(Badges.TIERS[i][0], 0)), str(Badges.TIERS[i][1]), func(c: Vector2, s: float, a: float) -> void: Badges.draw_tier(self, i, c, s, a))
 	func _one(at: Vector2, w: float, h: float, turn: int, n: int, title: String, paint: Callable) -> void:
 		var k := clampf(t * 2.2 - turn * 0.06, 0.0, 1.0)
 		var s := minf((h - 60.0) * 0.5, w * 0.40)

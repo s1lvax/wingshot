@@ -167,21 +167,74 @@ func warm_up(speck: Node3D) -> void:
 	mi.layers = LAYER
 	speck.add_child(mi)
 
+# The rag is several tongues in one sheet: they stand on each other, and bend over away from wherever the bottle is carried
 func light_rag(bottle: Node3D) -> void:
-	flame(bottle, "RagFlame", UtilityTunables.RAG_AT, Vector2(0.062, 0.115), 0.14)
-	_rag_glow = OmniLight3D.new()
-	_rag_glow.name = "RagGlow"
-	_rag_glow.position = UtilityTunables.RAG_AT + Vector3(-0.024, 0.022, 0.0)
-	_rag_glow.light_color = Color(1.0, 0.50, 0.16)
-	_rag_glow.omni_range = 0.27
-	_rag_glow.light_energy = 0.0
-	_rag_glow.light_cull_mask = LAYER
-	_rag_glow.layers = LAYER
-	bottle.add_child(_rag_glow)
+	flame(bottle, "RagFlame", UtilityTunables.RAG_AT, Vector2.ONE, 0.20)
+	_rag = bottle.get_node("RagFlame") as MultiMeshInstance3D
+	_rag.multimesh.instance_count = UtilityTunables.TONGUES.size()
+	for i in UtilityTunables.TONGUES.size():
+		_rag.multimesh.set_instance_custom_data(i, Color(UtilityTunables.TONGUES[i][3], _rag_t - 0.20 + 0.05 * i, _rag_t + 60000.0, 0.0))
+	_rag_glow = _small_light(bottle, "RagGlow", UtilityTunables.RAG_AT + Vector3(-0.024, 0.022, 0.0), 0.34)
 	_rag_from = _rag_t
+	_rag_was = Vector3.ZERO
+	draught.snap(Vector3.ZERO)
+	_burn(0.0)
 
-func _burn() -> void:
-	_rag_glow.light_energy = 0.6 * smoothstep(0.0, 0.3, _rag_t - _rag_from) * (0.78 + 0.14 * sin(_rag_t * 21.0) * sin(_rag_t * 8.3 + 1.0) + 0.08 * sin(_rag_t * 37.0))
+# the flame of a lighter, and its light on the thumb
+func light_lighter(lighter: Node3D) -> void:
+	flame(lighter, "Flame", UtilityTunables.LIGHTER_FLAME, UtilityTunables.LIGHTER_SIZE, 0.3)
+	_small_light(lighter.get_node("Flame") as Node3D, "Glow", Vector3(0.0, 0.016, 0.0), 0.16).light_energy = 0.55
+
+func _small_light(on: Node3D, called: String, at: Vector3, reach: float) -> OmniLight3D:
+	var l := OmniLight3D.new()
+	l.name = called
+	l.position = at
+	l.light_color = Color(1.0, 0.50, 0.16)
+	l.omni_range = reach
+	l.light_energy = 0.0
+	l.shadow_enabled = false
+	l.light_cull_mask = LAYER
+	l.layers = LAYER
+	on.add_child(l)
+	return l
+
+var draught := Spring3.new(UtilityTunables.DRAUGHT_BACK[0], UtilityTunables.DRAUGHT_BACK[1])      # how far the top of the flame is off, in the world
+var flare := 0.0                                         # 1 when the rag catches, gone in a moment
+var _rag: MultiMeshInstance3D
+var _rag_was := Vector3.ZERO
+var _embers: CPUParticles3D
+
+func _burn(delta: float) -> void:
+	var since := _rag_t - _rag_from
+	flare = smoothstep(0.0, 0.05, since) * exp(-maxf(0.0, since - 0.05) / UtilityTunables.FLARE_SEC)
+	# two lamps' worth of flicker out of one: a slow breath and a quick gutter, never in step
+	var gutter := 0.78 + 0.14 * sin(_rag_t * 21.0) * sin(_rag_t * 8.3 + 1.0) + 0.08 * sin(_rag_t * 37.0)
+	_rag_glow.light_energy = (0.62 * smoothstep(0.0, 0.3, since) + 0.95 * flare) * gutter
+	if not is_instance_valid(_rag) or not _rag.is_inside_tree():
+		return
+	var at := _rag.global_position
+	if delta > 0.0:
+		var v := ((at - _rag_was) / delta).limit_length(9.0) if _rag_was != Vector3.ZERO and at.distance_to(_rag_was) < 1.0 else Vector3.ZERO
+		_rag_was = at
+		draught.step((-v * UtilityTunables.DRAUGHT).limit_length(UtilityTunables.DRAUGHT_MOST), delta)
+	var into := _rag.global_basis.inverse()
+	var bent := draught.value.limit_length(UtilityTunables.DRAUGHT_MOST * 1.3)
+	var big := 1.0 + UtilityTunables.FLARE * flare
+	for i in UtilityTunables.TONGUES.size():
+		var t: Array = UtilityTunables.TONGUES[i]
+		var high := float(t[0]) * big
+		var share := clampf(float(t[0]) / 0.046, 0.0, 1.0) * 0.75 + (0.35 if i == 3 else 0.0)
+		var low := 1.0 - 4.0 * bent.length() * (1.0 - 0.5 * share)      # (blown over, it is no longer as tall)
+		_rag.multimesh.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3(float(t[1]) * lerpf(1.0, big, 0.7), float(t[2]) * big * low, 1.0)), into * (bent * share + Vector3(0.0, high * low, 0.0))))
+	var on := _rag.is_visible_in_tree()
+	if _embers.emitting != on:
+		_embers.emitting = on
+	if on:
+		_embers.global_transform = Transform3D(Basis.IDENTITY, at + bent * 0.4 + Vector3(0.0, 0.03, 0.0))
+
+# how brightly a rag burns now, 0: none does
+func rag_light() -> float:
+	return _rag_glow.light_energy if is_instance_valid(_rag_glow) else 0.0
 
 func attach(muzzle: Node3D) -> void:
 	_muzzle = muzzle
@@ -237,11 +290,11 @@ func eject_case(model: Node3D, at: Vector3, size: float = 1.45, v: Vector3 = Vec
 		v * randf_range(0.85, 1.15) + Vector3(randf_range(-0.1, 0.1), randf_range(-0.1, 0.1), randf_range(-0.12, 0.12)))
 
 # an empty magazine: the part itself stays with the weapon, what falls is a copy of it
-func drop_part(part: Node3D, v: Vector3) -> void:
+func drop_part(part: Node3D, v: Vector3, spin: Vector3 = Vector3.ZERO) -> void:
 	var copy := part.duplicate() as Node3D
 	get_parent().get_parent().add_child(copy)
 	copy.global_transform = part.global_transform
-	_brass.append({"node": copy, "v": v, "spin": Vector3(randf_range(-5, -2), randf_range(-2, 2), randf_range(1, 4)), "t": 0.0})
+	_brass.append({"node": copy, "v": v, "spin": spin if spin != Vector3.ZERO else Vector3(randf_range(-5, -2), randf_range(-2, 2), randf_range(1, 4)), "t": 0.0})
 
 # two shells modelled as one part: each half of it flies on its own, a little apart
 func spill(part: Node3D, v: Vector3) -> void:
@@ -321,6 +374,8 @@ func vent(at: Transform3D, how: float) -> void:
 	if how >= 1.0:                                       # (a wisp has no sparks in it)
 		spark(at)
 
+const SPARK := Color(1.0, 0.72, 0.30)
+
 func _build_sparks() -> void:
 	_sparks = CPUParticles3D.new()
 	_sparks.emitting = false
@@ -339,15 +394,31 @@ func _build_sparks() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = Color(1.0, 0.72, 0.30)
+	m.albedo_color = SPARK
 	q.material = m
 	_sparks.mesh = q
 	_sparks.layers = LAYER
 	_sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_sparks)
+	_embers = _sparks.duplicate() as CPUParticles3D      # what a burning rag sheds: few, slow, and they rise
+	_embers.one_shot = false
+	_embers.explosiveness = 0.0
+	_embers.randomness = 0.8
+	_embers.amount = 9
+	_embers.lifetime = 0.62
+	_embers.spread = 34.0
+	_embers.gravity = Vector3(0, 0.55, 0)
+	_embers.initial_velocity_min = 0.10
+	_embers.initial_velocity_max = 0.34
+	_embers.scale_amount_min = 0.35
+	_embers.scale_amount_max = 0.75
+	_embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	_embers.emission_sphere_radius = 0.012
+	add_child(_embers)
 
 # `at`: in the weapon pivot's space
-func spark(at: Transform3D, count: int = 16, hard: float = 1.0) -> void:
+func spark(at: Transform3D, count: int = 16, hard: float = 1.0, tint: Color = SPARK) -> void:
+	((_sparks.mesh as QuadMesh).material as StandardMaterial3D).albedo_color = tint
 	_sparks.transform = at
 	_sparks.amount = count
 	_sparks.initial_velocity_min = 0.7 * hard
@@ -390,7 +461,9 @@ func update(delta: float) -> void:
 	_rag_t += delta
 	_rag_mat.set_shader_parameter("now", _rag_t)
 	if is_instance_valid(_rag_glow):
-		_burn()
+		_burn(delta)
+	elif _embers.emitting:
+		_embers.emitting = false
 
 # ---- the lens' own environment: the world's light and sky without the passes a weapon at arm's length cannot use --
 

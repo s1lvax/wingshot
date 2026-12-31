@@ -239,6 +239,8 @@ var dedicated: bool = false
 
 var active: bool = false
 var mode: String = "snd"
+## The training course is on (TutorialFlow): `mode` is "freeplay" then, and every rule is free play's.
+var tutorial: bool = false
 var map_id: String = "ribeira"
 var map: MapData
 var phase: String = "lobby" # lobby, buy, live, bomb_planted, round_end, match_end
@@ -396,6 +398,11 @@ static func maps_for_mode(p_mode: String) -> Array:
 func start_match(p_mode: String, p_map_id: String, opts: Dictionary = {}) -> void:
 	if not authority:
 		return
+	tutorial = p_mode == "tutorial" and not dedicated and human_count() <= 1
+	if p_mode == "tutorial":
+		p_mode = "freeplay"
+		p_map_id = "ribeira"
+		opts = opts.merged({"freeplay_bots": "none", "freeplay_respawn": "here"})
 	config["mode"] = p_mode if MODES.has(p_mode) else "snd"
 	if not opts.has("bot_difficulty") and not dedicated: # (a server keeps its --difficulty)
 		config["bot_difficulty"] = GameConfig.bot_difficulty
@@ -478,6 +485,7 @@ func stop_match() -> void:
 	_rec_shot_pose.clear()
 	_died_at.clear()
 	active = false
+	tutorial = false
 	phase = "lobby"
 	combatants.clear()
 	_bodies.clear()
@@ -539,7 +547,7 @@ func load_profile(path: String, count: bool = true) -> void:
 func new_profile() -> Dictionary:
 	var p := {"mastery": {}, "longest_shot_m": 0.0, "fastest_quickscope_s": 0.0, "best_chain": 0, "headshots": 0, "noscopes": 0,
 		"wallbangs": 0, "kills": 0, "kda_kills": 0, "deaths": 0, "assists": 0, "kills_by_weapon": {}, "matches": {}, "wins": {}, "time_played_s": 0.0,
-		"medals": {}, "milestones": {}, "weapon_stats": {}, "unlock_all": false}
+		"medals": {}, "milestones": {}, "weapon_stats": {}, "unlock_all": false, "tutorial_done": false}
 	LoadoutDB.ensure_classes(Progression.ensure(p))
 	return p
 
@@ -641,6 +649,20 @@ func _profile_match(winner: String) -> void:
 	var acct := get_node_or_null("/root/AccountManager")
 	if acct != null and acct.has_method("sync_now"):
 		acct.sync_now()
+
+const TUTORIAL_XP := 500
+
+## The course is complete. Pays its XP the first time a counted profile gets here, and says how much that was.
+func finish_tutorial() -> int:
+	if not tutorial or profile_path == "" or profile.get("tutorial_done", false):
+		return 0
+	profile["tutorial_done"] = true
+	Progression.award_xp(profile, TUTORIAL_XP, "tutorial")
+	save_profile()
+	var acct := get_node_or_null("/root/AccountManager")
+	if acct != null and acct.has_method("sync_now"):
+		acct.sync_now()
+	return TUTORIAL_XP
 
 ## Everyone against everyone: free for all and one in the chamber
 func is_ffa() -> bool:
@@ -956,7 +978,7 @@ func _start_free_play() -> void:
 	set_freeplay_bots(str(config["freeplay_bots"]), clampi(int(config["freeplay_bot_count"]), 0, 9))
 	_emit("round_started", [1])
 	_emit("phase_changed", [phase])
-	_emit("announcement", ["FREE PLAY", "", ""])
+	_emit("announcement", ["TUTORIAL" if tutorial else "FREE PLAY", "", ""])
 
 ## Free play: what the bots do ("none", "targets", "moving", "fighting") and how many (0 to 9). Works mid-session.
 func set_freeplay_bots(behaviour: String, count: int = -1) -> void:

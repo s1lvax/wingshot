@@ -690,6 +690,7 @@ func _hang(s: int) -> Vector3:
 			var w := smoothstep(0.0, 1.0, to[1])
 			at = at.lerp((to[0][0][i] as Vector3).lerp(to[0][1][i], run), w)
 			_toes_down = lerpf(_toes_down, lerpf(to[0][0][i + 1], to[0][1][i + 1], run), w)
+	at += Vector3(0.0, 0.010, 0.022) * (sin(clock * 7.3 + 2.4 * s) * thrust)      # the wash of the jets swings the feet
 	return Vector3(at.x if s == 0 else -at.x, at.y * lerpf(1.0, 0.62, tuck), at.z * (1.0 if dash >= 0.0 else -0.6))
 
 ## Where the clip's foot is once the hips have turned by so much.
@@ -816,8 +817,8 @@ func _limb(limb: int, target: Vector3, toward: Vector3, last := 0.03) -> Basis:
 
 const WAIST := 1.2                   ## radians the chest may be turned from the hips
 const HIPS_TIP := 0.40               ## radians the hips tip over work on the ground,
-const STOOP := 0.88                  ## the back bends from there on, and
-const DOWN := 0.95                   ## the eyes go down
+const STOOP := 0.76                  ## the back bends from there on, and
+const DOWN := 0.80                   ## the eyes go down
 const CRANE := 0.46                  ## the neck goes ahead and over to the stock behind a sight
 const LEVELS := 0.65                 ## how much of a bank the head takes back, and the sight before its eye with it
 const ARM_EASY := 0.93               ## of its length an arm reaches before the shoulder comes after it
@@ -829,7 +830,7 @@ func _spine() -> void:
 	var tip := lerpf(pitch * 0.85 - lean - arms.chest_lean, -STOOP, at_work) + hurt.x + breath
 	var over := side_lean - hurt.y
 	if wall != 0.0:
-		over += 0.26 * wall      # on a wall the chest tips back toward it: the inside shoulder drops, the hand reaches the wall
+		over += 0.26 * signf(wall) * smoothstep(0.0, 1.0, absf(wall))      # on a wall the chest tips back toward it: the inside shoulder drops, the hand reaches the wall
 	# the chest turns to the right under a weapon at the shoulder, as far as the waist lets it, and leans toward the target
 	if steady > 0.0:
 		var was := gb[UPPER].transposed()

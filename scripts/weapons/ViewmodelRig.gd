@@ -64,6 +64,7 @@ var _s_air := Spring3.new(3.4, 0.45)
 var _s_base_pos := Spring3.new(5.2, 0.82)
 var _s_base_rot := Spring3.new(5.2, 0.82)
 var _s_lean := Spring3.new(2.7, 0.62)               # where the feet go, as the arms take it up: side, low, ahead (BODY.LEAN)
+var _s_drift := Spring3.new(1.9, 0.55)              # which way the body flies, as the arms take it up: right, ahead (BODY.DRIFT)
 var _s_act_pos := Spring3.new(9.0, 0.75)
 var _s_act_rot := Spring3.new(9.0, 0.75)
 var _s_cam := Spring3.new(6.5, 0.6)                 # a knock to the eye itself (degrees), on top of the game's camera
@@ -123,6 +124,8 @@ var _lit: Dictionary[String, BaseMaterial3D] = {}   # parts that glow by themsel
 var _spent: BaseMaterial3D                          # of the one that fell out last: it must not go before the thing itself
 var _ads_prev := 0.0
 var _aim_way := 0.0                                 # 1 the sights are coming up, 0 going down (held between two ticks of the aim clock)
+var _aim_from: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # how far it was from where it is carried when the aim began to move
+var _aim_since := 9.0                               # seconds since then
 var _aim_in := 0.0                                  # the same, eased
 var _give := 1.0                                    # how free the weapon is to do what a move asks of it: 0 = held still at the eye
 var game_sprinting: int = -1                        # GAME hook, set every frame: 1 sprinting, 0 not, -1 not told
@@ -241,6 +244,7 @@ func warm_up(spread: bool = false) -> void:
 		for type: String in _nade_scene:
 			speck.add_child(_make_nade(type))
 		_fx.warm_up(speck)
+		BombWork.warm_up(speck)
 		_vm_cam.add_child(speck)
 		get_tree().process_frame.connect(speck.queue_free, CONNECT_ONE_SHOT)
 	var was := current_weapon_id
@@ -441,13 +445,16 @@ func _build_poses() -> void:
 		_poses[n] = {"xf": fit[0], "curl": HandRig.curl_deg(fit[1]), "nade": UtilityTunables.LIGHTER_AT if n in ["l_flint", "l_lit"] else Transform3D.IDENTITY}
 	for type: String in UtilityTunables.PIN_AT:                # on the pin's ring as it takes up the slack, and with the pin out
 		var pin := Transform3D(Basis.IDENTITY, UtilityTunables.PIN_AT[type])
-		for to: Array in [["l_tug_", UtilityTunables.TUG, Vector3.ZERO], ["l_pull_", UtilityTunables.PULL, UtilityTunables.PULL_TURN]]:
+		for to: Array in [["l_tug_", UtilityTunables.TUG, Vector3.ZERO], ["l_strain_"] + (UtilityTunables.STRAIN[type] as Array), ["l_pull_", UtilityTunables.PULL, UtilityTunables.PULL_TURN]]:
 			var p: Dictionary = (_poses["l_ring_" + type] as Dictionary).duplicate()
 			p["xf"] = M * pin * Transform3D(_euler(to[2]), to[1]) * pin.affine_inverse() * M * (p["xf"] as Transform3D)
 			_poses[to[0] + type] = p
-	for n: String in ["off", "saw", "cut"]:                    # the Karambit's hand, whatever weapon is put away for it
-		var fist_at := _knife._fist(self, n)
-		_poses["r_knife_" + n] = {"xf": Transform3D(Basis(fist_at[1] as Quaternion), fist_at[0]), "curl": _knife.grasp_fwd(self), "cam": true, "elbow": fist_at[2]}
+	var cocked: Dictionary = (_poses["l_flint"] as Dictionary).duplicate()      # the lighter on its way up, the thumb over its wheel
+	cocked["xf"] = M * Transform3D(_euler(UtilityTunables.FLICK[1]), UtilityTunables.FLICK[0]) * M * (cocked["xf"] as Transform3D)
+	cocked["curl"] = (cocked["curl"] as PackedFloat32Array).duplicate()
+	for joint: int in UtilityTunables.FLICK_THUMB:
+		cocked["curl"][joint] = deg_to_rad(UtilityTunables.FLICK_THUMB[joint])
+	_poses["l_wheel"] = cocked
 	var hold := Grip.holds(_stem)
 	if hold.is_empty():                                       # the knife: KnifeMoves has the hands, but for a throw
 		var g := _apos("grip")
@@ -809,6 +816,8 @@ func trigger_throw(type: String = "flash", _low: int = -1) -> void:
 	_ring = 0.0
 	_fuel_at = Vector3.ZERO
 	_fuel_v = Vector3.ZERO
+	_churn = 0.0
+	_idle = 0.0
 	_slosh.snap(Vector3.ZERO)
 	_knife.owns_hands = false                                # the knife is away until the throw is over
 	if _ready_nade(type):
@@ -822,7 +831,7 @@ func trigger_throw(type: String = "flash", _low: int = -1) -> void:
 		var held := Transform3D(_euler(UtilityTunables.HELD[type][1]), UtilityTunables.HELD[type][0])
 		held.origin.z *= _lens()
 		_poses["r_show"]["xf"] = held * _nade_in_hand.affine_inverse()
-		for pose: String in ["r_show", "r_back"]:
+		for pose: String in ["r_show", "r_back", "r_low", "r_wide"]:
 			_poses[pose]["curl"] = _nade_grip[type][1]
 
 # As the hand holds it: the body, and pin, spoon, fuel and lighter as things of their own
@@ -854,6 +863,8 @@ var _prime_t := 0.0
 var _prime_did := 0                                          # how much of the prime's `do` list is done
 var _ring := 0.0                                             # how far the pin's ring is turned flat
 var _slosh := Spring3.new(UtilityTunables.SLOSH["freq"], UtilityTunables.SLOSH["damp"])     # how the fuel stands: rise along x and z
+var _churn := 0.0                                            # how rough its surface is, 0..1
+var _idle := 0.0                                             # 1 while a throwable is ready and there is nothing to do but wait
 var _fuel_at := Vector3.ZERO
 var _fuel_v := Vector3.ZERO
 
@@ -908,6 +919,8 @@ func set_bomb_work(active: bool, _progress: float = 0.0, defusing: bool = false)
 			add_child(_work)
 			_set_layer(_work)
 	elif _act == "bomb" or _work != null:
+		if is_instance_valid(_work):
+			_work.leave(self)
 		_stop_action()
 		_take_out(float(_spec["draw_block"]))
 
@@ -1131,6 +1144,9 @@ func _do(e: Array) -> void:
 				(_parts[e[2]] as Node3D).visible = e[1] == "show"
 		"drop": _drop_piece(e[2], e[3])
 		"strike", "catch", "snuff": _light_up(e[1])
+		"streak":                                            # what a burning rag leaves in the air behind a hard throw
+			if is_instance_valid(_nade) and _nade.visible and _pivot.visible:
+				_fx.spark(_nade.transform * Transform3D(Basis.IDENTITY, UtilityTunables.RAG_AT), 26, 0.95)
 
 func _run_clip() -> Array:
 	for e: Array in _clip.get("do", []):
@@ -1283,7 +1299,7 @@ func _make_ready(delta: float) -> void:
 	_prime_t = _prime_t + delta if on else 9.0 if thrown or _prime_did > 0 else 0.0
 	var todo: Array = how["do"]
 	while _prime_did < todo.size() and _prime_t >= float(todo[_prime_did][0]):
-		if on or todo[_prime_did][1] != "kick":
+		if on or not todo[_prime_did][1] in ["kick", "eye", "snd"]:
 			_do(todo[_prime_did])
 		_prime_did += 1
 	if on:
@@ -1295,15 +1311,15 @@ func _take_along() -> void:
 	var pin := _nade.get_node_or_null("pin") as Node3D
 	if pin != null and pin.visible:
 		var hold := "l_ring_" + _nade_type
-		var has := from in [hold, "l_tug_" + _nade_type, "l_pull_" + _nade_type]
+		var has := from in [hold, "l_tug_" + _nade_type, "l_strain_" + _nade_type, "l_pull_" + _nade_type]
 		if has or _hand_l["b"] == hold:
 			_ring = maxf(_ring, 1.0 if has else smoothstep(0.55, 1.0, _hand_l["w"]))
 		var at: Vector3 = UtilityTunables.PIN_AT[_nade_type]
 		var turn := Basis(Vector3.RIGHT, PI * 0.5 * _ring)
 		pin.transform = (_in_left(hold) if has or _ring >= 1.0 and _priming else Transform3D.IDENTITY) * Transform3D(turn, at - turn * at)
 	var lighter := _nade.get_node_or_null("lighter") as Node3D
-	if lighter != null and _prime_did < 4:
-		lighter.visible = _priming and _prime_t > 0.10       # (fetched from below)
+	if lighter != null and not lighter.has_meta("gone"):
+		lighter.visible = _priming and _prime_t > 0.09       # (fetched from below)
 		lighter.transform = _in_left("l_flint")
 
 # Where a thing is that the left hand holds as in that pose, in the throwable's space
@@ -1312,7 +1328,10 @@ func _in_left(pose: String) -> Transform3D:
 
 func _drop_piece(piece: String, v: Vector3) -> void:
 	var part := _nade.get_node_or_null(piece) as Node3D if is_instance_valid(_nade) else null
-	if part != null and part.visible:
+	if part == null:
+		return
+	part.set_meta("gone", true)
+	if part.visible:
 		if _nade.visible and _pivot.visible:
 			_fx.drop_part(part, v)
 		part.visible = false
@@ -1324,13 +1343,13 @@ func _light_up(what: String) -> void:
 	var seen := _nade.visible and _pivot.visible
 	match what:
 		"strike":
-			_fx.flame(lighter, "Flame", UtilityTunables.LIGHTER_FLAME, UtilityTunables.LIGHTER_SIZE, 0.3)
+			_fx.light_lighter(lighter)
 			if seen and lighter.visible:
-				_fx.spark(_nade.transform * lighter.transform * Transform3D(Basis.IDENTITY, UtilityTunables.LIGHTER_FLAME), 9, 0.30)
+				_fx.spark(_nade.transform * lighter.transform * Transform3D(Basis.IDENTITY, UtilityTunables.LIGHTER_FLAME), 22, 0.42)
 		"catch":
 			_fx.light_rag(_nade)
 			if seen:
-				_fx.spark(_nade.transform * Transform3D(Basis.IDENTITY, UtilityTunables.RAG_AT), 7, 0.40)
+				_fx.spark(_nade.transform * Transform3D(Basis.IDENTITY, UtilityTunables.RAG_AT), 18, 0.55)
 		"snuff":
 			lighter.get_node("Flame").queue_free()
 
@@ -1338,16 +1357,21 @@ func _light_up(what: String) -> void:
 func _slop(delta: float) -> void:
 	if delta <= 0.0:                                         # (time stands still: a trailer's, or a pause)
 		return
-	var at := _pivot.transform * _nade.transform
-	var v := (at.origin - _fuel_at) / delta if _fuel_at != Vector3.ZERO else Vector3.ZERO
+	var at := _nade.global_transform if is_inside_tree() else _pivot.transform * _nade.transform      # (the feet and the turn of the head are in it too)
+	var v := (at.origin - _fuel_at) / delta if _fuel_at != Vector3.ZERO and at.origin.distance_to(_fuel_at) < 1.0 else _fuel_v
 	var how := UtilityTunables.SLOSH
-	var jerk := at.basis.inverse() * (v - _fuel_v)
+	var jerk := at.basis.inverse() * (v - _fuel_v).limit_length(60.0 * delta)
 	_slosh.kick(Vector3(-jerk.x, 0.0, -jerk.z) * pow(TAU * _slosh.freq, 2.0) / 9.8 * float(how["jerk"]))
 	_fuel_at = at.origin
 	_fuel_v = v
 	var up := _nade.global_basis.inverse() * Vector3.UP
 	var tilt := _slosh.step(Vector3(-up.x, 0.0, -up.z) / maxf(up.y, 0.3), delta).limit_length(float(how["most"]))
-	ThrowableVisual.fuel_material().set_shader_parameter("tilt", Vector2(tilt.x, tilt.z))
+	var fuel := ThrowableVisual.fuel_material()
+	fuel.set_shader_parameter("tilt", Vector2(tilt.x, tilt.z))
+	_churn = move_toward(_churn, clampf(_slosh.velocity.length() / 5.0, 0.0, 1.0), delta * (9.0 if _slosh.velocity.length() > _churn * 5.0 else 1.6))
+	fuel.set_shader_parameter("stir", _churn)
+	fuel.set_shader_parameter("phase", fmod(_time * 9.0, TAU * 10.0))
+	fuel.set_shader_parameter("lit", clampf(_fx.rag_light(), 0.0, 1.6))
 
 # ---- every frame -------------------------------------------------------------------------------------------------
 
@@ -1409,6 +1433,9 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	var landed := grounded and not _was_grounded
 	if landed:                                                 # as hard as it came down (1 = off a jump); coming in fast, it thumps
 		_jolt("land", clampf(-_fall / 8.0 if _fall < -1.0 else _air_time * 1.6, 0.35, 1.7) * (1.0 + 0.7 * _speed_fx()) * heft)
+		var deep := clampf((-_fall - 8.5) / 7.0, 0.0, 1.25)
+		if deep > 0.0:
+			_jolt("thud", deep * heft)
 		_s_act_pos.kick(Vector3(0, 0, 1.2 * _speed_fx() * heft))
 	if grounded:
 		_air_time = 0.0
@@ -1463,6 +1490,7 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	# hip when it reaches 0. Going up, most of the travel comes early so it never feels late; going down it is let
 	# sink and comes to rest at the hip, where the hand is already on the bolt.
 	var aim_moving := absf(ads_progress - _ads_prev) > 0.00001
+	var aim_begins := aim_moving and _ads_prev <= 0.0
 	if aim_moving:
 		_aim_way = 1.0 if ads_progress > _ads_prev else 0.0
 		if _ads_prev <= 0.0 or _ads_prev >= 1.0:               # at either end the two ways are one
@@ -1482,8 +1510,9 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 		rot += Vector3(-5.0, 9.0, 7.0) * fast
 		# the sprint carry, each weapon in its own way
 		var how: Dictionary = _tune.get("CARRY", {"pos": _view.get("sprint_pos", Vector3(-0.075, -0.045, 0.05)), "rot": _view.get("sprint_rot", Vector3(-10.0, 46.0, 20.0))})
-		pos += (how["pos"] as Vector3) * run
-		rot += (how["rot"] as Vector3) * run
+		var loose := run * hipness * hipness                       # (nothing of the run is left at the eye, whichever is over first)
+		pos += (how["pos"] as Vector3) * loose
+		rot += (how["rot"] as Vector3) * loose
 		# on its way to the eye and back it does not go in a straight line
 		var arc: Dictionary = _tune.get("AIM", {})
 		if not arc.is_empty() and ads_progress > 0.0 and ads_progress < 1.0:
@@ -1501,11 +1530,17 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	# while aiming the weapon tracks the eye tightly: no lag between the sights and the shot
 	var base_pos := _s_base_pos.step(pos, delta).lerp(pos, a * a)
 	var base_rot := _s_base_rot.step(rot, delta).lerp(rot, a * a)
+	# (out of a run or a landing it is not where it is carried yet: what is missing is made up on the way, not at once)
+	_aim_since += delta
+	if aim_begins:
+		_aim_from = [_s_base_pos.value - pos, _s_base_rot.value - rot]
+		_aim_since = 0.0
 	if aim_moving:
 		_s_base_pos.snap(pos)
 		_s_base_rot.snap(rot)
-		base_pos = pos
-		base_rot = rot
+		var late := (1.0 - smoothstep(0.0, 0.12, _aim_since)) * hipness
+		base_pos = pos + _aim_from[0] * late
+		base_rot = rot + _aim_from[1] * late
 
 	# the stride: one turn of _bob_phase for two footfalls, in step with the player's own feet when they are known
 	var on_wall := _stance.begins_with("wall")
@@ -1543,6 +1578,14 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 		lean_pos += ((l[0] as Vector3) * _s_lean.value[i] + (l[2] as Vector3) * late) * hipness
 		lean_rot += ((l[1] as Vector3) * _s_lean.value[i] + (l[3] as Vector3) * late) * hipness
 
+	# in the air it lags behind the way the body is steered, more so while the thrusters carry both
+	var flies := Vector3(clampf(vel.x / 9.0, -1.2, 1.2), clampf(-vel.z / 9.0, -1.2, 1.2), 0.0) * (0.55 + 0.45 * _burn) if told and _stance == "air" else Vector3.ZERO
+	_s_drift.step(flies * _stir(), delta)
+	for i in 2:
+		var d: Array = BODY.DRIFT[["right", "ahead"][i]]
+		lean_pos += (d[0] as Vector3) * _s_drift.value[i] * hipness
+		lean_rot += (d[1] as Vector3) * _s_drift.value[i] * hipness
+
 	# breathing and the small tremor of a held weapon (slower and deeper when heavy)
 	var br := 0.0 if calm else 1.0
 	var breath := sin(_time * 1.55) * br
@@ -1569,8 +1612,8 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	var steady := 1.0 - 0.85 * a * _burn
 	var carried := 1.0 - 0.6 * _burn
 	var hum := 0.0 if calm else _burn * hipness
-	var float_pos := Vector3(sin(_time * 43.0) * 0.0004 * hum, 0.004 * _burn * hipness + sin(_time * 61.0 + 1.0) * 0.0004 * hum, 0.0)
-	var float_rot := Vector3(sin(_time * 61.0 + 2.4), 0.0, sin(_time * 43.0 + 0.7)) * 0.08 * hum
+	var float_pos := Vector3(sin(_time * 43.0) * 0.0005 * hum, 0.0043 * _burn * hipness + sin(_time * 61.0 + 1.0) * 0.0004 * hum, 0.0)
+	var float_rot := Vector3(sin(_time * 61.0 + 2.4), 0.0, sin(_time * 43.0 + 0.7)) * 0.095 * hum
 	# the ground of a slide is felt in the arms; the faster the slide, the more, and it bumps along
 	_grit = move_toward(_grit, clampf(move_speed / 10.0, 0.0, 1.0) if sliding and move_speed > 2.0 and not calm else 0.0, delta / 0.10)
 	_rumble = move_toward(_rumble, 0.0 if calm else 0.7 * _grit, delta / 0.08)
@@ -1604,6 +1647,16 @@ func update_viewmodel(delta: float, ads_progress: float, move_speed: float, grou
 	if _act == "throw":
 		# the forearm turns about its middle; in a run the hand is drawn in and down
 		var ready := ViewClip.at(_clip["prime"]["hand"] if _priming and _clip.has("prime") else {}, _prime_t)
+		# ready, it waits: each of them hangs in the hand in its own way
+		_idle = move_toward(_idle, 1.0 if not calm and throw_hold and throw_wind <= 0.0 and _prime_t > 0.66 and not _running else 0.0, delta / 0.45)
+		if _idle > 0.0 and _clip.has("ready"):
+			var hangs: Dictionary = _clip["ready"]
+			var six: Array[float] = []
+			for letter: String in ["x", "y", "z", "p", "t", "r"]:
+				var how: Array = hangs.get(letter, [0.0, 0.0, 0.0])
+				six.append(float(how[0]) * _idle * sin(_time * TAU * float(how[1]) + float(how[2])))
+			ready[0] += Vector3(six[0], six[1], six[2])
+			ready[1] += Vector3(six[3], six[4], six[5])
 		var cr := body_rot + Vector3(-5.0, 7.0, 6.0) * run + (ready[1] as Vector3)
 		var cb := Basis.from_euler(Vector3(deg_to_rad(cr.x), deg_to_rad(cr.y), deg_to_rad(cr.z)), EULER_ORDER_YXZ)
 		_carry = Transform3D(cb, CARRY_AT - cb * CARRY_AT + body_pos + Vector3(-0.01, -0.02, 0.03) * run + (ready[0] as Vector3))

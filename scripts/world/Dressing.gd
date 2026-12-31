@@ -11,6 +11,10 @@ const DRAWS_SIGNS := true
 const PROPS: Array[String] = ["car", "bus", "tram", "hauler", "container", "crate", "barrier", "tree", "rubble", "barrel", "sandbags",
 	"sacks", "planter", "bench", "cart", "kiosk", "counter", "table", "shelf", "fountain", "boat", "funicular"]
 
+## The lamps still burning on the port's poles and in the market lanes hold their pool against the raking sun: factor on
+## their energy. Aftermath sets every lamp of its own (AftermathTune).
+const LAMP_GAIN := {"freight": 1.35, "sandgate": 1.5}
+
 ## Boxes without a propModel that the dressing draws as a model (the map keeps their collision).
 const BOX_IDS: Array[String] = ["fonte_coluna", "estacao_gerador"]
 
@@ -45,6 +49,8 @@ static func build(map_root: Node3D, data: Dictionary) -> void:
 		"aftermath": DressAftermath.build(ctx)
 		"freight": DressFreight.build(ctx)
 		"sandgate": DressSandgate.build(ctx)
+	for lamp: Node in ctx.root.find_children("*", "OmniLight3D", true, false):
+		(lamp as OmniLight3D).light_energy *= float(LAMP_GAIN.get(ctx.map_id, 1.0))
 	var stats := ctx.commit_all()
 	DressBurn.apply(ctx.root, "", false)
 	print("Dressing: %d ms, %s" % [Time.get_ticks_msec() - t0, str(stats)])

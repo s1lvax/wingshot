@@ -142,5 +142,5 @@ class Face extends Control:
 				UI.draw_text(self, "head", c + Vector2(-14, 8), str(site["id"]), 22, UI.ON_ACCENT, HORIZONTAL_ALIGNMENT_CENTER, 28)
 		draw_rect(Rect2(EDGE, h - 80, w, 4), UI.LINE_HI)
 		draw_rect(Rect2(EDGE, h - 80, w * done, 4), UI.ACCENT)
-		UI.draw_text(self, "cond", Vector2(EDGE, h - 31), "LOADING", 16, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 90)
-		UI.draw_num(self, "num", Vector2(EDGE, h - 29), "%d%%" % roundi(done * 100), 28, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w)
+		UI.draw_text(self, "cond", Vector2(EDGE, h - 20), "LOADING", 16, UI.MUTED, HORIZONTAL_ALIGNMENT_RIGHT, w - 90)
+		UI.draw_num(self, "num", Vector2(EDGE, h - 15), "%d%%" % roundi(done * 100), 28, UI.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, w)

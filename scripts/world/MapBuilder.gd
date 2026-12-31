@@ -21,6 +21,10 @@ var build_ms: int = 0
 ## The architecture standing now is the lighter one of the Low level.
 var built_low: bool = false
 
+## Prop models that fill the box they stand in, down to the ground.
+const SEATED: Array[String] = ["car", "bus", "tram", "hauler", "container", "crate", "barrier", "barrel", "sandbags", "sacks", "planter",
+	"kiosk", "counter", "fountain", "funicular"]
+
 const AftermathTune := preload("res://scripts/world/AftermathTune.gd")
 var _water_shader: Shader = preload("res://shaders/river_water.gdshader")
 var _world_env: WorldEnvironment
@@ -40,6 +44,11 @@ func arch_ceiling_above(p: Vector3) -> float:
 
 func arch_place_at(p: Vector3) -> String:
 	return _ground.place_at(p) if _ground != null else ""
+
+## The grain on the surfaces, live: 0 is off (see ArchSurface.set_detail).
+func set_surface_detail(amount: float) -> void:
+	if _surface != null:
+		_surface.set_detail(amount)
 
 ## The level was changed to or from Low since the map was built: it has to be built again to follow.
 func is_stale() -> bool:
@@ -212,6 +221,8 @@ func _build_architecture(data: Dictionary, claimed: Array, water_level: float, s
 				col_p.set_meta("wall_run", false)
 				static_body.add_child(col_p)
 
+	_surface.detail = Atmosphere.surface_detail()
+
 	var mesher := ArchMesher.new()
 	mesher.lean = built_low
 	_ground = ArchGround.new(map_id, data, _surface, mesher, _spatial)
@@ -281,7 +292,15 @@ func _build_architecture(data: Dictionary, claimed: Array, water_level: float, s
 		if stories != null:
 			stories.build()
 		landmarks.build(_ground)
-		baked = {"mesh": mesher.dump(), "panes": landmarks.pane_arrays(), "walls": buildings.walls, "spots": buildings.spots,
+		# props stand on the ground too: what is under and beside them is in their shade
+		var solid_min := _spatial.mins.duplicate()
+		var solid_max := _spatial.maxs.duplicate()
+		for b: Dictionary in boxes:
+			if str(b.get("propModel", "")) in SEATED and str(b.get("look", "")) != "water":
+				solid_min.append(_v3(b["min"]))
+				solid_max.append(_v3(b["max"]))
+		var contact := ArchMesher.contact_volume(solid_min, solid_max)
+		baked = {"mesh": mesher.dump(), "casters": mesher.casters(), "contact": contact, "panes": landmarks.pane_arrays(), "walls": buildings.walls, "spots": buildings.spots,
 			"grounds": _ground.grounds, "breaches": buildings.breaches}
 		DirAccess.make_dir_recursive_absolute("user://arch_cache")
 		if OS.has_feature("template"): # a player's folder: the caches of earlier versions are of no use any more
@@ -294,9 +313,11 @@ func _build_architecture(data: Dictionary, claimed: Array, water_level: float, s
 			f.close()
 	else:
 		mesher.restore(baked["mesh"])
+	_surface.contact = ArchMesher.contact_texture(baked.get("contact", {}))
 	var tris := mesher.triangles
 	var meshes := mesher.commit(geo_root, _surface)
 	ArchLandmarks.commit(geo_root, baked["panes"])
+	ArchMesher.commit_casters(geo_root, baked.get("casters", {}))
 	var walls: Array[Dictionary] = []
 	walls.assign(baked["walls"])
 	var grounds: Array[Dictionary] = []

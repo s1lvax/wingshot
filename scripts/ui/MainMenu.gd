@@ -34,6 +34,8 @@ var _chip := Profile.new()
 var _area := Control.new()
 var _pages := {"play": play, "operators": operators, "loadout": loadout, "packs": packs, "career": career, "lobby": lobby}
 var _hints := UI.hbox()
+var _first := Glass.make(18, 0.9) # a new player is shown the course, once a session and never in the way
+var _first_off := false
 var _overlay := ColorRect.new()
 var _panel := ColorRect.new()
 var _drawer := ""
@@ -121,11 +123,44 @@ func _build_frame() -> void:
 		page.hide()
 		_area.add_child(page)
 		UI.full(page)
+	_build_first()
 	_frame.add_child(_hints)
 	_hints.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_hints.offset_left = UI.EDGE
 	_hints.offset_right = -UI.EDGE
 	_hints.offset_top = -UI.FOOT
+
+func _build_first() -> void:
+	_area.add_child(_first)
+	_first.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_first.offset_left = -430
+	_first.offset_top = 56
+	_first.offset_bottom = 148
+	var row := UI.hbox(16)
+	_first.add_child(row)
+	var words := UI.vbox(2)
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(words)
+	words.add_child(UI.label("First time?", "cap", UI.ACCENT))
+	words.add_child(UI.label("+%d XP" % MatchManager.TUTORIAL_XP, "h2"))
+	var start := Tile.new("Tutorial", true)
+	start.custom_minimum_size = Vector2(150, 52)
+	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	start.pressed.connect(_deploy_tutorial)
+	row.add_child(start)
+	var close := Tool.new("close", "Close")
+	close.pressed.connect(func() -> void:
+		_first_off = true
+		_first.hide()
+		_restore_focus())
+	row.add_child(close)
+	_first.hide()
+
+func _first_time() -> bool:
+	var played: Variant = MatchManager.profile.get("matches")
+	return played is Dictionary and played.values().all(func(n: Variant) -> bool: return int(n) == 0) \
+		and not MatchManager.profile.get("tutorial_done", false)
 
 func _divider() -> ColorRect:
 	var rule := ColorRect.new()
@@ -139,6 +174,7 @@ func _connect_room() -> void:
 	play.find_lobby.connect(_find_lobby)
 	play.browse.connect(open_view.bind("multiplayer"))
 	play.host.connect(_host)
+	play.tutorial.connect(_deploy_tutorial)
 	play.changed.connect(_refresh_play)
 	multi.beacon = beacon
 	multi.chosen = play
@@ -250,6 +286,8 @@ func _refresh_play() -> void:
 		_footer()
 
 func _footer() -> void:
+	_first.visible = _view == "play" and not play.intel and not play.busy() and not _first_off and _first_time() \
+		and not NetManager.is_hosting and not NetManager.is_connected_client
 	for child in _hints.get_children():
 		_hints.remove_child(child)
 		child.queue_free()
@@ -282,6 +320,7 @@ func _clear_page() -> void:
 		page.hide()
 	_view = ""
 	view.hide()
+	_first.hide()
 
 func open_view(id: String) -> void:
 	if _bar() or account.is_open:
@@ -526,6 +565,10 @@ func _deploy() -> void:
 		MatchManager.config["freeplay_bots"] = play.bots
 		MatchManager.config["freeplay_bot_count"] = play.bot_count if play.bots != "none" else 0
 	deploy.emit(play.mode, play.map_id)
+
+func _deploy_tutorial() -> void:
+	if not _bar() and not play.busy() and not NetManager.is_hosting and not NetManager.is_connected_client:
+		deploy.emit("tutorial", "ribeira")
 
 
 class Tool extends Button:

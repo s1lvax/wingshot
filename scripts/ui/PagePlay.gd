@@ -5,6 +5,7 @@ extends Control
 signal deploy
 signal find_lobby(mode: String, map_id: String)
 signal host
+signal tutorial
 signal browse
 signal changed
 
@@ -32,6 +33,7 @@ var _level: Stepper
 var _kind: Stepper
 var _count: Stepper
 var _go := Launch.new()
+var _tutorial := Tile.new("Tutorial")
 var _session := UI.hbox(14)
 var _lobby := Tile.new("Lobby")
 var _host := Tile.new("Host")
@@ -99,7 +101,13 @@ func _ready() -> void:
 			find_lobby.emit(mode, "")
 		else:
 			deploy.emit())
-	left.add_child(_go)
+	var launch := UI.hbox(14)
+	left.add_child(launch)
+	_go.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	launch.add_child(_go)
+	_tutorial.custom_minimum_size.x = 148
+	_tutorial.pressed.connect(tutorial.emit)
+	launch.add_child(_tutorial)
 	_session.custom_minimum_size.y = 68
 	left.add_child(_session)
 	for b: Tile in [_lobby, _host]:
@@ -155,7 +163,7 @@ func busy() -> bool:
 	return _go.disabled
 
 func set_busy(on: bool) -> void:
-	for button: BaseButton in [_go, _host, _lobby, _online_btn, _solo_btn] + _modes.values():
+	for button: BaseButton in [_go, _tutorial, _host, _lobby, _online_btn, _solo_btn] + _modes.values():
 		button.disabled = on
 	refresh()
 
@@ -170,6 +178,7 @@ func refresh() -> void:
 	_level.set_value(GameConfig.bot_difficulty)
 	_options.visible = not public
 	_session.visible = public
+	_tutorial.visible = not public and not NetManager.is_hosting and not NetManager.is_connected_client
 	_kind.title = "" if _level.visible else "TARGETS"
 	_count.title = "" if _level.visible else "COUNT"
 	_level.title = "" if free else "BOTS"
@@ -204,6 +213,7 @@ static func note(m: String) -> String:
 		"snd": return "5 V 5     FIRST TO %d" % MatchManager.ROUNDS_TO_WIN
 		"ffa": return "%d PLAYERS     FIRST TO %d" % [WeaponDB.FFA_PLAYERS, WeaponDB.FFA_KILLS_TO_WIN]
 		"oitc": return "1 BULLET     3 LIVES"
+		"tutorial": return "%d STAGES" % TutorialFlow.STAGES.size()
 	return "NO CLOCK     ALL WEAPONS"
 
 ## Draws a picture over a box, filling it; `at` says which part stays when it does not fit.

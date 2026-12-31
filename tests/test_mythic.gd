@@ -340,6 +340,7 @@ func test_trails_colour_a_shot_and_no_more() -> void:
 func test_kill_effects_are_brief_and_the_killers() -> void:
 	_setup("ffa", {}, [["a", ""], ["b", ""], ["c", ""]])
 	_arena()
+	mm.dedicated = false
 	_place("a", Vector3(0, 0, 10))
 	_place("b", Vector3.ZERO)
 	var fx := FXManager.new()

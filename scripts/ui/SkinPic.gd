@@ -38,9 +38,10 @@ func _dress() -> void:
 		_hold_still()
 	material = _paint
 	var s: Dictionary = UIData.skins()[skin]
-	set_instance_shader_parameter(&"base", UI.raw(s["base_color"]))
-	set_instance_shader_parameter(&"accent", UI.raw(s["accent_color"]))
-	set_instance_shader_parameter(&"pattern", float(PATTERNS.find(skin) + 1))
+	if not MatchManager.dedicated:
+		set_instance_shader_parameter(&"base", UI.raw(s["base_color"]))
+		set_instance_shader_parameter(&"accent", UI.raw(s["accent_color"]))
+		set_instance_shader_parameter(&"pattern", float(PATTERNS.find(skin) + 1))
 
 static func _hold_still() -> void:
 	_paint.set_shader_parameter(&"motion_scale", 1.0)

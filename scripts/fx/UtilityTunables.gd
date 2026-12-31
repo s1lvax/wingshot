@@ -26,21 +26,24 @@ const DROP_FROM := 0.45                                 # the ball is wider than
 
 const SPIN := {"flash": 1.25, "smoke": 0.80, "molly": 0.62}      # turns with the throw: radians for every metre a second
 const SPIN_MOST := {"flash": 26.0, "smoke": 15.0, "molly": 13.0} # radians a second
-const SPIN_LEAN := 0.35                                 # how far the axis is off square to the way it flies
+const SPIN_LEAN := {"flash": 0.55, "smoke": 0.20, "molly": 0.26} # how far the axis is off square to the way it flies: the flash tumbles any way it likes, the can goes end over end
 const BOUNCE_ARM := 0.055                               # a bounce sets it rolling about as if it were a ball this big
-const BOUNCE_GRIP := 0.65                               # how much of the spin a bounce makes new
-const BOUNCE_KICK := 0.9                                # and what chance adds: radians a second for every metre a second
+const BOUNCE_GRIP := {"flash": 0.80, "smoke": 0.60, "molly": 0.60} # how much of the spin a bounce makes new
+const BOUNCE_KICK := {"flash": 1.6, "smoke": 0.6, "molly": 0.9}  # and what chance adds: radians a second for every metre a second
+const WOBBLE := {"flash": 9.0, "smoke": 6.0, "molly": 5.0}       # degrees it rocks from end to end as it comes down on its side,
+const WOBBLE_HZ := {"flash": 8.5, "smoke": 5.5, "molly": 5.0}    # how quickly,
+const WOBBLE_SEC := 0.55                                # and for how long
 const ROLL_MOST := 45.0                                 # radians a second: faster than this it skids
 const KNOCK_FULL := 9.0                                 # a bounce at this speed throws up as much as it can
 
 const TRAIL := 60.0                                     # flames a second from the rag of a flying bottle
 const TRAIL_KEEPS := 1.35                               # they fly on with it, and the air holds them back
 
-const SHARDS := 22
+const SHARDS := 28
 const SHARDS_LOW := 10
 const SHARD_SIZE := Vector2(0.022, 0.066)               # the smallest and the largest, across: a little over life, or nobody sees them
 const SHARD_LIFE := 1.5
-const SPLASH := 22                                      # drops of fuel; when it catches, as many again fly burning
+const SPLASH := 26                                      # drops of fuel; when it catches, as many again fly burning
 const DROP_SIZE := Vector2(0.035, 0.11)
 
 const FIRE_REACH := 7.0                                 # metres a fire lights up: past this it was hardly seen, and every thing it touches costs
@@ -116,17 +119,30 @@ const LEFT := {
 # The pin on the model (its axis is -x), and the hand on its ring as it takes up the slack, then with the pin out.
 const PIN_AT := {"flash": Vector3(-0.009, 0.062, 0.0), "smoke": Vector3(-0.011, 0.0735, 0.0)}
 const TUG := Vector3(-0.0022, 0.0, 0.0)
+# ... and both arms against it, the instant before it comes: the flash's straight, the smoke's twisted about the pin
+const STRAIN := {"flash": [Vector3(-0.0052, -0.0008, 0.0010), Vector3(4.0, 3.0, 2.0)], "smoke": [Vector3(-0.0045, 0.0, 0.0), Vector3(-34.0, 0.0, 0.0)]}
 const PULL := Vector3(-0.085, -0.020, 0.045)
 const PULL_TURN := Vector3(6.0, 18.0, 24.0)
 const SPOON_OFF := Vector3(1.9, 1.2, 0.5)           # how the spoon leaves with the throw, metres a second in the eye's space
-const PIN_OFF := Vector3(-0.35, 0.10, 0.05)
-const LIGHTER_OFF := Vector3(-0.30, -0.10, 0.05)
+const PIN_OFF := Vector3(-2.5, 0.60, 0.25)
+const LIGHTER_OFF := Vector3(-1.1, -0.5, 0.10)
+# The lighter on its way up, closed in the fist: lower, tipped over, and the thumb still cocked above the wheel (its first joint, spread)
+const FLICK := [Vector3(-0.022, -0.034, 0.010), Vector3(0.0, 0.0, 34.0)]
+const FLICK_THUMB := {0: -24.0, 1: -8.0, 2: 10.0, 15: 34.0}
 
 # The lighter beside the rag, in the bottle's space, its flame and the rag's tip.
 const LIGHTER_AT := Transform3D(Basis(Vector3(0.500000, 0.500000, -0.707107), Vector3(0.500000, 0.500000, 0.707107), Vector3(0.707107, -0.707107, 0.000000)), Vector3(-0.042750, 0.089250, -0.003567))
 const LIGHTER_FLAME := Vector3(0.0055, 0.036, 0.0)
 const LIGHTER_SIZE := Vector2(0.016, 0.040)
 const RAG_AT := Vector3(-0.007, 0.104, 0.002)
+# The burning rag: tongues of flame one above the other, each [height of its foot, width, height, seed]; how far the draught of a
+# move bends the topmost over (metres for every metre a second, and at most); how soon it stands up again (Hz, damping).
+const TONGUES: Array = [[0.0, 0.050, 0.082, 0.37], [0.020, 0.046, 0.080, 0.81], [0.046, 0.034, 0.074, 0.13], [0.008, 0.028, 0.066, 0.58]]
+const DRAUGHT := 0.030
+const DRAUGHT_MOST := 0.072
+const DRAUGHT_BACK := [2.6, 0.50]
+const FLARE := 0.95                                     # when it catches it is so much larger, for a moment
+const FLARE_SEC := 0.24
 const FLAME_BRIGHT := 0.42                              # brighter than this the lens washes the orange out of it
 
 const PRIME_CUT := 0.12                                 # a throw, a run or a wind-up takes the free hand off its work in this long
@@ -134,4 +150,4 @@ const PRIME_BACK := 0.20                                # and back to it when th
 
 # The fuel lies level whichever way the bottle is held, and slops about that: how quickly (Hz), how soon it is still, how much
 # a jerk of the hand moves it, how steep it may stand against the glass.
-const SLOSH := {"freq": 2.4, "damp": 0.22, "jerk": 0.55, "most": 0.42}
+const SLOSH := {"freq": 2.1, "damp": 0.17, "jerk": 0.80, "most": 0.46}

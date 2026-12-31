@@ -26,6 +26,7 @@ func _init(p_compact: bool = false) -> void:
 func _ready() -> void:
 	_back.color = Color(0.018, 0.021, 0.026, 0.72)
 	_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back.show_behind_parent = true # (the lines are painted by this control itself: over it, not under)
 	add_child(_back)
 	UI.full(_back)
 	_back.visible = compact
@@ -42,18 +43,7 @@ func _ready() -> void:
 	_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_edit.max_length = 140
 	_edit.placeholder_text = "Enter message (Tab: team/all)"
-	_edit.add_theme_font_override("font", UI.font("body"))
-	_edit.add_theme_font_size_override("font_size", 14)
-	_edit.add_theme_color_override("font_color", UI.TEXT)
-	_edit.add_theme_color_override("font_placeholder_color", Color(UI.MUTED, 0.65))
-	for st: String in ["normal", "focus", "read_only"]:
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(1, 1, 1, 0.07 if st == "focus" else 0.04)
-		sb.content_margin_left = 8
-		sb.content_margin_right = 8
-		sb.content_margin_top = 2
-		sb.content_margin_bottom = 2
-		_edit.add_theme_stylebox_override(st, sb)
+	UI.dress_field(_edit, 15, 8)
 	_edit.text_submitted.connect(_submit)
 	_edit.gui_input.connect(_on_edit_input)
 	_edit.focus_entered.connect(func() -> void:
@@ -135,31 +125,61 @@ func _on_chat(sender_id: String, sender_name: String, team: String, p_scope: Str
 
 func _process(delta: float) -> void:
 	_now += delta
-	if not compact and not typing and not _lines.is_empty():
-		var age := _now - _last_at
-		if age <= FADE_SEC + 1.0:
-			queue_redraw()
+	if not compact and not typing and not _lines.is_empty() and _now - _last_at > FADE_SEC and _now - _last_at < FADE_SEC + 1.1:
+		queue_redraw()
+
+## The words of a message in rows: the first goes on after the name, the others start under the name.
+static func rows_of(text: String, size_px: int, first: float, rest: float) -> Array[String]:
+	var out: Array[String] = [""]
+	for word: String in text.split(" ", false):
+		var room := first if out.size() == 1 else rest
+		var longer := word if out[-1] == "" else out[-1] + " " + word
+		if UI.text_w("body", longer, size_px) <= room:
+			out[-1] = longer
+			continue
+		if out[-1] != "" or out.size() == 1:
+			out.append("")
+		while UI.text_w("body", word, size_px) > rest and word.length() > 1: # one endless word
+			var n := word.length() - 1
+			while n > 1 and UI.text_w("body", word.left(n), size_px) > rest:
+				n -= 1
+			out[-1] = word.left(n)
+			out.append("")
+			word = word.substr(n)
+		out[-1] = word
+	return out
 
 func _draw() -> void:
 	var alpha := 1.0 if (compact or typing) else clampf(1.0 - maxf(0.0, (_now - _last_at) - FADE_SEC), 0.0, 1.0)
-	if alpha <= 0.01:
+	if alpha <= 0.01 or _lines.is_empty():
 		return
-	if not compact and not typing and not _lines.is_empty():
-		draw_rect(Rect2(0, maxf(0.0, size.y - 40.0 - _lines.size() * 22.0), size.x, _lines.size() * 22.0 + 12.0), Color(0.018, 0.021, 0.026, 0.48 * alpha))
-	var y := size.y - 42.0
+	const STEP := 21.0
+	const TEXT_PX := 15
+	const LEFT := 10.0
+	var most := maxi(1, int((size.y - 46.0) / STEP))
+	var used := 0
+	var shown: Array[Dictionary] = [] # newest first, as many as there is room for
 	for i in range(_lines.size() - 1, -1, -1):
 		var m: Dictionary = _lines[i]
-		var is_team := str(m.get("scope", "all")) == "team"
-		var tag := "[TEAM] " if is_team else "[ALL] "
-		var tcol: Color = UI.team_color(str(m.get("team", ""))) if is_team else UI.MUTED
+		var tag := "[TEAM] " if str(m.get("scope", "all")) == "team" else "[ALL] "
 		var who := str(m.get("name", "")) + ": "
-		var body := str(m.get("text", ""))
-		var x := 10.0
-		UI.draw_text(self, "cond", Vector2(x, y), tag, 13, Color(tcol, alpha))
-		x += UI.text_w("cond", tag, 13)
-		UI.draw_text(self, "bold", Vector2(x, y), who, 14, Color(UI.TEXT if str(m.get("id", "")) != MatchManager.local_id else UI.ACCENT, alpha))
-		x += UI.text_w("bold", who, 14)
-		UIData.draw_fit(self, "body", Vector2(x, y), body, 14, Color(UI.TEXT, 0.92 * alpha), maxf(40.0, size.x - x - 10.0))
-		y -= 21.0
-		if y < 18.0:
+		var tag_w := UI.text_w("cond", tag, 13)
+		var x := LEFT + tag_w + UI.text_w("bold", who, TEXT_PX)
+		var rows := rows_of(str(m.get("text", "")), TEXT_PX, size.x - x - LEFT, size.x - LEFT * 2.0 - tag_w)
+		if used + rows.size() > most and used > 0:
 			break
+		shown.append({"m": m, "tag": tag, "who": who, "tag_w": tag_w, "x": x, "rows": rows})
+		used += rows.size()
+	if not compact and not typing:
+		draw_rect(Rect2(0, size.y - 40.0 - used * STEP - 4.0, size.x, used * STEP + 12.0), Color(0.018, 0.021, 0.026, 0.62 * alpha))
+	var y := size.y - 42.0
+	for e: Dictionary in shown:
+		var m: Dictionary = e["m"]
+		var rows: Array[String] = e["rows"]
+		var top := y - (rows.size() - 1) * STEP
+		var tint: Color = UI.team_color(str(m.get("team", ""))) if str(m.get("scope", "all")) == "team" else UI.MUTED
+		UI.draw_text_sh(self, "cond", Vector2(LEFT, top), e["tag"], 13, Color(tint, alpha))
+		UI.draw_text_sh(self, "bold", Vector2(LEFT + float(e["tag_w"]), top), e["who"], TEXT_PX, Color(UI.TEXT if str(m.get("id", "")) != MatchManager.local_id else UI.ACCENT, alpha))
+		for i in rows.size():
+			UI.draw_text_sh(self, "body", Vector2(e["x"] if i == 0 else LEFT + float(e["tag_w"]), top + i * STEP), rows[i], TEXT_PX, Color(UI.TEXT, 0.94 * alpha))
+		y = top - STEP

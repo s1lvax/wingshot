@@ -278,9 +278,9 @@ func test_stacked_boxes_the_climb_goes_to_the_lowest_top_that_has_room() -> void
 
 func test_table_a_standing_jump_with_the_full_boost_tops_out_between_3_6_and_3_9_m() -> void:
 	for hz: int in [30, 60, 90, 144]:
-		between(_jump_apex(true, 1.0, 1.0 / hz)["apex"], 3.95, 4.25, "apex at %d Hz" % hz)
+		between(_jump_apex(true, 1.0, 1.0 / hz)["apex"], 4.45, 4.75, "apex at %d Hz" % hz)
 	for mult in MULTS:
-		between(_jump_apex(true, mult)["apex"], 3.95, 4.25, "apex with speed multiplier %s" % str(mult))
+		between(_jump_apex(true, mult)["apex"], 4.45, 4.75, "apex with speed multiplier %s" % str(mult))
 	note("standing jump with the full boost: %.3f m" % _jump_apex(true)["apex"])
 	for height: float in [3.0, 3.4]:
 		var sim := Sim.new(_ledge_map(height)).place(0.0, 0.0, 80.6)
@@ -307,12 +307,12 @@ func test_no_way_of_timing_the_thrust_beats_a_held_jump() -> void:
 			sim.step({"jump": down, "dt": 1.0 / (30.0 + rng.call() * 114.0) if ragged else DT})
 			best = maxf(best, sim.body.py)
 	note("highest over the random timings: %.3f m" % best)
-	ok(best <= 4.25, "some timing reached %.3f m" % best)
-	ok(best >= 3.95, "the search never even matched a held jump (%.3f m)" % best)
+	ok(best <= 4.75, "some timing reached %.3f m" % best)
+	ok(best >= 4.45, "the search never even matched a held jump (%.3f m)" % best)
 
 func test_table_one_jump_gets_about_0_7_s_of_thrust_from_a_tank_that_holds_two_boosts_and_does_not_lift_a_body_that_has_not_jumped() -> void:
 	for hz: int in [30, 60, 144]:
-		between(_jump_apex(true, 1.0, 1.0 / hz)["thrust_time"], 0.62, 0.76, "seconds of thrust at %d Hz" % hz)
+		between(_jump_apex(true, 1.0, 1.0 / hz)["thrust_time"], 0.74, 0.86, "seconds of thrust at %d Hz" % hz)
 	var m := flat()
 	box(m, "roof", [-3.0, 0.0, 80.0], [3.0, 3.0, 110.0])
 	var sim := Sim.new(m, Vector3(0, 3, 82))
@@ -345,8 +345,8 @@ func test_table_the_meter_refills_on_the_ground_after_0_4_s_empty_to_full_in_2_s
 			first = sim.time - DT
 			from = last
 		last = sim.body.boost
-	between(first - last_use, 0.38, 0.45, "seconds from the last thrust to the first refill")
-	between((sim.time - first) * 100.0 / (100.0 - from), 1.9, 2.25, "seconds from empty to full")
+	between(first - last_use, 0.33, 0.40, "seconds from the last thrust to the first refill")
+	between((sim.time - first) * 100.0 / (100.0 - from), 1.35, 1.60, "seconds from empty to full")
 
 	var fall := Sim.new(flat(), Vector3(0, 38, 0))
 	fall.body.state = MoveBody.AIRBORNE
@@ -365,7 +365,7 @@ func test_table_the_meter_refills_on_the_ground_after_0_4_s_empty_to_full_in_2_s
 			st["ran"] += DT
 		return false)
 	ok(st["ran"] > 1.5, "the wall-run happened")
-	between((run.body.boost - 40.0) / st["ran"], 16.0, 17.4, "meter a second on the wall (a boost is 50)")
+	between((run.body.boost - 40.0) / st["ran"], 22.0, 23.5, "meter a second on the wall (a boost is 50)")
 	var after: float = run.body.boost
 	run.body.state = MoveBody.AIRBORNE
 	run.body.py = 30.0
@@ -383,7 +383,7 @@ func test_table_the_meter_refills_on_the_ground_after_0_4_s_empty_to_full_in_2_s
 		if s2["refilled"] < 0.0 and b.boost > 85.0:
 			s2["refilled"] = sl.time
 		return s2["refilled"] >= 0.0)
-	between(s2["refilled"] - s2["ended"], 0.38, 0.45, "seconds from the end of a slide to the first refill")
+	between(s2["refilled"] - s2["ended"], 0.24, 0.30, "seconds from the end of a slide to the first refill")
 
 func _gap_map(gap: float) -> MapData:
 	var m := flat()
@@ -432,8 +432,8 @@ func test_table_a_boosted_running_jump_clears_about_11_m_at_most_an_8_m_gap_is_s
 			ok(_crosses_gap(8, lead, mult), "speed multiplier %s, jumping %s before the edge: fell into an 8 m gap" % [str(mult), str(lead)])
 	var early := _widest_gap(0.2)
 	var on_edge := _widest_gap(-1.0)
-	between(early, 9.3, 11.0, "widest gap, jumping 20 cm before the edge")
-	between(on_edge, 10.0, 11.2, "widest gap, jumping from the very edge")
+	between(early, 9.3, 11.2, "widest gap, jumping 20 cm before the edge")
+	between(on_edge, 10.8, 11.8, "widest gap, jumping from the very edge")
 	var widest := 0.0
 	for mult: float in [0.86, 1.0, 1.03, 1.09]:
 		for lead: float in [-1.0, -2.0]:
@@ -447,8 +447,8 @@ func test_table_a_boosted_running_jump_clears_about_11_m_at_most_an_8_m_gap_is_s
 	for slide_first: bool in [false, true]:
 		widest = maxf(widest, _jump_length(true, slide_first, 1.09))
 	note("widest gap: %.2f m jumping 20 cm early, %.2f m from the very edge, %.2f m with perfect timing" % [early, on_edge, widest])
-	between(widest, 10.5, 12.1, "the widest gap any timing clears")
-	ok(not _crosses_gap(12, -2.0, 1.09), "a 12 m gap was jumped")
+	between(widest, 11.8, 13.0, "the widest gap any timing clears")
+	ok(not _crosses_gap(13, -2.0, 1.09), "a 13 m gap was jumped")
 
 func test_table_a_wall_run_lasts_at_most_2_s_about_16_m_at_about_8_5_m_per_s() -> void:
 	for mult in MULTS:
@@ -710,9 +710,9 @@ func _best_climb(m: MapData, kicks: int) -> float:
 
 func test_table_how_high_a_chain_of_walls_goes_and_that_a_top_12_m_up_is_out_of_reach() -> void:
 	var one := _best_climb(wall_map(), 1)
-	between(one, 7.5, 7.8, "one wall: boost, kick, boost again")
+	between(one, 8.1, 8.5, "one wall: boost, kick, boost again")
 	var three := _best_climb(_corridor_map(), 3)
-	between(three, 8.8, 10.5, "an alley 1.6 m wide, all three walls and the whole tank")
+	between(three, 11.4, 12.2, "an alley 1.6 m wide, all three walls and the whole tank")
 	var after := _climb(_corridor_map(), [0.3, 0.3, 0.4, 0.8], 0.3, 9) # kicks for as long as there are walls
 	eq(after[1], 3, "no fourth wall")
 	# Whatever is mashed, for any weapon
@@ -728,7 +728,7 @@ func test_table_how_high_a_chain_of_walls_goes_and_that_a_top_12_m_up_is_out_of_
 			sim.step(keys.call())
 			highest = maxf(highest, sim.body.py)
 	note("highest feet: %.2f m off one wall, %.2f m off three, %.2f m over the mashers" % [one, three, highest])
-	ok(maxf(three, highest) + MoveSim.MANTLE_HEIGHT < 12.0, "a climb from %.2f m reaches a 12 m top" % maxf(three, highest))
+	ok(maxf(three, highest) + MoveSim.MANTLE_HEIGHT < 14.0, "a climb from %.2f m reaches a 14 m top" % maxf(three, highest))
 	ok(highest > 3.6, "the mashing never even boosted, so this proved nothing")
 
 func test_the_flight_ceiling_feet_never_rise_above_the_top_of_the_map_bounds() -> void:
@@ -900,7 +900,7 @@ func test_frozen_bodies_stand_still_and_keep_their_meter_filling() -> void:
 		MoveSim.step(sim.body, sim.make_input({"forward": 1.0, "sprint": true, "jump": true, "jump_pressed": i == 0}), sim.map, 1.0, true)
 	eq(sim.body.pos(), at, "position while frozen")
 	eq(sim.body.state, MoveBody.GROUNDED, "state while frozen")
-	between(sim.body.boost, 74, 76, "meter after half a second frozen")
+	between(sim.body.boost, 85, 87, "meter after half a second frozen")
 
 func test_bad_numbers_in_an_input_do_not_break_a_step() -> void:
 	var b := MoveBody.new()
@@ -1020,7 +1020,7 @@ func test_a_jump_is_a_jump_and_the_second_press_is_the_boost() -> void:
 	# Straight after landing the other half is there: a second full boost without waiting
 	var again := Sim.new(flat())
 	again.body.boost = 50.0
-	between(_apex_of(again), 3.95, 4.25, "half a tank is still a full boost jump")
+	between(_apex_of(again), 4.45, 4.75, "half a tank is still a full boost jump")
 	note("plain jump %.2f m; a boost started 0.25 s into the jump tops out at %.2f m; with half a tank %.2f m" % [top, top2, _apex_of(Sim.new(flat()))])
 
 func _apex_of(sim: Sim) -> float:

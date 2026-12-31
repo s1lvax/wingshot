@@ -192,7 +192,8 @@ static func apply_skin(root: Node, skin_id: String, glare: float = 0.3) -> void:
 			mesh.set_surface_override_material(s, painted[m])
 		if not had.is_empty():
 			mesh.set_meta(OWN, had)
-			mesh.set_instance_shader_parameter("part_at", WeaponView.local_xform(root, mesh).origin if mesh != root else Vector3.ZERO)
+			if not MatchManager.dedicated:
+				mesh.set_instance_shader_parameter("part_at", WeaponView.local_xform(root, mesh).origin if mesh != root else Vector3.ZERO)
 	if skin_id == "void":
 		for p: ShaderMaterial in painted.values():
 			p.set_shader_parameter("heart", _heart(root))

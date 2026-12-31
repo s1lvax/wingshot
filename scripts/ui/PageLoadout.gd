@@ -135,7 +135,7 @@ func _build_stage() -> void:
 	_top.mouse_filter = Control.MOUSE_FILTER_STOP
 	_top.gui_input.connect(_on_stage_input)
 	stage = Stage3D.new()
-	stage.fill = 0.95
+	stage.fill = 0.88 # (it stands turned: the near end reaches further out than its length says)
 	_scope.hide()
 	for c: Control in [stage, _scope]:
 		_top.add_child(c)
@@ -784,16 +784,18 @@ class PartCard extends Tile:
 			UI.draw_text(self, "head", Vector2(84, h * 0.5 + 8), "NONE", 21, ink)
 			return
 		var a: Dictionary = UIData.attachments()[id]
-		UIData.draw_fit(self, "head", Vector2(84, 23), str(a["name"]).to_upper() if id == "laser" else UIData.part_name(id), 21, ink, room - 18)
-		var y := 46.0
-		for effect: String in str(a.get("desc", "")).split(", "):
+		var effects := str(a.get("desc", "")).split(", ")
+		var top := roundf((h - 24.0 - effects.size() * 17.0) * 0.5) + 16.0 # name and effects stand in the middle of the card
+		UIData.draw_fit(self, "head", Vector2(84, top), str(a["name"]).to_upper() if id == "laser" else UIData.part_name(id), 21, ink, room - 18)
+		var y := top + 21.0
+		for effect: String in effects:
 			UIData.draw_fit(self, "body", Vector2(84, y), effect, 14, UI.TEXT if chosen or has_focus() else UI.MUTED, room)
 			y += 17
 		if locked:
 			var need := int(a["unlock_kills"])
 			var got := UIData.kills(weapon) if weapon != "" else 0
-			Icons.draw(self, "lock", Vector2(size.x - 24, 18), 13, UI.ACCENT)
-			UI.draw_text(self, "cond", Vector2(228, 23), "%d / %d KILLS" % [got, need], 13, UI.TEXT)
+			Icons.draw(self, "lock", Vector2(size.x - 24, top - 6), 13, UI.ACCENT)
+			UI.draw_text(self, "cond", Vector2(228, top), "%d / %d KILLS" % [got, need], 13, UI.TEXT)
 			draw_rect(Rect2(1, h - 4, size.x - 14, 3), Color(1, 1, 1, 0.12))
 			draw_rect(Rect2(1, h - 4, (size.x - 14) * clampf(got / float(need), 0.0, 1.0), 3), UI.TEXT)
 
@@ -867,7 +869,14 @@ class SkinCard extends Tile:
 	func _draw() -> void:
 		var ink := UIData.rarity_color(UIData.rarity_of(id))
 		UI.rail(self, size, chosen, has_focus(), ink)
-		UIData.draw_fit(self, "bold", Vector2(54, 33), UIData.skin_name(id), 16, UI.TEXT if not locked else UI.MUTED, size.x - 86)
+		var title := UIData.skin_name(id)
+		var tone := UI.TEXT if not locked else UI.MUTED
+		var gap := title.find(" ")
+		if gap > 0 and UI.text_w("bold", title, 16) > size.x - 86: # a long name takes two lines, not smaller letters
+			UI.draw_text(self, "bold", Vector2(54, 24), title.left(gap), 16, tone)
+			UI.draw_text(self, "bold", Vector2(54, 43), title.substr(gap + 1), 16, tone)
+		else:
+			UIData.draw_fit(self, "bold", Vector2(54, 33), title, 16, tone, size.x - 86)
 		if chosen or locked:
 			Icons.draw(self, "check" if chosen else "lock", Vector2(size.x - 24, 27), 15, UI.ACCENT if chosen else UI.DIM)
 

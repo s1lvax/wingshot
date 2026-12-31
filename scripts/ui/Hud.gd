@@ -78,11 +78,12 @@ var covered := false:
 	set(v):
 		if v != covered:
 			covered = v
+			markers.hushed = v
 			if v:
 				orders.open = false
 			queue_redraw()
-			for c: Control in [_upper, markers, center]:
-				Motion.to(c, "self_modulate:a" if c == markers else "modulate:a", 0.0 if v else 1.0, 0.1)
+			for c: Control in [_upper, center]:
+				Motion.to(c, "modulate:a", 0.0 if v else 1.0, 0.1)
 			_sub.position.y += 158.0 if v else -158.0 # the announcer's words, clear of the medals
 var _held: Array = [] # words that came meanwhile: said when the display is back
 var _lit: Dictionary = {} # the blocks that are on
@@ -153,7 +154,7 @@ func _ready() -> void:
 	add_child(orders)
 	UI.full(orders)
 	team_cash = HudParts.TeamCash.new()
-	_place(team_cash, Control.PRESET_TOP_LEFT, Vector2(28, 250), Vector2(236, 136))
+	_place(team_cash, Control.PRESET_TOP_LEFT, Vector2(28, 246), Vector2(264, 146))
 	chat = ChatBox.new(false)
 	_place(chat, Control.PRESET_BOTTOM_LEFT, Vector2(28, -396), Vector2(440, 210))
 	for c: Control in [top, radar, feed, vitals, weapon, thruster, eyes, call_out, prompt, orders, team_cash, chat]:
@@ -439,19 +440,21 @@ func _read_state() -> void:
 func _update_prompt(s: Dictionary) -> void:
 	var use := UI.action_key("interact")
 	if float(s["plant_progress"]) > 0.0:
-		prompt.set_state("", "PLANTING", float(s["plant_progress"]), MatchManager.PLANT_TIME_SEC * (1.0 - float(s["plant_progress"])))
+		var need := MatchManager.PLANT_TIME_SEC * (1.0 - float(s["plant_progress"]))
+		prompt.set_state("", "PLANTING", float(s["plant_progress"]), need, "bomb", "", MatchManager.mode == "snd" and MatchManager.phase_timer < need + 1.0)
 	elif float(s["defuse_progress"]) > 0.0:
 		var total: float = MatchManager.DEFUSE_TIME_KIT if s["has_kit"] else MatchManager.DEFUSE_TIME_NORMAL
-		prompt.set_state("", "DEFUSING", float(s["defuse_progress"]), total * (1.0 - float(s["defuse_progress"])))
+		var need := total * (1.0 - float(s["defuse_progress"]))
+		prompt.set_state("", "DEFUSING", float(s["defuse_progress"]), need, "defuse_kit" if s["has_kit"] else "bomb", "KIT" if s["has_kit"] else "", MatchManager.bomb_timer < need + 1.0)
 	elif bool(s["can_plant"]):
 		prompt.set_state(use, "PLANT")
 	elif bool(s["can_defuse"]):
 		prompt.set_state(use, "DEFUSE")
 	elif float(s.get("pickup_progress", 0.0)) > 0.0:
 		var prog := float(s["pickup_progress"])
-		prompt.set_state("", "PICKING UP " + str(s.get("pickup_weapon_name", "")), prog, MatchManager.PICKUP_TIME_SEC * (1.0 - prog))
+		prompt.set_state("", "PICKING UP " + str(s.get("pickup_weapon_name", "")).to_upper(), prog, MatchManager.PICKUP_TIME_SEC * (1.0 - prog))
 	elif bool(s.get("can_pickup_weapon", false)):
-		prompt.set_state(use, "HOLD TO PICK UP " + str(s.get("pickup_weapon_name", "")))
+		prompt.set_state(use, "HOLD TO PICK UP " + str(s.get("pickup_weapon_name", "")).to_upper())
 	elif MatchManager.mode == "snd" and MatchManager.phase == "buy":
 		prompt.set_state(UI.action_key("buy_menu"), "BUY")
 	else:
@@ -644,6 +647,8 @@ func _process(delta: float) -> void:
 			orders.open = false
 	if markers.visible:
 		markers.track()
+	if thruster.visible:
+		thruster.tick(delta)
 	_perf_acc += delta
 	if _perf_acc >= 0.25:
 		_perf_acc = 0.0
@@ -651,6 +656,8 @@ func _process(delta: float) -> void:
 	_since += delta
 	_beat += delta
 	orders.top_y = radar.position.y + radar.size.y + 30.0 + (28.0 * radar.objective_a if radar.objective != "" else 0.0)
+	if team_cash.visible:
+		orders.top_y = team_cash.position.y + team_cash.tall() + 8.0
 	if _beat < HALF_BEAT:
 		return
 	_beat = fmod(_beat, HALF_BEAT)

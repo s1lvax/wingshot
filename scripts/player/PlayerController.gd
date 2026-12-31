@@ -397,6 +397,11 @@ func _lean(vel: Vector3, look_yaw: float, on_floor: bool, delta: float) -> float
 	want += Feel.TURN_ROLL_DEG * clampf(turn_rate / Feel.TURN_ROLL_RATE, -1.0, 1.0) * clampf(Vector2(vel.x, vel.z).length() / MoveSim.SPRINT_SPEED - 0.6, 0.0, 1.0)
 	return _roll.step(Vector3(deg_to_rad(want), 0.0, 0.0), delta).x
 
+## Something throws the head about: degrees it tips (x) and nods (y) by before the neck brings it back. Never under "reduce motion".
+func _throw_head(deg: Vector3) -> void:
+	if not GameConfig.reduce_motion:
+		_roll.kick(deg * (PI / 180.0) * TAU * Feel.ROLL_FREQ * 2.0)
+
 ## The match moves the aim clock 60 times a second; the eye, the zoom and the sights go along with it at any frame rate:
 ## at the clock's own speed, and faster where it has jumped (another weapon in the hands).
 func _ease_aim(clock: float, id: String, delta: float) -> float:
@@ -753,11 +758,19 @@ func _process(delta: float) -> void:
 	if not input_locked and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not MatchManager.playback["active"]:
 		_apply_controller_look(delta)
 	is_crouching = c["crouching"]
+	if (c["move_state"] == "sliding") != is_sliding:
+		_throw_head(Vector3(-1.2, -0.8, 0.0) if not is_sliding else Vector3(0.9, 0.5, 0.0))
 	is_sliding = c["move_state"] == "sliding"
 	is_wallrunning = c["move_state"].begins_with("wallrun")
-	wallrun_side = 1.0 if c["move_state"] == "wallrun_right" else (-1.0 if c["move_state"] == "wallrun_left" else 0.0)
+	var side := 1.0 if c["move_state"] == "wallrun_right" else (-1.0 if c["move_state"] == "wallrun_left" else 0.0)
+	if side != wallrun_side: # the first foot throws the head over, the last one throws it back
+		_throw_head(Vector3(Feel.WALLRUN_ROLL_DEG * 0.22 * (side if side != 0.0 else -wallrun_side), -0.9 if side != 0.0 else 0.7, 0.0))
+	wallrun_side = side
 	if c["thrusting"] and not is_boosting:
 		GameConfig.rumble(0.35, 0.12, 0.09) # the valve, felt once in the hands; the weapon and the lens do the rest
+		_throw_head(Vector3(0.0, -0.7, 0.0))
+	elif is_boosting and not c["thrusting"] and not b.on_ground():
+		_throw_head(Vector3(0.0, 0.4, 0.0))
 	is_boosting = c["thrusting"]
 	var on_floor := b.on_ground()
 	var hspd := b.speed_xz()
@@ -793,8 +806,10 @@ func _process(delta: float) -> void:
 	var punch := aim_punch()
 	# A long-held scope sways: the whole view does, so the reticle stays where the shot will go
 	var sway := MatchManager.sway_of(c)
-	head.rotation = Vector3(pitch + punch.x + sway.y + _kick_pitch + land.y + _flinch.x + randf_range(-shake, shake), yaw + punch.y + sway.x + _kick_yaw + _flinch.y,
-		_lean(Vector3(b.vx, b.vy, b.vz), yaw, on_floor, delta) + _bob_roll + _flinch.z + randf_range(-shake, shake))
+	var tip := _lean(Vector3(b.vx, b.vy, b.vz), yaw, on_floor, delta)
+	var nod := _roll.value.y * (1.0 - ads_progress)
+	head.rotation = Vector3(pitch + punch.x + sway.y + _kick_pitch + land.y + nod + _flinch.x + randf_range(-shake, shake), yaw + punch.y + sway.x + _kick_yaw + _flinch.y,
+		tip + _bob_roll + _flinch.z + randf_range(-shake, shake))
 	camera.transform = Transform3D.IDENTITY
 
 	# Field of view opens with speed: sprint, slide, wall-run, thruster
@@ -807,7 +822,8 @@ func _process(delta: float) -> void:
 	push = maxf(push, Feel.FOV_SPRINT + Feel.FOV_MOMENTUM * speed_fx) if speed_fx > 0.0 else push
 	if GameConfig.reduce_motion:
 		push = 0.0
-	_fov_push = lerpf(_fov_push, push, 1.0 - exp(-Feel.FOV_SPEED * delta))
+	# (it opens with a rush and closes at leisure)
+	_fov_push = lerpf(_fov_push, push, 1.0 - exp(-Feel.FOV_SPEED * (1.5 if push > _fov_push else 0.9) * delta))
 	camera.fov = lerpf(GameConfig.base_fov + _fov_push, float(spec["ads_fov"]), smoothstep(0.0, 1.0, ads_progress))
 
 	if _vm_hidden_by_death:

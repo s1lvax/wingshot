@@ -19,15 +19,15 @@ const LOOKS := {
 	# Cold Atlantic overcast: a pale slate sun low over the river, silver mist in the valley, shade that stays cold too
 	# ("fill" is the colour mixed into the sky's light where the sun does not reach). Lighter and mistier than Aftermath.
 	"ribeira": {
-		"sun_bearing": 160.0, "sun_elevation": 25.0, "sun_color": Color(0.86, 0.92, 1.0), "sun_energy": 2.6,
-		"sun_angle": 2.0, "sun_disc": 0.8, "sun_glow": 0.40,
+		"sun_bearing": 160.0, "sun_elevation": 25.0, "sun_color": Color(0.86, 0.92, 1.0), "sun_energy": 3.4,
+		"sun_angle": 0.9, "sun_disc": 0.8, "sun_glow": 0.40,
 		"zenith": Color(0.40, 0.47, 0.54), "horizon": Color(0.70, 0.76, 0.80), "haze": Color(0.74, 0.80, 0.84),
 		"ground": Color(0.23, 0.26, 0.27), "haze_height": 0.20, "sky_energy": 1.08,
 		"cloud_cover": 0.70, "cloud_lit": Color(0.85, 0.89, 0.93), "cloud_dark": Color(0.55, 0.60, 0.65),
 		"ridges": 1.0, "ridge_color": Color(0.27, 0.32, 0.35),
-		"ambient": 1.18, "fill": Color(0.76, 0.85, 0.93), "fog_color": Color(0.69, 0.76, 0.81), "fog_density": 0.0036, "fog_sun": 0.15,
-		"vol_density": 0.0030, "vol_albedo": Color(0.83, 0.89, 0.94), "vol_sun": 0.22,
-		"exposure": 1.26, "white": 6.0, "glow": 0.32,
+		"ambient": 0.86, "bounce": 1.32, "fill": Color(0.76, 0.85, 0.93), "fog_color": Color(0.69, 0.76, 0.81), "fog_density": 0.0036, "fog_sun": 0.15,
+		"vol_density": 0.0030, "vol_albedo": Color(0.83, 0.89, 0.94), "vol_sun": 0.28,
+		"exposure": 1.32, "white": 6.0, "glow": 0.32,
 		"grade": {"contrast": 1.07, "saturation": 0.92, "greens": -0.32, "shadow_tint": Color(0.39, 0.50, 0.59),
 			"highlight_tint": Color(0.94, 0.98, 1.0), "tint_amount": 0.33, "vignette": 0.20},
 		"dust": Color(0.84, 0.89, 0.94), "birds": 16, "wetness": 0.55,
@@ -39,16 +39,17 @@ const LOOKS := {
 	},
 	# Overcast and cold after the fire, ash still in the air. The numbers are with the rest of what makes this map.
 	"aftermath": AftermathTune.LOOK,
-	# Dead port under a low sky: cold, wet, grey, sea mist between the stacks, almost no shadows.
+	# Dead port under a breaking sky: cold, wet, grey, sea mist between the stacks. The overcast has torn open to the
+	# south-east and a pale sun rakes down the container alleys: one side of every lane is lit, the other lies in shade.
 	"freight": {
-		"sun_bearing": 131.0, "sun_elevation": 40.0, "sun_color": Color(0.94, 0.96, 1.0), "sun_energy": 0.9,
-		"sun_angle": 5.0, "sun_disc": 0.0, "sun_glow": 0.25,
+		"sun_bearing": 131.0, "sun_elevation": 33.0, "sun_color": Color(0.92, 0.95, 1.0), "sun_energy": 2.3,
+		"sun_angle": 1.0, "sun_disc": 0.6, "sun_glow": 0.25,
 		"zenith": Color(0.42, 0.47, 0.52), "horizon": Color(0.66, 0.70, 0.73), "haze": Color(0.70, 0.74, 0.76),
 		"ground": Color(0.22, 0.24, 0.25), "haze_height": 0.16, "sky_energy": 1.15,
-		"cloud_cover": 0.95, "cloud_lit": Color(0.84, 0.86, 0.88), "cloud_dark": Color(0.56, 0.59, 0.62),
+		"cloud_cover": 0.84, "cloud_lit": Color(0.84, 0.86, 0.88), "cloud_dark": Color(0.56, 0.59, 0.62),
 		"ridges": 0.35, "ridge_color": Color(0.22, 0.26, 0.28),
-		"ambient": 1.15, "fog_color": Color(0.66, 0.71, 0.74), "fog_density": 0.0050, "fog_sun": 0.15,
-		"vol_density": 0.006, "vol_albedo": Color(0.86, 0.90, 0.92), "vol_sun": 0.3,
+		"ambient": 0.80, "bounce": 1.25, "fog_color": Color(0.66, 0.71, 0.74), "fog_density": 0.0050, "fog_sun": 0.15,
+		"vol_density": 0.006, "vol_albedo": Color(0.86, 0.90, 0.92), "vol_sun": 0.4,
 		"exposure": 1.05, "white": 5.0, "glow": 0.30,
 		"grade": {"contrast": 1.10, "saturation": 0.82, "greens": -0.12, "shadow_tint": Color(0.42, 0.52, 0.56),
 			"highlight_tint": Color(0.95, 0.98, 1.0), "tint_amount": 0.32, "vignette": 0.24},
@@ -56,14 +57,14 @@ const LOOKS := {
 	},
 	# Dry fortress under a cold high haze: bleached ash daylight on sandstone, dusty slate distance, hard shadows. No damp here.
 	"sandgate": {
-		"sun_bearing": 235.0, "sun_elevation": 54.0, "sun_color": Color(0.88, 0.93, 0.98), "sun_energy": 3.6,
+		"sun_bearing": 235.0, "sun_elevation": 54.0, "sun_color": Color(0.88, 0.93, 0.98), "sun_energy": 4.3,
 		"sun_angle": 0.5, "sun_disc": 5.0, "sun_glow": 0.35,
 		"zenith": Color(0.36, 0.43, 0.51), "horizon": Color(0.67, 0.71, 0.74), "haze": Color(0.73, 0.74, 0.73),
 		"ground": Color(0.39, 0.37, 0.34), "haze_height": 0.09, "sky_energy": 1.0,
 		"cloud_cover": 0.38, "cloud_lit": Color(0.86, 0.88, 0.90), "cloud_dark": Color(0.55, 0.59, 0.64),
 		"ridges": 0.6, "ridge_color": Color(0.37, 0.36, 0.35),
-		"ambient": 0.95, "fog_color": Color(0.70, 0.72, 0.73), "fog_density": 0.0018, "fog_sun": 0.2,
-		"vol_density": 0.002, "vol_albedo": Color(0.87, 0.88, 0.88), "vol_sun": 0.3,
+		"ambient": 0.72, "bounce": 1.3, "fog_color": Color(0.70, 0.72, 0.73), "fog_density": 0.0018, "fog_sun": 0.2,
+		"vol_density": 0.002, "vol_albedo": Color(0.87, 0.88, 0.88), "vol_sun": 0.45,
 		"exposure": 0.79, "white": 7.0, "glow": 0.26,
 		"grade": {"contrast": 1.10, "saturation": 0.72, "greens": -0.32, "shadow_tint": Color(0.42, 0.50, 0.58),
 			"highlight_tint": Color(0.88, 0.95, 1.0), "tint_amount": 0.45, "vignette": 0.18},
@@ -80,22 +81,26 @@ const LOOKS := {
 #   caster_min  = a dressing or prop mesh shorter than this (m) throws no sun shadow
 #   small_range = factor on the distance at which small meshes stop being drawn
 #   scale   = default render scale for the level (GameConfig.render_scale is what is used; the slider owns it)
+#   bias, bias_n = the sun shadow's offsets: as small as each level's shadow map allows, so feet, sills and posts stay attached
+#   thin    = a mesh shorter than this (m) and thinner than 25 cm throws no sun shadow
+#   trims   = how far (m) sills, cornices, balconies and posts throw one (ArchMesher.commit_casters), 0 = not at all
+#   surface = grain and broken edges on the walls: 0 off, 1 out to 15 m (world_surface.gdshader)
 #   density = GameConfig.detail_density: how much grass, litter and particles the other systems should place
 const QUALITY := {
-	"low": {"gi": "none", "volfog": 0, "ssao": false, "ssil": false, "ssr": false, "shadow_size": 2048, "splits": 1,
-		"shadow_dist": 30.0, "caster_min": 3.0, "small_range": 0.6, "soft": RenderingServer.SHADOW_QUALITY_HARD, "msaa": Viewport.MSAA_DISABLED,
+	"low": {"surface": 0.0, "gi": "none", "volfog": 0, "ssao": false, "ssil": false, "ssr": false, "shadow_size": 2048, "splits": 1,
+		"shadow_dist": 30.0, "caster_min": 3.0, "thin": 3.0, "trims": 0.0, "bias": 0.035, "bias_n": 1.2, "small_range": 0.6, "soft": RenderingServer.SHADOW_QUALITY_HARD, "msaa": Viewport.MSAA_DISABLED,
 		"ssaa": Viewport.SCREEN_SPACE_AA_FXAA, "glow": false, "dust": 0, "post": true, "auto_exposure": false,
 		"camp_shadows": false, "speed_fx": false, "scale": 0.67, "density": 0.35, "sharpen": 0.0, "water_detail": 0.0, "probes": false},
-	"medium": {"gi": "none", "volfog": 64, "ssao": true, "ssil": false, "ssr": false, "shadow_size": 4096, "splits": 2,
-		"shadow_dist": 50.0, "caster_min": 1.8, "small_range": 0.8, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "msaa": Viewport.MSAA_2X,
+	"medium": {"surface": 0.7, "gi": "none", "volfog": 64, "ssao": true, "ssil": false, "ssr": false, "shadow_size": 4096, "splits": 2,
+		"shadow_dist": 50.0, "caster_min": 1.3, "thin": 1.8, "trims": 22.0, "bias": 0.028, "bias_n": 1.0, "small_range": 0.8, "soft": RenderingServer.SHADOW_QUALITY_SOFT_LOW, "msaa": Viewport.MSAA_2X,
 		"ssaa": Viewport.SCREEN_SPACE_AA_DISABLED, "glow": true, "dust": 120, "post": true, "auto_exposure": true,
 		"camp_shadows": true, "scale": 1.0, "density": 0.7, "sharpen": 0.3, "water_detail": 1.0, "probes": true},
-	"high": {"gi": "sdfgi", "volfog": 64, "ssao": true, "ssil": false, "ssr": false, "shadow_size": 4096, "splits": 2,
-		"shadow_dist": 70.0, "caster_min": 1.0, "small_range": 1.0, "soft": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "msaa": Viewport.MSAA_2X,
+	"high": {"surface": 1.0, "gi": "sdfgi", "volfog": 64, "ssao": true, "ssil": false, "ssr": false, "shadow_size": 4096, "splits": 2,
+		"shadow_dist": 70.0, "caster_min": 0.7, "thin": 1.3, "trims": 30.0, "bias": 0.024, "bias_n": 0.95, "small_range": 1.0, "soft": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, "msaa": Viewport.MSAA_2X,
 		"ssaa": Viewport.SCREEN_SPACE_AA_SMAA, "glow": true, "dust": 220, "post": true, "auto_exposure": true,
 		"camp_shadows": true, "scale": 1.0, "density": 1.0, "sharpen": 0.35, "water_detail": 1.0, "probes": true},
-	"ultra": {"gi": "sdfgi", "volfog": 96, "ssao": true, "ssil": true, "ssr": true, "shadow_size": 8192, "splits": 4,
-		"shadow_dist": 110.0, "caster_min": 0.7, "small_range": 1.4, "soft": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "msaa": Viewport.MSAA_4X,
+	"ultra": {"surface": 1.4, "gi": "sdfgi", "volfog": 96, "ssao": true, "ssil": true, "ssr": true, "shadow_size": 8192, "splits": 4,
+		"shadow_dist": 110.0, "caster_min": 0.45, "thin": 0.9, "trims": 38.0, "bias": 0.022, "bias_n": 0.95, "small_range": 1.4, "soft": RenderingServer.SHADOW_QUALITY_SOFT_HIGH, "msaa": Viewport.MSAA_4X,
 		"ssaa": Viewport.SCREEN_SPACE_AA_SMAA, "glow": true, "dust": 320, "post": true, "auto_exposure": true,
 		"camp_shadows": true, "scale": 1.0, "density": 1.0, "sharpen": 0.35, "water_detail": 1.0, "probes": true},
 }
@@ -168,7 +173,7 @@ static func viewmodel_environment() -> Environment:
 		var l: Dictionary = current.look
 		_vm_env.sky = current.env.sky
 		_vm_env.ambient_light_color = (l["horizon"] as Color).lerp(l["zenith"], 0.35)
-		_vm_env.ambient_light_energy = float(l["ambient"]) * 0.8
+		_vm_env.ambient_light_energy = float(l["ambient"]) * 1.08
 		_vm_env.tonemap_mode = current.env.tonemap_mode
 		_vm_env.tonemap_exposure = current.env.tonemap_exposure
 		_vm_env.tonemap_white = current.env.tonemap_white
@@ -213,13 +218,13 @@ func _light_weapon(dt: float) -> void:
 	# the weapon's camera follows the player's, so the sun comes from where the sun is
 	_vm_sun.global_basis = Basis.looking_at(-sun_dir, Vector3.UP)
 	_vm_sun.light_color = look["sun_color"]
-	_vm_sun.light_energy = lerpf(0.0, float(look["sun_energy"]) * 0.42, _vm_lit)
+	_vm_sun.light_energy = lerpf(0.0, float(look["sun_energy"]) * 0.33, _vm_lit)
 	var fill: Color = look.get("fill", (look["horizon"] as Color))
 	_vm_fill.light_color = (look["zenith"] as Color).lerp(fill, 0.35 + 0.65 * _vm_roof)
 	_vm_fill.light_energy = lerpf(0.5, 0.26, _vm_roof)
 	if _vm_env != null:
 		_vm_env.ambient_light_color = (look["horizon"] as Color).lerp(look["zenith"], 0.35).lerp(fill, _vm_roof)
-		_vm_env.ambient_light_energy = float(look["ambient"]) * lerpf(lerpf(0.62, 0.8, _vm_lit), 0.42, _vm_roof)
+		_vm_env.ambient_light_energy = float(look["ambient"]) * lerpf(lerpf(0.84, 1.08, _vm_lit), 0.57, _vm_roof)
 
 ## True on the OpenGL renderer (old or integrated GPUs): no fog volumes, SDFGI, SSAO, SSR, FSR or auto exposure there.
 static func is_compatibility() -> bool:
@@ -244,6 +249,10 @@ static func auto_pick() -> String:
 ## Default render scale of a level: what the slider should jump to when the player picks that level.
 static func preset_render_scale(level: String) -> float:
 	return float((QUALITY.get(level, QUALITY["high"]) as Dictionary)["scale"])
+
+## Grain and relief of the map's surfaces on this level (ArchSurface.set_detail).
+static func surface_detail() -> float:
+	return float(quality()["surface"])
 
 static func preset_density(level: String) -> float:
 	return float((QUALITY.get(level, QUALITY["high"]) as Dictionary)["density"])
@@ -480,12 +489,12 @@ func _build_environment() -> void:
 	env.volumetric_fog_temporal_reprojection_enabled = true
 	env.volumetric_fog_temporal_reprojection_amount = 0.9
 
-	env.ssao_radius = 0.9
-	env.ssao_intensity = 1.6
-	env.ssao_power = 1.4
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 2.0
+	env.ssao_power = 1.5
 	env.ssao_detail = 0.5
-	env.ssao_light_affect = 0.12   # a little grounding in direct light too: contact shadow under small things
-	env.ssao_ao_channel_affect = 0.3
+	env.ssao_light_affect = 0.2   # a little grounding in direct light too: contact shadow under small things
+	env.ssao_ao_channel_affect = 0.45
 	env.ssil_radius = 4.0
 	env.ssil_intensity = 0.9
 
@@ -495,7 +504,7 @@ func _build_environment() -> void:
 	env.sdfgi_cascades = 4
 	env.sdfgi_min_cell_size = 0.3
 	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
-	env.sdfgi_energy = 1.6
+	env.sdfgi_energy = float(look.get("bounce", 1.6)) # the sky in the shade, on the levels that have it
 	env.sdfgi_normal_bias = 1.1
 	env.sdfgi_probe_bias = 1.1
 
@@ -515,8 +524,8 @@ func _build_environment() -> void:
 	env.set_glow_level(5, 0.0)
 	env.set_glow_level(6, 0.0)
 
-	env.ssr_max_steps = 48
-	env.ssr_fade_in = 0.2
+	env.ssr_max_steps = 64
+	env.ssr_fade_in = 0.12
 	env.ssr_fade_out = 2.5
 
 	_attrs = CameraAttributesPractical.new()
@@ -540,14 +549,11 @@ func _build_sun() -> void:
 	sun.light_energy = float(look["sun_energy"])
 	sun.light_angular_distance = float(look["sun_angle"])
 	sun.light_volumetric_fog_energy = float(look["vol_sun"])
-	sun.light_specular = 0.5 # a 2 degree hazy sun mirrored in glass must not white out a window
+	sun.light_specular = 0.9 # wet stone, glaze and bare steel answer to it; old window glass is kept dull by its own material
 	sun.light_cull_mask = 1 # the world; the first-person weapon has its own rig
 	sun.shadow_caster_mask = 1 # or the weapon view draws the whole weapon into every cascade for a light that never reaches it
 	sun.shadow_enabled = true
-	# Bias: small enough that feet, sills and thin posts stay attached; normal bias does the acne work.
-	sun.shadow_bias = 0.035
-	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.0
+	sun.shadow_blur = 0.8 # (the bias goes with the level: see QUALITY)
 	sun.directional_shadow_blend_splits = true
 	sun.directional_shadow_fade_start = 0.85
 	sun.directional_shadow_pancake_size = 20.0
@@ -594,8 +600,12 @@ func apply_quality() -> void:
 	# No occlusion culling: measured in a live match it cost the CPU 0.4 to 1.2 ms a frame and the GPU 0.4 ms, and saved
 	# less than that (docs/PERF.md)
 	vp.use_occlusion_culling = false
-	_tune_casters.call_deferred(float(q["caster_min"]), float(q["small_range"])) # deferred: the dressing is built after us
+	_tune_casters.call_deferred(float(q["caster_min"]), float(q["small_range"]), float(q["thin"]), float(q["trims"])) # deferred: the dressing is built after us
 	sun.directional_shadow_max_distance = float(q["shadow_dist"])
+	sun.shadow_bias = float(q["bias"])
+	sun.shadow_normal_bias = float(q["bias_n"])
+	if _map_root.has_method("set_surface_detail"):
+		_map_root.call("set_surface_detail", float(q["surface"]))
 	# two cascades: a sharp one to about 11 m, one soft one beyond (a hazy sun's far shadows are soft anyway)
 	sun.directional_shadow_split_1 = 0.07 if int(q["splits"]) >= 4 else 0.12
 	sun.directional_shadow_split_2 = 0.19
@@ -655,9 +665,10 @@ func _relay_dressing() -> void:
 
 ## Frame budget, part one: who throws a sun shadow and how far small things are drawn. Every caster is drawn again
 ## for each cascade, so the buildings cast through one plain mesh of their collision boxes (_build_solids) instead
-## of their detailed walls, and dressing or props shorter than `caster_min` cast nothing (SSAO grounds them).
+## of their detailed walls, their sills and balconies near the eye through one more a square (ArchMesher.commit_casters),
+## and dressing or props shorter than `caster_min` cast nothing (SSAO grounds them).
 ## Bodies and weapons are not under the map and are left alone.
-func _tune_casters(caster_min: float, small_range: float) -> void:
+func _tune_casters(caster_min: float, small_range: float, thin: float, trims: float) -> void:
 	# the market hall and the station keep their own shadows: the bars of their iron roofs are what the light falls through
 	var halls: Array[AABB] = []
 	for b: Dictionary in _data.get("buildings", []):
@@ -667,6 +678,10 @@ func _tune_casters(caster_min: float, small_range: float) -> void:
 	for n: Node in _map_root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if is_ancestor_of(mi):
+			continue
+		if mi.has_meta("trim_shadow"):
+			mi.visible = trims > 0.0
+			mi.visibility_range_end = trims
 			continue
 		if not mi.has_meta("ws_cast"):
 			mi.set_meta("ws_cast", mi.cast_shadow)
@@ -678,7 +693,7 @@ func _tune_casters(caster_min: float, small_range: float) -> void:
 			var arch := str(mi.get_parent().name) == "Architecture"
 			for h: AABB in halls:
 				arch = arch and not h.encloses(mi.global_transform * mi.get_aabb())
-			var small := longest < caster_min or (longest < 1.8 and minf(size.x, minf(size.y, size.z)) < 0.25)
+			var small := longest < caster_min or (longest < thin and minf(size.x, minf(size.y, size.z)) < 0.25)
 			mi.cast_shadow = (GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if arch or small
 				else GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 		# small things stop being drawn where haze and distance have already taken them
@@ -801,20 +816,20 @@ func _build_camp_lights() -> void:
 			root.add_child(spot)
 			spot.look_at_from_position(head_pos + (aim - head_pos).normalized() * 0.15, aim, Vector3.UP)
 			spot.light_color = col
-			spot.light_energy = AftermathTune.WORK_LAMP_ENERGY if map_id == "aftermath" else 14.0
+			spot.light_energy = AftermathTune.WORK_LAMP_ENERGY if map_id == "aftermath" else 17.0
 			spot.light_indirect_energy = 1.4
-			spot.light_volumetric_fog_energy = 0.5
+			spot.light_volumetric_fog_energy = 0.8
 			spot.spot_range = 17.0
 			spot.spot_angle = 52.0
 			spot.spot_angle_attenuation = 0.7
 			spot.spot_attenuation = 1.1
 			spot.light_size = 0.08
-			spot.light_specular = 0.3
+			spot.light_specular = 0.5
 			spot.light_cull_mask = 1
 			spot.shadow_caster_mask = 1
 			spot.shadow_enabled = ci == 0
-			spot.shadow_bias = 0.05
-			spot.shadow_normal_bias = 1.0
+			spot.shadow_bias = 0.03
+			spot.shadow_normal_bias = 0.8
 			spot.distance_fade_enabled = true
 			spot.distance_fade_begin = 60.0
 			spot.distance_fade_shadow = 45.0
@@ -825,7 +840,7 @@ func _build_camp_lights() -> void:
 			var spill := OmniLight3D.new()
 			spill.position = head_pos + Vector3(0, 0.1, 0)
 			spill.light_color = col
-			spill.light_energy = AftermathTune.WORK_LAMP_SPILL if map_id == "aftermath" else 1.6
+			spill.light_energy = AftermathTune.WORK_LAMP_SPILL if map_id == "aftermath" else 2.0
 			spill.omni_range = 5.0
 			spill.omni_attenuation = 1.6
 			spill.light_cull_mask = 1
@@ -1001,7 +1016,11 @@ func _build_fog_volumes() -> void:
 
 ## Covered passages no daylight reaches: named places of the map that get a row of soft warm lights with no shadow
 ## and no highlight, as if the day came in round the corner. Enough to tell a body from the wall at the far end.
-const FILL_PLACES := {"adega": 1.0, "arcada": 0.7, "viela": 0.6, "arco": 0.7, "beco_do_eletrico": 0.5}
+const FILL_PLACES := {"adega": 1.0, "arcada": 0.7, "viela": 0.6, "arco": 0.7, "beco_do_eletrico": 0.5, "a_garage": 0.75}
+## The same for covered places no map names, or where one row is not enough: Drydock's two spawn sheds, black inside
+## against the open yard, and the west end of Aftermath's garage.
+const FILL_SPOTS := {"freight": [[Vector3(-4.5, 2.4, 30.5), 0.7], [Vector3(4.5, 2.4, 30.5), 0.7], [Vector3(-4.5, 2.4, -30.5), 0.7], [Vector3(4.5, 2.4, -30.5), 0.7]],
+	"aftermath": [[Vector3(-5, 2.3, -28.5), 0.8], [Vector3(4, 2.3, -29.5), 0.8]]}
 
 func _build_fill_lights() -> void:
 	var root := Node3D.new()
@@ -1018,20 +1037,25 @@ func _build_fill_lights() -> void:
 		var n := maxi(1, roundi(length / 7.0))
 		for i in n:
 			var t := (float(i) + 0.5) / float(n)
-			var lamp := OmniLight3D.new()
-			lamp.position = Vector3(lerpf(mn.x, mx.x, t) if along_x else (mn.x + mx.x) * 0.5,
-				mn.y + minf((mx.y - mn.y) * 0.75, 2.3), (mn.z + mx.z) * 0.5 if along_x else lerpf(mn.z, mx.z, t))
-			lamp.light_color = look.get("fill", Color(1.0, 0.88, 0.72))
-			lamp.light_energy = float(FILL_PLACES[id])
-			lamp.omni_range = 8.5
-			lamp.omni_attenuation = 0.8
-			lamp.light_specular = 0.0
-			lamp.light_cull_mask = 1
-			lamp.shadow_enabled = false
-			lamp.light_volumetric_fog_energy = 0.0
-			lamp.distance_fade_enabled = true
-			lamp.distance_fade_begin = 55.0
-			root.add_child(lamp)
+			_fill_light(root, Vector3(lerpf(mn.x, mx.x, t) if along_x else (mn.x + mx.x) * 0.5,
+				mn.y + minf((mx.y - mn.y) * 0.75, 2.3), (mn.z + mx.z) * 0.5 if along_x else lerpf(mn.z, mx.z, t)), float(FILL_PLACES[id]))
+	for spot: Array in FILL_SPOTS.get(map_id, []):
+		_fill_light(root, spot[0], spot[1])
+
+func _fill_light(root: Node3D, at: Vector3, energy: float) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = look.get("fill", Color(0.80, 0.87, 0.94) if map_id == "freight" else Color(1.0, 0.88, 0.72))
+	lamp.light_energy = energy
+	lamp.omni_range = 8.5
+	lamp.omni_attenuation = 0.8
+	lamp.light_specular = 0.0
+	lamp.light_cull_mask = 1
+	lamp.shadow_enabled = false
+	lamp.light_volumetric_fog_energy = 0.0
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 55.0
+	root.add_child(lamp)
 
 ## Bars of sunlight in the dusty air of the halls with open iron roofs (market, station): slanted sheets of light
 ## from the roof line down along the sun's direction, one mesh a hall. The fog volumes alone cannot draw them, their
@@ -1178,8 +1202,8 @@ func _build_post() -> void:
 # ---------------------------------------------------------------------------------------------------------------
 
 const FAR_RADIUS := 330.0
-## Light in a closed room as a share of open shade outside. 0.3 keeps a dark-clad player readable at 40 m.
-const INTERIOR_FLOOR := 0.36
+## Light in a closed room as a share of open shade outside. 0.4 keeps a dark-clad player readable at 40 m.
+const INTERIOR_FLOOR := 0.49
 
 var _hn: FastNoiseLite
 

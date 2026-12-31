@@ -40,7 +40,7 @@ const GROUND_BRAKE := 42.0
 # In the air you steer a jump; you cannot stop or reverse it
 const AIR_ACCEL := 5.0
 const AIR_STEER := 7.0
-const AIR_BRAKE := 3.5
+const AIR_BRAKE := 3.0
 ## Speed the air carries: anything faster (a slide jump, a wall jump) bleeds down to this.
 const AIR_CARRY_SPEED := 7.7
 ## While the thrusters burn they lift, they do not carry: forward speed sags to this.
@@ -53,9 +53,9 @@ const COYOTE_TIME := 0.1
 
 # Thrusters carry a jump, they do not lift a standing body: a full meter is THRUST_TIME of sustained thrust.
 # While it burns, upward speed is held on a line that falls from TOP (full) to FLOOR (empty).
-const THRUST_TIME := 0.77
-const THRUST_TOP_VY := 7.2
-const THRUST_FLOOR_VY := 3.0
+const THRUST_TIME := 0.84
+const THRUST_TOP_VY := 7.4
+const THRUST_FLOOR_VY := 3.2
 ## A jump is a jump: the press that leaves the ground (or a wall) never burns fuel, however long it is held. The
 ## boost is the SECOND press, in the air, held for as long as it should burn.
 ## The tank holds two full boosts: a jump's allowance (THRUST_TIME of thrust, what the map's heights and gaps were
@@ -63,11 +63,11 @@ const THRUST_FLOOR_VY := 3.0
 const METER_JUMPS := 2.0
 const THRUST_BURST_ACCEL := 60.0
 ## Refill starts this long after the last use, and only on the ground.
-const BOOST_REGEN_DELAY := 0.4
-## Meter per second on the ground: empty to full in 2 s.
-const BOOST_REGEN_GROUND := 50.0
-## Meter per second while running on a wall: a third of a boost each second, so chained walls keep you up.
-const WALLRUN_REFUEL := 100.0 / METER_JUMPS / 3.0
+const BOOST_REGEN_DELAY := 0.25
+## Meter per second on the ground: empty to full in 1.39 s.
+const BOOST_REGEN_GROUND := 72.0
+## Meter per second while running on a wall: ~22.7/s, so chained walls keep you up.
+const WALLRUN_REFUEL := 100.0 / METER_JUMPS / 2.2
 
 const WALLRUN_SPEED := 8.5
 const WALLRUN_ACCEL := 30.0

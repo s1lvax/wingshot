@@ -36,6 +36,14 @@ var mid: bool = false
 ## The Low level: relief goes with the small parts, their stand-ins are always there, curves have fewer pieces.
 var lean: bool = false
 var triangles: int = 0
+## What stands out of the walls and is in no collision box: sills, cornices, balconies, posts, bars. Eight corners a piece,
+## by square of CHUNK_CAST metres. They throw the sun's shadow through one plain mesh a square (commit_casters), whatever
+## materials they are made of; the walls themselves throw it through the collision boxes (Atmosphere._build_solids).
+var _cast_bufs: Dictionary = {}
+var casting: bool = true
+const CHUNK_CAST := 16.0
+const CAST_LONG := 0.35    # a piece shorter than this, or thinner than CAST_THICK in two directions, throws none
+const CAST_THICK := 0.045
 var _bufs: Dictionary = {}
 
 func _buf(key: String, at: Vector3) -> Buf:
@@ -190,8 +198,35 @@ func rect(axis: int, dir: int, plane: float, u0: float, u1: float, v0: float, v1
 		else:
 			quad(Vector3(u0, plane, v0), Vector3(u1, plane, v0), Vector3(u1, plane, v1), Vector3(u0, plane, v1), s, PackedVector2Array(), g)
 
+## Square -> the corners of its pieces, as plain data for the load cache and for commit_casters().
+func casters() -> Dictionary:
+	var out := {}
+	for k: Vector2i in _cast_bufs:
+		out[k] = (_cast_bufs[k] as Buf).v
+	return out
+
+func _cast(p: PackedVector3Array) -> void:
+	if far or lean or mending or not casting:
+		return
+	var a := p[0].distance_to(p[1])
+	var b := p[0].distance_to(p[2])
+	var c := p[0].distance_to(p[4])
+	var longest := maxf(a, maxf(b, c))
+	var thick := a + b + c - longest - minf(a, minf(b, c))
+	if longest < CAST_LONG or thick < CAST_THICK or minf(a, minf(b, c)) > 1.6:
+		return
+	var mid_at := (p[0] + p[7]) * 0.5
+	var k := Vector2i(floori(mid_at.x / CHUNK_CAST), floori(mid_at.z / CHUNK_CAST))
+	var b8: Buf = _cast_bufs.get(k)
+	if b8 == null:
+		b8 = Buf.new()
+		_cast_bufs[k] = b8
+	b8.v.append_array(p)
+
 ## A box. `faces` names the sides to draw: x X y Y z Z (small letter = the low side).
 func box(mn: Vector3, mx: Vector3, s: ArchSkin, faces: String = "xXyYzZ") -> void:
+	_cast(PackedVector3Array([mn, Vector3(mn.x, mn.y, mx.z), Vector3(mn.x, mx.y, mn.z), Vector3(mn.x, mx.y, mx.z),
+		Vector3(mx.x, mn.y, mn.z), Vector3(mx.x, mn.y, mx.z), Vector3(mx.x, mx.y, mn.z), mx]))
 	if faces.contains("X"): rect(0, 1, mx.x, mn.z, mx.z, mn.y, mx.y, s)
 	if faces.contains("x"): rect(0, -1, mn.x, mn.z, mx.z, mn.y, mx.y, s)
 	if faces.contains("Z"): rect(2, 1, mx.z, mn.x, mx.x, mn.y, mx.y, s)
@@ -209,6 +244,7 @@ func joists(sp: ArchSpatial, bi: int, mn: Vector3, mx: Vector3, s: ArchSkin) -> 
 	ledge = 1000.0
 	var was := detail
 	detail = was or lean
+	casting = false   # indoors, under a floor that throws its own
 	var x := mn.x
 	while x < mx.x - 0.01:
 		var x1 := minf(mx.x, (floorf(x / 4.0 + 0.001) + 1.0) * 4.0)
@@ -229,6 +265,7 @@ func joists(sp: ArchSpatial, bi: int, mn: Vector3, mx: Vector3, s: ArchSkin) -> 
 			z = z1
 		x = x1
 	detail = was
+	casting = true
 
 ## A box given in a frame of its own (basis columns = its right, up and front), textured in that frame.
 func framed_box(center: Vector3, size: Vector3, basis: Basis, s: ArchSkin, faces: String = "xXyYzZ") -> void:
@@ -238,6 +275,10 @@ func framed_box(center: Vector3, size: Vector3, basis: Basis, s: ArchSkin, faces
 		for sy: float in [-1.0, 1.0]:
 			for sz: float in [-1.0, 1.0]:
 				l.append(Vector3(sx * h.x, sy * h.y, sz * h.z))
+	var corners := PackedVector3Array()
+	for p: Vector3 in l:
+		corners.append(center + basis * p)
+	_cast(corners)
 	var sets := {"X": [5, 4, 6, 7], "x": [0, 1, 3, 2], "Z": [1, 5, 7, 3], "z": [4, 0, 2, 6], "Y": [3, 7, 6, 2], "y": [0, 4, 5, 1]}
 	for f: String in sets:
 		if not faces.contains(f):
@@ -262,6 +303,10 @@ func framed_box(center: Vector3, size: Vector3, basis: Basis, s: ArchSkin, faces
 ## An upright cylinder (or cone frustum) with `n` sides, capped on top.
 func column(base: Vector3, r0: float, r1: float, height: float, n: int, s: ArchSkin, cap: bool = true) -> void:
 	var top := base + Vector3(0, height, 0)
+	var e0 := r0 * 0.66   # a square post inside the round one: a corner standing out would shade the post itself
+	var e1 := r1 * 0.66
+	_cast(PackedVector3Array([base + Vector3(-e0, 0, -e0), base + Vector3(-e0, 0, e0), top + Vector3(-e1, 0, -e1), top + Vector3(-e1, 0, e1),
+		base + Vector3(e0, 0, -e0), base + Vector3(e0, 0, e0), top + Vector3(e1, 0, -e1), top + Vector3(e1, 0, e1)]))
 	for i in n:
 		var a0 := TAU * float(i) / float(n)
 		var a1 := TAU * float(i + 1) / float(n)
@@ -344,6 +389,92 @@ func _append(dst: Buf, src: Buf) -> void:
 	dst.cu.append_array(src.cu)
 	for i in src.idx:
 		dst.idx.append(i + base)
+
+## The shadows of the small parts, near the eye only: how near is the level's business (Atmosphere._tune_casters).
+static func commit_casters(parent: Node3D, of: Dictionary) -> void:
+	if of.is_empty():
+		return
+	var six := PackedInt32Array([0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3])
+	var most := 0
+	for p: PackedVector3Array in of.values():
+		most = maxi(most, p.size() / 8)
+	var idx := PackedInt32Array()
+	idx.resize(most * 36)
+	for i in most:
+		for j in 36:
+			idx[i * 36 + j] = i * 8 + six[j]
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for k: Vector2i in of:
+		var pts: PackedVector3Array = of[k]
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = pts
+		arr[Mesh.ARRAY_INDEX] = idx.slice(0, pts.size() / 8 * 36)
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var mi := MeshInstance3D.new()
+		mi.name = "TrimShadow_%d_%d" % [k.x, k.y]
+		mi.mesh = mesh
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		mi.set_meta("trim_shadow", true)
+		parent.add_child(mi)
+
+const CONTACT_CELL := 0.5
+
+## How much of the space round every point of the map is solid, for the shader's contact shade: a small 3D picture
+## (x, z, height) of the boxes, half a metre a cell, blurred over about a metre. Drawn with Image fills and halved with
+## Image.resize, both native: a script loop over the cells took over a second.
+static func contact_volume(mins: PackedVector3Array, maxs: PackedVector3Array) -> Dictionary:
+	if mins.is_empty():
+		return {}
+	var lo := mins[0]
+	var hi := maxs[0]
+	for i in mins.size():
+		lo = lo.min(mins[i])
+		hi = hi.max(maxs[i])
+	lo = (lo / 2.0).floor() * 2.0 - Vector3.ONE * 2.0
+	hi = (hi / 2.0).ceil() * 2.0 + Vector3.ONE * 2.0
+	var fine := CONTACT_CELL * 0.5
+	var n := Vector3i(((hi - lo) / fine).round())
+	var layers: Array[Image] = []
+	for y in n.y:
+		layers.append(Image.create_empty(n.x, n.z, false, Image.FORMAT_L8))
+	for i in mins.size():
+		var a := Vector3i(((mins[i] - lo) / fine).round())
+		var b := Vector3i(((maxs[i] - lo) / fine).round())
+		var r := Rect2i(a.x, a.z, maxi(b.x - a.x, 1), maxi(b.z - a.z, 1))
+		for y in range(a.y, maxi(b.y, a.y + 1)):
+			layers[y].fill_rect(r, Color.WHITE)
+	var all := PackedByteArray()
+	for img: Image in layers:
+		img.resize(n.x / 2, n.z / 2, Image.INTERPOLATE_BILINEAR)
+		img.resize(n.x / 4, n.z / 4, Image.INTERPOLATE_BILINEAR)
+		img.resize(n.x / 2, n.z / 2, Image.INTERPOLATE_BILINEAR)
+		all.append_array(img.get_data())
+	# the same up and down: every layer as one row of a picture
+	var row := n.x / 2 * (n.z / 2)
+	var stack := Image.create_from_data(row, n.y, false, Image.FORMAT_L8, all)
+	stack.resize(row, n.y / 2, Image.INTERPOLATE_BILINEAR)
+	stack.resize(row, n.y / 4, Image.INTERPOLATE_BILINEAR)
+	stack.resize(row, n.y / 2, Image.INTERPOLATE_BILINEAR)
+	return {"bytes": stack.get_data(), "size": Vector3i(n.x / 2, n.z / 2, n.y / 2), "min": lo, "inv": Vector3.ONE / (hi - lo)}
+
+## The same as a texture for ArchSurface.contact.
+static func contact_texture(vol: Dictionary) -> Dictionary:
+	if vol.is_empty():
+		return {}
+	var size: Vector3i = vol["size"]
+	var bytes: PackedByteArray = vol["bytes"]
+	var layers: Array[Image] = []
+	for y in size.z:
+		layers.append(Image.create_from_data(size.x, size.y, false, Image.FORMAT_L8, bytes.slice(y * size.x * size.y, (y + 1) * size.x * size.y)))
+	var tex := ImageTexture3D.new()
+	tex.create(Image.FORMAT_L8, size.x, size.y, size.z, false, layers)
+	return {"tex": tex, "min": vol["min"], "inv": vol["inv"]}
 
 ## Builds the meshes under `parent`. Returns how many were made.
 func commit(parent: Node3D, surface: ArchSurface) -> int:

@@ -71,6 +71,7 @@ func _ready() -> void:
 	head.add_child(UI.spacer(0, true))
 	for kind: String in GALLERIES:
 		var tab := Tile.SubTab.new(GALLERIES[kind])
+		tab.size_flags_vertical = Control.SIZE_SHRINK_CENTER # its line stays under its word, however tall the row is
 		tab.pressed.connect(select.bind(kind))
 		head.add_child(tab)
 		_tabs[kind] = tab
@@ -295,7 +296,8 @@ func _finish() -> void:
 		equips[i].visible = can_wear(_items[i])
 		equips[i].chosen = equips[i].visible and is_on(_items[i])
 		equips[i].text = "EQUIPPED" if equips[i].chosen else "EQUIP"
-		equips[i].glass.idle_opacity = 0.94 # (they lie over the light in the case)
+		equips[i].glass.opacity = 0.96 # (they lie over the light in the case)
+		equips[i].glass.queue_redraw()
 	if theatre.prism > 0.5: # the show is over: its light sinks, and what was in it is easy to read
 		Motion.to(theatre, "inside", 0.6, 1.2)
 	refresh()
@@ -429,7 +431,7 @@ func _build_gallery() -> void:
 	space.name = "Spacer"
 	for btn: Tile in [_all, _apply_art]:
 		actions.add_child(btn)
-		btn.custom_minimum_size.x = 202
+		btn.custom_minimum_size.x = 226
 		btn.pressed.connect(_equip_art.bind(btn == _all))
 
 func select(kind: String) -> void:

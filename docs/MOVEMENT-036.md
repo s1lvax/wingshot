@@ -37,11 +37,11 @@ and the feet about 0.9 m above the floor at the launch.
 |---|---|---|
 | Plain jump (walking) | 4.35 | 4.75 |
 | Sprint jump | 4.69 | 5.94 |
-| Sprint jump + feather boost | 8.05 | 9.30 |
-| Sprint jump + full boost | 10.09 | 11.46 |
-| Wall-jump | 7.13 | 7.91 |
-| Wall-jump + feather boost | 9.32 | 10.23 |
-| Wall-jump + full boost | 10.61 | 11.68 |
+| Sprint jump + feather boost | 8.17 | 9.53 |
+| Sprint jump + full boost | 10.77 | 12.14 |
+| Wall-jump | 7.13 | 7.92 |
+| Wall-jump + feather boost | 9.47 | 10.48 |
+| Wall-jump + full boost | 11.30 | 12.27 |
 
 A feather boost is 0.25 s of thrust, started 0.2 s after the jump: about a third of the tank. The most found off a wall,
 over every start and length of the thrust, is 11.3 m. The launch drifts about 1 m away from the line of the wall before it
@@ -53,8 +53,8 @@ The widest alley, face to face, in which a jump off one wall catches the other w
 | Transfer | Width |
 |---|---|
 | Wall to wall | 4.23 |
-| Wall to wall + feather boost | 6.09 |
-| Wall to wall + full boost | 6.57 |
+| Wall to wall + feather boost | 6.20 |
+| Wall to wall + full boost | 6.97 |
 
 A far floor that is higher or lower changes the safe distance:
 
@@ -74,7 +74,7 @@ Metres above the floor the move starts from. *Ledge* adds the 1.25 m the hands r
 | Move | Feet | Ledge |
 |---|---|---|
 | Jump | 1.15 | 2.40 |
-| Jump + full boost (boost-up) | 4.11 | 5.36 |
+| Jump + full boost (boost-up) | 4.59 | 5.84 |
 
 With walls, the whole tank and perfect timing the feet get 7.05 m up off one wall (4.0 m before) and 9.4 m up between two
 walls 1.6 m apart (4.2 m before). Alleys of 3 m and wider give no more than one wall does. So a roof nobody may reach needs

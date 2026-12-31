@@ -23,6 +23,7 @@ var _took := 0.0
 var _placed := false
 var _hit := false
 var _lying := 0.0                                       # 0 tumbling, 1 along the floor
+var _down_for := 0.0                                    # seconds it has lain there
 var _was := Basis.IDENTITY                              # how it came down
 var _axis := Vector3.RIGHT                              # its top, once it lies
 var _roll := 0.0                                        # about that, 0: the label up
@@ -85,7 +86,7 @@ func follow(at: Vector3, floor_y: float, delta: float, id: int = 0, vel: Vector3
 		if thrown and velocity != Vector3.ZERO:
 			_tumble_with(T.SPIN[kind], 1.0, id)
 		elif _hit and known:
-			_tumble_with(1.0 / T.BOUNCE_ARM, T.BOUNCE_GRIP, id + roundi(at.length() * 97.0))
+			_tumble_with(1.0 / T.BOUNCE_ARM, T.BOUNCE_GRIP[kind], id + roundi(at.length() * 97.0))
 		_hit = _hit and not known
 		if _spin != Vector3.ZERO:
 			_turn = (Basis(_spin.normalized(), _spin.length() * delta) * _turn).orthonormalized()
@@ -117,7 +118,7 @@ func _tumble_with(rate: float, much: float, chance: int) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(chance)
 	var askew := Vector3(r.randf_range(-1.0, 1.0), r.randf_range(-1.0, 1.0), r.randf_range(-1.0, 1.0))
-	var fresh := ((across.normalized() + askew * T.SPIN_LEAN) * rate + askew * T.BOUNCE_KICK * (1.0 if much < 1.0 else 0.0)) * velocity.length()
+	var fresh: Vector3 = ((across.normalized() + askew * T.SPIN_LEAN[kind]) * rate + askew * T.BOUNCE_KICK[kind] * (1.0 if much < 1.0 else 0.0)) * velocity.length()
 	_spin = _spin.lerp(fresh.limit_length(T.SPIN_MOST[kind]), much)
 
 # On the floor: along it, across the way it goes, rolling as fast as it is moved
@@ -125,6 +126,7 @@ func _lie(level: Vector3, delta: float) -> void:
 	var radius: float = T.RADIUS[kind]
 	if _lying == 0.0:
 		_was = _turn
+		_down_for = 0.0
 		_axis = Vector3.UP.cross(level)
 		if _axis.length() < 0.05:                        # (straight down: the way its top leans)
 			_axis = Vector3(_turn.y.x, 0.0, _turn.y.z)
@@ -146,6 +148,10 @@ func _lie(level: Vector3, delta: float) -> void:
 	var up := Vector3.UP.rotated(_axis, _roll)
 	_spin = _axis * clampf(pace, -T.ROLL_MOST, T.ROLL_MOST)
 	_turn = Basis(_was.get_rotation_quaternion().slerp(Basis(_axis.cross(up), _axis, up).get_rotation_quaternion(), smoothstep(0.0, 1.0, _lying)))
+	_down_for += delta
+	var rocks := maxf(0.0, 1.0 - _down_for / T.WOBBLE_SEC)       # from one rim to the other, less each time, then dead still
+	if rocks > 0.0:
+		_turn = Basis(ahead, deg_to_rad(T.WOBBLE[kind]) * rocks * rocks * sin(_down_for * TAU * T.WOBBLE_HZ[kind])) * _turn
 
 ## How far under its middle the lowest point of a model is that is turned like this
 static func lowest(what: String, turn: Basis) -> float:

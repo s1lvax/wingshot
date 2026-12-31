@@ -28,6 +28,37 @@ const MOVES := 1 << 20                                  # numbers from here on a
 const ON_WALL := Vector3(0.30, -0.40, -0.12)            # where a hand feels its way along a wall, from its shoulder: the body leans 30 degrees away, so this is at the ribs
 const SHRUGS := 0.07                                    # metres a shoulder goes up, ahead or back to the butt of a rifle at the eye
 const FLAT_ON_WALL := Vector3(0.15, 0.30, -0.94)        # and its fingers
+# How each throwable is held and thrown: [seconds, palm from the shoulder, where the fingers point, where the palm faces]; it
+# leaves the hand at 0.20 s whichever it is. The flash is snapped from behind the ear, the smoke slung underarm from beside the
+# hip, the bottle held out upright and lobbed over the top. "turn" and "lean" are the chest's, degrees to the right and radians
+# ahead; they are nothing again when the throw is over. "prime": what a free left hand does to it: [seconds, how far it is there].
+const THROWS := {
+	"flash": {"keys": [
+		[0.0, Vector3(0.09, 0.0, -0.17), Vector3(-0.15, 1.0, -0.05), Vector3(-0.35, -0.05, -1.0)],
+		[0.10, Vector3(0.15, 0.12, 0.05), Vector3(-0.15, 0.85, 0.52), Vector3(-0.35, 0.52, -0.85)],
+		[0.20, Vector3(0.0, 0.20, -0.48), Vector3(-0.15, 0.66, -0.75), Vector3(-0.35, -0.75, -0.66)],
+		[0.34, Vector3(-0.20, -0.10, -0.42), Vector3(-0.15, -0.13, -0.99), Vector3(-0.35, -0.99, 0.13)]],
+		"turn": [[0.0, 12.0], [0.10, 34.0], [0.21, -22.0], [0.29, -18.0], [0.42, 0.0]], "lean": [[0.0, 0.0], [0.10, -0.06], [0.22, 0.13], [0.42, 0.0]],
+		"pole": [[0.0, -0.6], [0.09, 0.35], [0.20, 0.1], [0.36, -0.6]],
+		"prime": [[0.05, 0.0], [0.20, 1.0], [0.29, 1.0], [0.36, 0.0]], "at": Vector3(-0.055, 0.045, -0.02), "off": Vector3(-0.15, -0.02, 0.05)},
+	"smoke": {"keys": [
+		[0.0, Vector3(0.07, -0.27, -0.24), Vector3(-0.35, 0.10, -0.95), Vector3(-1.0, 0.0, 0.3)],
+		[0.10, Vector3(0.15, -0.42, 0.13), Vector3(0.05, -0.92, 0.35), Vector3(-1.0, -0.1, -0.2)],
+		[0.20, Vector3(0.02, -0.06, -0.50), Vector3(-0.10, -0.05, -1.0), Vector3(-0.75, 0.65, -0.05)],
+		[0.34, Vector3(-0.10, 0.17, -0.40), Vector3(-0.25, 0.75, -0.60), Vector3(-0.60, 0.45, 0.65)]],
+		"turn": [[0.0, 6.0], [0.10, 28.0], [0.21, -12.0], [0.30, -9.0], [0.42, 0.0]], "lean": [[0.0, 0.0], [0.10, 0.12], [0.24, 0.05], [0.42, 0.0]],
+		"pole": [[0.0, -0.8], [0.10, -0.2], [0.20, -0.7], [0.36, -0.8]],
+		"prime": [[0.08, 0.0], [0.24, 1.0], [0.36, 1.0], [0.45, 0.0]], "at": Vector3(-0.055, 0.060, -0.01), "off": Vector3(-0.16, -0.12, 0.10)},
+	"molly": {"keys": [
+		[0.0, Vector3(0.17, -0.02, -0.25), Vector3(-0.25, 0.20, -0.95), Vector3(-1.0, 0.0, 0.2)],
+		[0.10, Vector3(0.20, 0.17, 0.09), Vector3(-0.15, 0.66, 0.75), Vector3(-0.45, 0.75, -0.60)],
+		[0.20, Vector3(0.0, 0.32, -0.38), Vector3(-0.15, 0.90, -0.40), Vector3(-0.40, -0.40, -0.90)],
+		[0.34, Vector3(-0.30, -0.26, -0.36), Vector3(-0.20, -0.45, -0.90), Vector3(-0.35, -0.90, 0.45)]],
+		"turn": [[0.0, 16.0], [0.10, 44.0], [0.22, -30.0], [0.30, -24.0], [0.42, 0.0]], "lean": [[0.0, 0.0], [0.10, -0.11], [0.24, 0.20], [0.42, 0.0]],
+		"pole": [[0.0, -0.7], [0.09, 0.45], [0.20, 0.3], [0.36, -0.6]],
+		"prime": [[0.10, 0.0], [0.28, 1.0], [0.50, 1.0], [0.66, 0.0]], "at": Vector3(-0.075, 0.105, -0.03), "off": Vector3(-0.05, -0.20, 0.04)},
+}
+const COUNTERS := [[0.0, Vector3.ZERO], [0.10, Vector3(-0.05, 0.12, -0.16)], [0.21, Vector3(0.02, -0.06, 0.10)], [0.42, Vector3.ZERO]]      # and a free left hand to the throw: out at the target, then in to the ribs
 const HALF_ROUND := Basis(Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1))      # a bone's axes (left, up, ahead) seen as (right, up, back)
 
 ## Goes from one place to the next without a jump: told where it should be and what keeps it there, it leaves from where
@@ -122,6 +153,9 @@ var glance: float = 0.0                  ## 0..1 the eyes on the hands' work
 var moves := AvatarMoves.new()
 
 var _p: AvatarPose
+var _thrown := "flash"                   # the last throwable in the hand
+var _primed: float = 0.0                 # for how long it has been there
+var _held_turn: float = 0.0              # how far the chest is turned for it, degrees
 var _h := PackedFloat32Array()           # the hold as it is, and how fast it changes
 var _hv := PackedFloat32Array()
 var _flat := Basis()                     # the shooter's axes in the skeleton
@@ -178,6 +212,7 @@ func settle(dt: float) -> void:
 		moves.play(gun, "draw", clampf((swap - 0.08) / (swap_sec - 0.08), 0.0, 1.0), rounds, _p.ads, 0.0, dt)
 	else:
 		moves.play(gun, "", 0.0, rounds, _p.ads, charge, dt)
+	moves.feels(_p.thrust, _p.wall, _p.ads)
 	if _h.is_empty() or dt >= 0.9:
 		_h = goal.duplicate()
 		_hv.resize(_h.size())
@@ -194,10 +229,14 @@ func settle(dt: float) -> void:
 	chest_turn = lerpf(_h[AvatarHolds.BLADE] - 0.3 * moves.turn.y, deg_to_rad(hold["aim"][0]), _aimed()) + deg_to_rad(kick[2]) * _p.recoil
 	chest_lean = -deg_to_rad(kick[3]) * _p.recoil
 	if throw_at >= 0.0:
-		chest_turn += deg_to_rad(ViewmodelRig.curve([[0.0, 12.0], [0.10, 40.0], [0.22, -26.0], [0.36, -20.0], [0.60, 0.0]], throw_at))
-		chest_lean += ViewmodelRig.curve([[0.0, 0.0], [0.10, -0.10], [0.24, 0.20], [0.60, 0.0]], throw_at)
-	elif nade != null:
-		chest_turn += deg_to_rad(12.0)
+		_held_turn = float(THROWS[_what()]["turn"][0][1])
+		chest_turn += deg_to_rad(ViewmodelRig.curve(THROWS[_what()]["turn"], throw_at))
+		chest_lean += ViewmodelRig.curve(THROWS[_what()]["lean"], throw_at)
+		if throw_at > 0.1:
+			_held_turn = 0.0
+	else:
+		_held_turn = lerpf(_held_turn, float(THROWS[_what()]["turn"][0][1]) if nade != null else 0.0, 1.0 - exp(-14.0 * dt))
+		chest_turn += deg_to_rad(_held_turn)
 	if stroke >= 0.0:
 		chest_turn += deg_to_rad(ViewmodelRig.curve([[0.0, 0.0], [0.07, -42.0], [0.21, 24.0], [0.29, 26.0], [0.50, 0.0]] if backhand
 			else [[0.0, 0.0], [0.05, 22.0], [0.19, -46.0], [0.27, -48.0], [0.50, 0.0]], stroke))
@@ -241,6 +280,7 @@ func solve(dt: float) -> void:
 	var kind: StringName = gun.hold["kind"]
 	var id := 16 * gun.no
 	var busy := nade != null or throw_at >= 0.0                     # the right hand has a throwable
+	_primed = _primed + dt if nade != null and throw_at < 0.0 else 0.0
 	var let_go := maxf(0.34 * swap_sec, 0.10) if old != null else 0.0      # until then the old weapon is still in a hand: a rifle in the left, others in the right
 	var slung: bool = old != null and old.hold["kind"] == &"rifle"
 	var changes := old != null or fetches
@@ -338,7 +378,7 @@ func solve(dt: float) -> void:
 		what = THROW
 		hand = s.basis
 		palm = s.origin
-		pole = Vector3(0.8, ViewmodelRig.curve([[0.0, -0.6], [0.09, 0.35], [0.20, 0.1], [0.36, -0.6]], throw_at), 0.25)
+		pole = Vector3(0.8, ViewmodelRig.curve(THROWS[_what()]["pole"], throw_at), 0.25)
 		curl = Vector2(0.75, 0.6) if throw_at < 0.19 else Vector2(0.15, 0.1)
 	elif old != null and swap < let_go and not slung:
 		what = GRIP + 16 * old.no
@@ -433,6 +473,8 @@ func solve(dt: float) -> void:
 		palm = sh_l + (Vector3(0.07, -0.05, -0.33) if kind == &"knife" else Vector3(0.13, -0.19, -0.23))
 		if stroke >= 0.0:      # it comes in to cover the chin while the other one cuts
 			palm += Vector3(0.05, 0.02, 0.14) * ViewmodelRig.curve([[0.0, 0.0], [0.12, 1.0], [0.27, 1.0], [0.50, 0.0]], stroke)
+		if busy:
+			palm = _free_hand(palm)
 		hand = _p._hand_basis(0, Vector3(0.25, 0.75, -0.5), Vector3(0.95, -0.1, 0.0)) if kind == &"knife" else _p._hand_basis(0, Vector3(0.8, 0.35, -0.5), Vector3(0.5, 0.0, 0.85))
 		curl = Vector2(0.35, 0.3)
 	else:
@@ -617,13 +659,33 @@ func _on_the_way(s: int, way: Array, at: Vector3, b: Basis, dt: float) -> Array:
 	var open: float = (way[3] as Dictionary).get("open", 0.6 if way[0] != way[4] else 0.0)
 	return [what, to[1], to[2], 0.0, (from[4] as Vector2).lerp(to[4], smoothstep(0.3, 1.0, u)) * (1.0 - 0.8 * open * smoothstep(0.0, 0.28, u) * (1.0 - smoothstep(0.62, 1.0, u)))]
 
-## The throwable: held up beside the chest, back behind the ear, over and out of the hand at 0.20 s, through and down.
+## Which throwable it is about, also in the moment after that has left the hand.
+func _what() -> String:
+	if is_instance_valid(nade):
+		_thrown = nade.scene_file_path.get_file().get_basename()
+	return _thrown if THROWS.has(_thrown) else "flash"
+
+## The throwable: held ready, back, forward and out of the hand at 0.20 s, through and down.
 func _throwing(shoulder: Vector3) -> Transform3D:
-	var t := throw_at
-	var c := func(a: float, b: float, d: float, e: float) -> float: return ViewmodelRig.curve([[0.0, a], [0.10, b], [0.20, d], [0.34, e]], t)
-	var at := shoulder + Vector3(c.call(0.09, 0.13, -0.02, -0.26), c.call(0.0, 0.14, 0.25, -0.22), -c.call(0.16, -0.05, 0.47, 0.40))
-	var over: float = c.call(0.45, 1.05, -0.35, -1.2)      # how far the hand is laid back
-	return Transform3D(_p._hand_basis(1, Vector3(-0.15, cos(over - 0.5), sin(over - 0.5)), Vector3(-0.35, sin(over - 0.5), -cos(over - 0.5))), at)
+	var keys: Array = THROWS[_what()]["keys"]
+	var i := 1
+	while i < keys.size() - 1 and throw_at > float(keys[i][0]):
+		i += 1
+	var u := smoothstep(float(keys[i - 1][0]), float(keys[i][0]), throw_at)
+	var c := func(k: int) -> Vector3: return (keys[i - 1][k] as Vector3).lerp(keys[i][k], u)
+	return Transform3D(_p._hand_basis(1, c.call(2), c.call(3)), shoulder + c.call(1))
+
+## A left hand with nothing to hold: it pulls the pin or lights the rag, and swings against the throw.
+func _free_hand(home: Vector3) -> Vector3:
+	var how: Dictionary = THROWS[_what()]
+	if throw_at >= 0.0:
+		var i := 1
+		while i < COUNTERS.size() - 1 and throw_at > float(COUNTERS[i][0]):
+			i += 1
+		return home + (COUNTERS[i - 1][1] as Vector3).lerp(COUNTERS[i][1], smoothstep(float(COUNTERS[i - 1][0]), float(COUNTERS[i][0]), throw_at))
+	var done: float = how["prime"][2][0]      # from here on it takes the pin, or the lighter, away with it
+	var away := smoothstep(done, done + 0.07, _primed) * (1.0 - smoothstep(done + 0.07, done + 0.34, _primed))
+	return home.lerp(_hands[1].at + (how["at"] as Vector3), ViewmodelRig.curve(how["prime"], _primed)) + (how["off"] as Vector3) * away
 
 const BACK := 0.05        # seconds into a stroke: the arm is as far back as it goes, and the blade is where it cuts
 const LANDS := 0.125
@@ -771,13 +833,30 @@ func _bring(dt: float, inv: Basis) -> void:
 	_idle = clip if _busy_for < 0.9 else _idle.lerp(clip, 1.0 - exp(-dt))
 	_fiddle = (clip - _idle).limit_length(0.09)
 
-## A hand on it: the left one keeps it steady; the right one carries it down with the left, and then works on top of it.
+const CUTS := 1.34        # seconds for each wire, as its owner sees it (sets/Body.gd)
+const KEYS := [Vector2(-0.018, 0.0), Vector2(0.016, -0.014), Vector2(0.0, 0.018), Vector2(0.018, 0.012)]      # where the finger goes on the keypad
+
+## A hand on it. Both carry a bomb down; then the left one keeps it steady while the right one types. To defuse, the left one
+## has a wire out and pulls it clear when the right one, sawing at it, is through.
 func _at_work(s: int) -> Array:
 	var side := -1.0 if s == 0 else 1.0
 	var on := _thing if s == 0 or bomb == null or _busy_for > 0.58 else IN_FRONT      # the right hand waits for it there
-	if s == 1 and _busy_for > (1.0 if bomb != null else 0.0):
-		var press := maxf(0.0, sin(_busy_for * 9.0)) * 0.03
-		return [ARM + 16, _thing + Vector3(0.05 + _fiddle.x, 0.30 + press, 0.04 + _fiddle.z), _p._hand_basis(1, Vector3(-0.25, -0.5, -0.8), Vector3(-0.1, -0.8, 0.5)), Vector2(0.45, 0.35)]
+	if bomb == null:
+		var cut := fposmod(_busy_for - 0.4, CUTS)
+		var works := smoothstep(0.35, 0.7, _busy_for)
+		if s == 1:
+			var saws := smoothstep(0.22, 0.32, cut) * (1.0 - smoothstep(0.90, 0.95, cut))
+			var off := (1.0 - saws) * works
+			return [ARM + 16, _thing + Vector3(0.075 + 0.028 * sin(cut * 30.0) * saws + 0.03 * off, 0.26 + 0.045 * off, 0.03 + 0.03 * off) + _fiddle * 0.3,
+				_p._hand_basis(1, Vector3(-0.75, -0.35, -0.55), Vector3(-0.35, -0.85, 0.25)), Vector2(0.75, 0.7)]
+		var clear := smoothstep(0.94, 1.06, cut) * (1.0 - smoothstep(1.12, 1.34, cut)) * works
+		return [ARM, _thing + Vector3(-0.115, 0.26, 0.02) + Vector3(-0.07, 0.10, 0.07) * clear + _fiddle * 0.2,
+			_p._hand_basis(0, Vector3(0.60, -0.55, -0.60), Vector3(0.55, -0.75, 0.30)), Vector2(lerpf(0.55, 0.25, smoothstep(1.06, 1.14, cut) * clear), 0.5)]
+	if s == 1 and _busy_for > 1.0:
+		var beat := (_busy_for - 1.0) * 2.6
+		var key: Vector2 = (KEYS[int(beat) % KEYS.size()] as Vector2).lerp(KEYS[(int(beat) + 1) % KEYS.size()], smoothstep(0.55, 0.95, fposmod(beat, 1.0)))
+		var press := smoothstep(0.10, 0.30, fposmod(beat, 1.0)) * (1.0 - smoothstep(0.38, 0.60, fposmod(beat, 1.0)))      # down, and held there a moment
+		return [ARM + 16, _thing + Vector3(0.05 + key.x, 0.325 - 0.035 * press, 0.04 + key.y) + _fiddle * 0.3, _p._hand_basis(1, Vector3(-0.25, -0.5, -0.8), Vector3(-0.1, -0.8, 0.5)), Vector2(0.45, 0.35)]
 	return [ARM, on + Vector3(0.165 * side, 0.24, 0.04), _p._hand_basis(s, Vector3(-0.15 * side, -0.35, -0.9), Vector3(-0.95 * side, -0.2, 0.0)), Vector2(0.3, 0.3)]
 
 func _place(n: Node3D, at: Vector3, b: Basis) -> void:

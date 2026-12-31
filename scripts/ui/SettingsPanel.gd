@@ -79,11 +79,31 @@ func _slider(page: Control, title: String, from: float, to: float, step: float, 
 	page.add_child(s)
 
 func _choice(page: Control, title: String, options: Array, current: Variant, apply: Callable) -> void:
-	var st := Stepper.make(title, options, current)
+	var st := Choice.new()
+	st.title = title.to_upper()
+	st.options = options
+	st.custom_minimum_size.y = 56
+	st.set_value(current)
 	st.picked.connect(func(x: Variant) -> void:
 		apply.call(x)
 		GameConfig.save_settings())
 	page.add_child(st)
+
+## One of a few, as a row of this panel: the same letters, height and right-hand column as the sliders beside it.
+class Choice extends Stepper:
+	func _zone() -> float:
+		return size.x - Slide.WORDS - 18.0 - minf(Slide.RAIL, size.x * 0.42)
+	func _draw() -> void:
+		var on := has_focus()
+		var y := size.y * 0.5
+		var a := _zone()
+		var b := size.x - 20.0
+		UIData.draw_fit(self, "head", Vector2(20, y + 8), title, 23, UI.TEXT if on else Color(UI.TEXT, 0.78), a - 36.0)
+		for side: float in [-1.0, 1.0]:
+			var x := (a + 7.0 if side < 0.0 else b - 7.0) + (_kick * 4.0 if side * _kick > 0.0 else 0.0)
+			draw_polyline(PackedVector2Array([Vector2(x, y - 7), Vector2(x + 7 * side, y), Vector2(x, y + 7)]), UI.ACCENT if on else UI.MUTED, 2, true)
+		if not options.is_empty():
+			UIData.draw_fit(self, "head", Vector2(a + 20, y + 8), str(options[index][1]).to_upper(), 23, UI.TEXT, b - a - 40.0, HORIZONTAL_ALIGNMENT_CENTER)
 
 # ---------- the sections ----------
 

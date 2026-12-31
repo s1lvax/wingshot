@@ -508,6 +508,31 @@ static func num_w(kind: String, text: String, size: int) -> float:
 static func text_w(kind: String, text: String, size: int) -> float:
 	return font(kind).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs(size)).x
 
+## The plain field you type in: a pale inset, no frame until it has the focus.
+static func dress_field(edit: LineEdit, size: int, pad: int) -> void:
+	edit.add_theme_font_override("font", font("body"))
+	edit.add_theme_font_size_override("font_size", size)
+	edit.add_theme_color_override("font_color", TEXT)
+	edit.add_theme_color_override("font_placeholder_color", MUTED)
+	for st: String in ["normal", "focus", "read_only"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(1, 1, 1, 0.09 if st == "focus" else 0.05)
+		sb.border_color = Color(ACCENT, 0.8) if st == "focus" else Color(1, 1, 1, 0.12)
+		sb.set_border_width_all(1)
+		sb.content_margin_left = pad
+		sb.content_margin_right = pad
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+		edit.add_theme_stylebox_override(st, sb)
+
+## A text cut to a width, with three dots where it goes on. For lists, where every line has to stay the same size.
+static func cut(kind: String, text: String, size: int, width: float) -> String:
+	if text_w(kind, text, size) <= width:
+		return text
+	while text != "" and text_w(kind, text + "...", size) > width:
+		text = text.left(-1).strip_edges(false)
+	return text + "..."
+
 ## Shadowed text for anything that sits directly on the 3D picture.
 static func draw_text_sh(ci: CanvasItem, kind: String, pos: Vector2, text: String, size: int, color: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, width: float = -1.0) -> void:
 	_string(ci, kind, pos + Vector2(0, 1.2), text, size, Color(0, 0, 0, 0.7 * color.a), align, width)

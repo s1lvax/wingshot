@@ -57,12 +57,15 @@ static func give(b: Avatar, pose: String, later := 0.0) -> MenuPose:
 	b._skeleton.add_child(m)
 	m._measure()
 	b._mesh.set_surface_override_material(0, _worn(b))
-	b._mesh.set_instance_shader_parameter(&"paint", 0.5)      # the side's colour is laid on for 60 m, not for a portrait
+	if not MatchManager.dedicated:
+		b._mesh.set_instance_shader_parameter(&"paint", 0.5)      # the side's colour is laid on for 60 m, not for a portrait
 	b._skeleton.skeleton_updated.connect(m._show_back)         # after the body's own, which tells of the pose under this one
 	return m
 
 ## Tells the body's shader where the back is, so the pack is pressed flat and keeps its cloth.
 func _show_back() -> void:
+	if MatchManager.dedicated:
+		return
 	_b._mesh.set_instance_shader_parameter(&"chest_pos", gp[UPPER] / _unit)
 	_b._mesh.set_instance_shader_parameter(&"back_dir", -gb[UPPER].z)
 

@@ -55,11 +55,51 @@ const LAYERS := {
 	"corrugated": {"tile": 1.2, "tint": 1, "metal": 0.35, "macro": 0.5, "dirt": 0.5, "wsize": 0.9, "wgrain": 3.0},
 	"cracked": {"tile": 3.4, "tint": 1, "macro": 0.9, "dirt": 0.8, "crack": 0.6, "wsize": 1.6},
 }
+# Seen from arm's length: [grain (detail_<name>.png, tools/gen_world_detail.py), metres it covers, its strength,
+# factor on the picture's roughness, shine (SPECULAR), factor on the picture's relief, how thick the layer breaks off].
+# Chalk is dull, glaze is sharp, steel is between: the pictures alone keep all of them near the middle.
+const FINISH := {
+	"plaster": ["plaster", 0.62, 0.95, 1.03, 0.28, 1.35, 1.0],
+	"stone": ["stone", 0.55, 0.5, 0.93, 0.4, 1.15, 1.0],
+	"granite": ["stone", 0.5, 0.45, 0.86, 0.45, 1.1, 1.0],
+	"granite_slab": ["stone", 0.5, 0.55, 0.8, 0.45, 1.7, 1.0],
+	"cobble": ["stone", 0.45, 0.6, 0.86, 0.45, 1.4, 1.0],
+	"asphalt": ["stone", 0.4, 0.85, 1.08, 0.4, 1.4, 1.0],
+	"sand": ["stone", 0.6, 0.4, 1.0, 0.25, 1.1, 1.0],
+	"wood": ["plaster", 0.45, 0.4, 1.0, 0.35, 1.5, 0.4],
+	"wood_painted": ["plaster", 0.5, 0.4, 1.0, 0.45, 1.2, 0.35],
+	"cloth": ["plaster", 0.35, 0.2, 1.35, 0.2, 1.4, 0.3],
+	"brick": ["stone", 0.6, 0.6, 1.6, 0.32, 1.7, 1.0],
+	"concrete": ["stone", 0.62, 0.6, 1.5, 0.38, 2.2, 0.9],
+	"cracked": ["stone", 0.62, 0.6, 1.12, 0.4, 1.4, 0.9],
+	"metal": ["metal", 0.6, 0.35, 0.86, 0.5, 2.0, 0.3],
+	"metal_tread": ["metal", 0.5, 0.5, 0.78, 0.5, 1.4, 0.3],
+	"corrugated": ["metal", 0.6, 0.4, 0.74, 0.5, 1.0, 0.3],
+	"shutter": ["metal", 0.6, 0.4, 0.85, 0.5, 1.2, 0.3],
+	"rust": ["metal", 0.45, 0.9, 1.05, 0.4, 2.0, 0.3],
+	"hazard": ["stone", 0.6, 0.55, 1.15, 0.4, 1.4, 0.25],
+	"rooftile": ["stone", 0.5, 0.45, 0.95, 0.4, 1.0, 1.0],
+	"terracotta": ["stone", 0.5, 0.35, 0.85, 0.45, 1.5, 1.0],
+	"tilefloor": ["ceramic", 0.45, 0.8, 0.66, 0.5, 1.6, 1.0],
+	"calcada": ["stone", 0.42, 0.45, 0.88, 0.5, 1.15, 1.0],
+	"azulejo": ["ceramic", 0.42, 1.0, 0.75, 0.55, 1.4, 1.0],
+	"louvre": ["plaster", 0.5, 0.35, 1.0, 0.45, 1.2, 0.35],
+	"door": ["plaster", 0.5, 0.4, 1.0, 0.45, 1.2, 0.35],
+	"rubble": ["stone", 0.55, 0.7, 1.0, 0.35, 1.3, 1.0],
+	"grass": ["stone", 0.5, 0.2, 1.3, 0.2, 1.0, 1.0],
+	"earth": ["stone", 0.55, 0.45, 1.0, 0.25, 1.1, 1.0],
+	"planks_old": ["plaster", 0.5, 0.5, 1.0, 0.3, 1.4, 1.0],
+	"story_caravelas": ["ceramic", 0.42, 0.7, 0.8, 0.5, 1.0, 1.0],
+	"story_relogio": ["ceramic", 0.42, 0.7, 0.8, 0.5, 1.0, 1.0],
+}
+const NO_FINISH := ["stone", 0.5, 0.0, 1.0, 0.5, 1.0, 1.0]   # the one-off pictures with writing on them
 const PAINTABLE := ["plaster", "azulejo", "cloth", "wood", "metal", "concrete"]
 const PULLED := ["stone", "sand", "cobble", "asphalt"]
 
 var water_level := -100.0
 var arid := false   # a desert map: dust and brown runs, but nothing green on the walls
+var detail := 1.0   # the `detail` of every material: see set_detail()
+var contact: Dictionary = {}   # tex, min, inv: ArchMesher.contact_volume()
 var _shader: Shader = preload("res://shaders/world_surface.gdshader")
 var _mats: Dictionary = {}
 var _tex: Dictionary = {}
@@ -99,6 +139,20 @@ func tex(layer: String, part: String) -> Texture2D:
 		_tex[p] = load(p) if ResourceLoader.exists(p) else null
 	return _tex[p]
 
+## A layer's finish. Kinds of one thing (calcada_fan, azulejo_star) share the finish of the first word.
+static func finish(layer: String) -> Array:
+	return FINISH.get(layer, FINISH.get(layer.get_slice("_", 0), NO_FINISH))
+
+static func grain(family: String) -> Texture2D:
+	return load("res://assets/textures/world/detail_%s.png" % family)
+
+## Grain, broken lips and crack walls on every surface already made and still to be made: 0 off, 1 out to 15 m.
+func set_detail(amount: float) -> void:
+	detail = amount
+	for m: Material in _mats.values():
+		if m is ShaderMaterial:
+			(m as ShaderMaterial).set_shader_parameter("detail", amount)
+
 func material(key: String) -> Material:
 	if _mats.has(key):
 		return _mats[key]
@@ -131,6 +185,21 @@ func material(key: String) -> Material:
 		m.set_shader_parameter("orm_b", tex(b, "orm"))
 		m.set_shader_parameter("tile_b", float((LAYERS[b] as Dictionary)["tile"]))
 		m.set_shader_parameter("has_under", 1.0)
+	var fa := finish(a)
+	var fb := finish(b) if b != "" else fa
+	m.set_shader_parameter("detail", detail)
+	m.set_shader_parameter("detail_a", grain(fa[0]))
+	m.set_shader_parameter("detail_b", grain(fb[0]))
+	m.set_shader_parameter("detail_tile", Vector2(fa[1], fb[1]))
+	m.set_shader_parameter("detail_gain", Vector2(fa[2], fb[2]))
+	m.set_shader_parameter("rough_gain", Vector2(fa[3], fb[3]))
+	m.set_shader_parameter("shine", Vector2(fa[4], fb[4]))
+	m.set_shader_parameter("normal_gain", Vector2(fa[5], fb[5]))
+	m.set_shader_parameter("relief", fa[6])
+	if not contact.is_empty():
+		m.set_shader_parameter("contact", contact["tex"])
+		m.set_shader_parameter("contact_min", contact["min"])
+		m.set_shader_parameter("contact_inv", contact["inv"])
 	m.set_shader_parameter("moss_tex", tex("moss", "albedo"))
 	m.set_shader_parameter("masks", load("res://assets/textures/world/decay_masks.png"))
 	m.set_shader_parameter("tile_a", float(d["tile"]))
