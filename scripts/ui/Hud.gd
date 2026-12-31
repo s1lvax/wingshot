@@ -22,6 +22,7 @@ var call_out: HudParts.Call
 var prompt: HudParts.Prompt
 var eyes: HudParts.Eyes
 var orders: HudParts.Orders
+var orders_floor_y := 0.0
 var team_cash: HudParts.TeamCash
 var chat: ChatBox
 var countdown := HudParts.Countdown.new()
@@ -295,7 +296,7 @@ func _power() -> void:
 		on = [top, feed]
 		if not _dead:
 			on += [radar, vitals, weapon, thruster, markers]
-			if MatchManager.mode == "snd":
+			if MatchManager.mode == "snd" or MatchManager.tutorial:
 				on.append(orders)
 		elif watching:
 			on += [radar, vitals, weapon, eyes]
@@ -565,7 +566,7 @@ func _consume_input() -> void:
 		vp.set_input_as_handled()
 
 func _input(event: InputEvent) -> void:
-	if not MatchManager.active or MatchManager.mode != "snd" or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
+	if not MatchManager.active or (MatchManager.mode != "snd" and not MatchManager.tutorial) or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
 		orders.open = false
 		return
 	if _dead or away or covered or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -574,7 +575,7 @@ func _input(event: InputEvent) -> void:
 	_handle_order_event(event)
 
 func _handle_order_event(event: InputEvent) -> bool:
-	if not MatchManager.active or MatchManager.mode != "snd" or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
+	if not MatchManager.active or (MatchManager.mode != "snd" and not MatchManager.tutorial) or not (MatchManager.phase in ["buy", "live", "bomb_planted"]):
 		orders.open = false
 		return false
 	if event.is_action_pressed("team_orders") and not event.is_echo():
@@ -658,6 +659,8 @@ func _process(delta: float) -> void:
 	orders.top_y = radar.position.y + radar.size.y + 30.0 + (28.0 * radar.objective_a if radar.objective != "" else 0.0)
 	if team_cash.visible:
 		orders.top_y = team_cash.position.y + team_cash.tall() + 8.0
+	if orders_floor_y > 0.0:
+		orders.top_y = maxf(orders.top_y, orders_floor_y)
 	if _beat < HALF_BEAT:
 		return
 	_beat = fmod(_beat, HALF_BEAT)

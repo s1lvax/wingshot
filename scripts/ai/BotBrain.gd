@@ -792,7 +792,7 @@ func _decide(mm: Node, c: Dictionary, dt: float, has_enemy: bool) -> void:
 	trade_t -= dt
 	if mm.mode == "snd" and mm.phase == "live" and not dealt.has(c["team"]):
 		_settle(mm, c["team"])
-	if mm.mode != "snd":
+	if mm.mode != "snd" and not (mm.tutorial and c["team"] == "attack"):
 		_decide_roam(mm, c, dt)
 	elif c["team"] == "attack":
 		_decide_attack(mm, c, has_enemy)

@@ -196,7 +196,7 @@ static func random_bot_name(used: Array[String]) -> String:
 	return "kuro%d" % randi_range(100, 999)
 
 func issue_team_order(sender_id: String, order: String) -> bool:
-	if not active or mode != "snd" or not (phase in ["buy", "live", "bomb_planted"]) or not (order in TEAM_ORDER_IDS):
+	if not active or (mode != "snd" and not tutorial) or not (phase in ["buy", "live", "bomb_planted"]) or not (order in TEAM_ORDER_IDS):
 		return false
 	var c: Dictionary = combatants.get(sender_id, {})
 	if c.is_empty() or not c["alive"]:
@@ -996,6 +996,20 @@ func set_freeplay_bots(behaviour: String, count: int = -1) -> void:
 		_prepare_for_round(_add_bot("defense", n), n)
 	state_changed.emit()
 
+## Tutorial: friendly squadmates on the player's side that obey team orders without firing.
+func set_tutorial_allies(count: int) -> void:
+	if not tutorial or not authority:
+		return
+	var bots := team_ids("attack").filter(func(id: String) -> bool: return combatants[id]["is_bot"])
+	while bots.size() > count:
+		remove_player(bots.pop_back())
+	for n in range(bots.size(), count):
+		var bot_c := _add_bot("attack", n + 1)
+		_prepare_for_round(bot_c, n + 1)
+		if bot_c["primary_weapon"] == "":
+			give_weapon(bot_c["id"], "peregrine")
+	state_changed.emit()
+
 ## Free play: the bomb goes back into the player's hands, ready to plant again.
 func _freeplay_bomb_back() -> void:
 	phase = "live"
@@ -1322,14 +1336,14 @@ func step(dt: float) -> void:
 		if brain != null:
 			# A bot thinks thirty times a second (half of them each step) and holds its keys in between
 			var inp: MoveInput
-			if still or (mode == "freeplay" and config["freeplay_bots"] == "targets"):
+			if (still or (mode == "freeplay" and config["freeplay_bots"] == "targets")) and not (tutorial and c["team"] == "attack"):
 				inp = MoveInput.new() # a target: stands where it is
 				inp.yaw = c["yaw"]
 				inp.pitch = c["pitch"]
 			elif pv["last_input"] == null or (tick + brain.index) % 2 == 0:
 				inp = brain.compute(self, c, b, dt * 2.0, frozen)
-				if mode == "freeplay" and config["freeplay_bots"] == "moving":
-					inp.fire = false # a moving target: goes where a bot goes, never shoots
+				if (mode == "freeplay" and config["freeplay_bots"] == "moving") or (tutorial and c["team"] == "attack"):
+					inp.fire = false # a moving target or tutorial squadmate: obeys movement, never shoots
 					inp.fire_pressed = false
 					inp.ads = false
 					inp.throw_grenade = ""

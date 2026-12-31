@@ -17,11 +17,14 @@ const STAGES := [
 	{"id": "aim", "title": "Aim & Fire", "tasks": [["ads", "Aim", ["ads"]], ["targets", "Drop the targets", ["fire"]]]},
 	{"id": "utility", "title": "Utility", "tasks": [["draw", "Take a throwable", ["grenade_frag", "grenade_flash", "grenade_smoke"]], ["land", "Land it on the mark", ["fire"]]]},
 	{"id": "buy", "title": "Arsenal", "tasks": [["open", "Open the buy menu", ["buy_menu"]], ["take", "Take anything", []]]},
+	{"id": "orders", "title": "Squad Callouts", "tasks": [["move_order", "Call Go A, B, or Mid", ["team_orders"]], ["regroup", "Call Follow or Hold", ["team_orders"]]]},
 	{"id": "bomb", "title": "Plant & Defuse", "tasks": [["plant", "Hold to plant at A", ["interact"]], ["defuse", "Hold to defuse", ["interact"]]]},
 ]
 const SPRINT_SEC := 1.0
 const HEIGHT_M := 2.5
 const TARGETS := 3
+const ALLIES := 2
+const ALLY_OBEY_M := 1.5
 const LAND_M := 6.0             # how far from the mark a throwable may go off
 const KICK_VY := 4.0            # only a kick off a wall leaves it this fast without the thrusters
 const WALL_LANE := Vector3(-4.5, 3.0, 25.0) # the tiled wall up the Escadaria, straight on from the spawn
@@ -39,6 +42,8 @@ var _boosted := false
 var _wall_age := INF
 var _hold := 0.0
 var _skipped := false
+var _ally_start: Dictionary = {}
+var _move_ordered := false
 
 func _ready() -> void:
 	MatchManager.match_started.connect(_on_match_started)
@@ -46,6 +51,7 @@ func _ready() -> void:
 	MatchManager.explosion.connect(_on_explosion)
 	MatchManager.buy_result.connect(_on_buy_result)
 	MatchManager.bomb_state_changed.connect(_on_bomb)
+	MatchManager.team_order_issued.connect(_on_team_order)
 
 func _physics_process(delta: float) -> void:
 	if MatchManager.auto_tick:
@@ -82,6 +88,7 @@ func places() -> Array:
 		"wall": return [[WALL_LANE, ""]] if not done.has("wall_run") else []
 		"aim": return _targets().map(func(id: String) -> Array: return [MatchManager.combatants[id]["pos"] + Vector3(0, 2.2, 0), ""])
 		"utility": return [[mark + Vector3(0, 0.6, 0), "+"]] if mark.is_finite() and not done.has("land") else []
+		"orders": return _allies().map(func(id: String) -> Array: return [MatchManager.combatants[id]["pos"] + Vector3(0, 2.2, 0), ""]) if not done.has("move_order") else []
 		"bomb":
 			if not done.has("plant"):
 				return [[MatchManager.map.site("A")["center"] + Vector3(0, 1.4, 0), "A"]]
@@ -113,6 +120,7 @@ func tick(dt: float) -> void:
 		"buy":
 			if buy_open:
 				_do("open")
+		"orders": _watch_orders()
 
 func _watch_move(c: Dictionary, dt: float) -> void:
 	_sprint_t += dt if c["sprinting"] else 0.0
@@ -155,6 +163,16 @@ func _watch_utility(c: Dictionary) -> void:
 			and not MatchManager.grenades.any(func(g: Dictionary) -> bool: return not g["active"]):
 		_fill(c)
 
+func _watch_orders() -> void:
+	if not _move_ordered or done.has("move_order"):
+		return
+	for id: String in _allies():
+		if not _ally_start.has(id):
+			continue
+		if (MatchManager.combatants[id]["pos"] as Vector3).distance_to(_ally_start[id]) >= ALLY_OBEY_M:
+			_do("move_order")
+			return
+
 func _do(id: String) -> void:
 	if done.has(id) or _hold > 0.0:
 		return
@@ -169,6 +187,8 @@ func _next() -> void:
 		for id in _targets(): # (the fallen stay where they fell)
 			MatchManager.remove_player(id)
 		MatchManager.config["freeplay_bots"] = "none"
+	elif current()["id"] == "orders":
+		MatchManager.set_tutorial_allies(0)
 	_enter(stage + 1)
 
 func _enter(to: int) -> void:
@@ -192,6 +212,8 @@ func _enter(to: int) -> void:
 		"utility":
 			_fill(c)
 			mark = _spots(c["pos"], 1, 10.0, 18.0)[0]
+		"orders":
+			_set_up_allies(c)
 		"bomb":
 			if MatchManager.bomb["status"] != "carried":
 				MatchManager._freeplay_bomb_back()
@@ -214,6 +236,28 @@ func _set_up_targets(c: Dictionary) -> void:
 ## The targets still standing.
 func _targets() -> Array[String]:
 	return MatchManager.team_ids("defense").filter(func(id: String) -> bool: return MatchManager.combatants[id]["alive"])
+
+## Friendly squadmates obeying callouts during the Squad Callouts stage.
+func _allies() -> Array[String]:
+	return MatchManager.team_ids("attack").filter(func(id: String) -> bool: return MatchManager.combatants[id]["is_bot"] and MatchManager.combatants[id]["alive"])
+
+func _set_up_allies(c: Dictionary) -> void:
+	_ally_start.clear()
+	_move_ordered = false
+	MatchManager.set_tutorial_allies(ALLIES)
+	var spots := _spots(c["pos"], ALLIES, 5.0, 12.0)
+	var ids := _allies()
+	for i in ids.size():
+		var aid: String = ids[i]
+		MatchManager.place(aid, spots[i])
+		var to_me: Vector3 = c["pos"] - spots[i]
+		MatchManager.combatants[aid]["yaw"] = atan2(-to_me.x, -to_me.z)
+		var br: BotBrain = MatchManager._priv.get(aid, {}).get("brain")
+		if br != null:
+			br.team_order = "hold"
+			br.order_by = c["id"]
+			br.order_anchor = spots[i]
+			br.nav_goal = Vector3.INF
 
 ## `count` places on the ground between `near` and `far` metres away that can be seen from `from`, well apart. Where fewer
 ## are in sight the nearest others make up the number, so there always are that many.
@@ -257,6 +301,8 @@ func _on_match_started(_mode: String, _map: String) -> void:
 	kills = 0
 	best_height = 0.0
 	mark = Vector3.INF
+	_ally_start.clear()
+	_move_ordered = false
 	if MatchManager.tutorial:
 		_enter(0)
 	else:
@@ -284,6 +330,17 @@ func _on_buy_result(ok: bool, _item: String, _msg: String) -> void:
 	if ok and current().get("id", "") == "buy":
 		_do("open")
 		_do("take")
+
+func _on_team_order(sender_id: String, _team: String, order: String) -> void:
+	if current().get("id", "") != "orders" or sender_id != MatchManager.local_id:
+		return
+	if order in ["go_a", "go_b", "mid"]:
+		_move_ordered = true
+		for id: String in _allies():
+			if not _ally_start.has(id):
+				_ally_start[id] = MatchManager.combatants[id]["pos"]
+	elif order in ["follow", "hold"]:
+		_do("regroup")
 
 func _on_bomb(state: String, _pos: Vector3, _site: String, _left: float) -> void:
 	if current().get("id", "") != "bomb" or _hold > 0.0:

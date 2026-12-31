@@ -1493,7 +1493,7 @@ class Orders extends Control:
 		return pts
 
 	func _draw() -> void:
-		if MatchManager.mode != "snd":
+		if MatchManager.mode != "snd" and not MatchManager.tutorial:
 			return
 		UI.ink_begin(self)
 		var key := UI.action_key("team_orders")

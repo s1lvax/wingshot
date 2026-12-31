@@ -93,7 +93,9 @@ func _build_end() -> void:
 func _process(_delta: float) -> void:
 	visible = MatchManager.active and MatchManager.tutorial and flow.stage >= 0
 	if not visible:
+		main.ui.hud.orders_floor_y = 0.0
 		return
+	main.ui.hud.orders_floor_y = _panel.position.y + _panel.size.y + 10.0 if _panel.visible else 0.0
 	_marks.show_places(flow.places(), main.player.camera, main.ui.hud.markers.solid + [_panel.get_rect().grow(24)])
 	for id: String in _rows:
 		(_rows[id] as Row).value = flow.value(id)
@@ -185,7 +187,7 @@ class Check extends Control:
 		if t > 1.0 / 3.0:
 			draw_line(b, b.lerp(c, (t - 1.0 / 3.0) * 1.5), UI.ON_ACCENT, 2.5, true)
 
-## Seven pieces: those behind you, the one you are on, those to come.
+## Eight pieces: those behind you, the one you are on, those to come.
 class Progress extends Control:
 	var at := 0:
 		set(v):
